@@ -228,13 +228,13 @@ Deja varios gigabytes libres en la unidad de datos. Setup se detiene por debajo 
 
 ### Si algo falla
 
-- **"No encontre Steam", o no aparece tModLoader.** Instala tModLoader desde Steam y ábrelo una vez. El script busca `tModLoader.dll`, `dotnet\dotnet.exe` y `tMLMod.targets`.
+- **"Steam was not found", o no aparece tModLoader.** Instala tModLoader desde Steam y ábrelo una vez. El script busca `tModLoader.dll`, `dotnet\dotnet.exe` y `tMLMod.targets`.
 - **tModLoader está en ejecución.** Cierra el juego y cualquier proceso `-server`, y vuelve a lanzar el script. No empaqueta el mod con el juego abierto.
 - **El .tmod es de solo lectura.** El script no quita esa marca y no sobrescribe el archivo. Quítale la marca tú si de verdad quieres reemplazar el mod instalado.
 - **La cabecera no es GALE01, o el byte de versión no es 0x02.** Esa imagen no es NTSC-U 1.02. El script no convierte una imagen comprimida; hace falta una ISO o un GCM sin comprimir de tu propio disco.
 - **El tamaño no es 1.459.978.240 bytes.** Por defecto se detiene. Si estás seguro de que es tu volcado sin comprimir, repite con `-AllowOddSize`.
 - **Falta Python.** Instala Python 3.8 o más nuevo. Sin él no se puede extraer el disco. Si Python falta después de una extracción ya hecha, se omiten el audio en inglés y los generadores Python. Las imágenes se omiten si faltan `HSDRaw.dll` o el SDK de .NET. El mod sí se empaqueta (código de salida 3).
-- **La extracción queda corta.** Si `extract_iso.py` imprime `corto`, un fichero salió más corto de lo que dice la cabecera. Setup no escribe la marca de extracción y se detiene. Revisa la imagen y vuelve a ejecutar.
+- **La extracción queda corta.** Si `extract_iso.py` imprime `short`, un fichero salió más corto de lo que dice la cabecera. Setup no escribe la marca de extracción y se detiene. Revisa la imagen y vuelve a ejecutar.
 - **Faltan HSDRaw.dll o el SDK de .NET 8.** La DLL nativa (si el paso 1 corrió) y el mod pueden generarse igual. Las imágenes y los modelos no. Coloca `HSDRaw.dll` en `<datos>\toolchain\` o pasa `-HsdRaw`, instala el SDK de .NET 8 y vuelve a ejecutar setup. El código 3 significa que el mod está listo y falta una conversión.
 - **Falta Build-MeleeCore.bat.** Setup no puede construir la DLL. Eso no es un éxito.
 - **El mod no queda activado.** `enabled.json` se deja a propósito como estaba. Activa **Melee Terraria** en el menú Mods. El nombre interno es `MeleeTerraria`.

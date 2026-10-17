@@ -308,10 +308,10 @@ function Invoke-Setup {
                 if ([System.IO.File]::Exists($badStamp)) { [System.IO.File]::Delete($badStamp) }
                 throw
             }
-            if ($extractLog -match '(?i)\bcorto\b') {
+            if ($extractLog -match '(?i)\b(short|corto)\b') {
                 $badStamp = Get-StampPath $data 'extract.txt'
                 if ([System.IO.File]::Exists($badStamp)) { [System.IO.File]::Delete($badStamp) }
-                throw 'extract_iso.py escribio un fichero corto. No dejo la marca de extraccion. Revisa la imagen y vuelve a ejecutar.'
+                throw 'extract_iso.py wrote a short file. The extract stamp was not written. Check the disc image and run again.'
             }
             if (-not (Test-Path -LiteralPath $plco)) {
                 $badStamp = Get-StampPath $data 'extract.txt'

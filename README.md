@@ -225,13 +225,13 @@ Allow several gigabytes on the data drive. Setup stops below 4 GiB free (4,294,9
 
 ### Troubleshooting
 
-- **"No encontre Steam" or tModLoader was not found.** Install tModLoader from Steam and start it once. The script looks for `tModLoader.dll`, `dotnet\dotnet.exe`, and `tMLMod.targets`.
+- **"Steam was not found" or tModLoader was not found.** Install tModLoader from Steam and start it once. The script looks for `tModLoader.dll`, `dotnet\dotnet.exe`, and `tMLMod.targets`.
 - **tModLoader is running.** Close the game and any `-server` process, then run the script again. It will not pack the mod while the game is open.
 - **The .tmod is read-only.** The script does not clear that flag and does not overwrite the file. Clear the flag yourself if you mean to replace the installed mod.
 - **The header is not GALE01, or the version byte is not 0x02.** That image is not NTSC-U 1.02. The script will not convert a compressed image; produce an uncompressed ISO or GCM from your own disc.
 - **The size is not 1,459,978,240 bytes.** The default is to stop. If you are sure the file is your own uncompressed dump, run again with `-AllowOddSize`.
 - **Python is missing.** Install Python 3.8 or newer. Disc extraction cannot continue without it. If Python disappears after a successful extract, the English audio and the Python generators are skipped. Picture conversion is skipped when `HSDRaw.dll` or the .NET SDK is missing. The mod is still packed (exit code 3).
-- **The extract is short.** If `extract_iso.py` prints `corto`, a file was shorter than the disc header said. Setup does not write the extract stamp and stops. Check the image and run again.
+- **The extract is short.** If `extract_iso.py` prints `short`, a file was shorter than the disc header said. Setup does not write the extract stamp and stops. Check the image and run again.
 - **HSDRaw.dll or the .NET 8 SDK is missing.** The native DLL (when step 1 ran) and the mod can still be produced. The pictures and models are not. Put `HSDRaw.dll` in `<data>\toolchain\` or pass `-HsdRaw`, install the .NET 8 SDK, and run setup again. Exit code 3 means the mod is ready and a conversion is not.
 - **Build-MeleeCore.bat is missing.** Setup cannot build the DLL. Do not treat that as success.
 - **The mod does not appear enabled.** `enabled.json` is left untouched on purpose. Enable **Melee Terraria** in the Mods menu. The internal name is `MeleeTerraria`.

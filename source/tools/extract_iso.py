@@ -56,7 +56,7 @@ def dol_file_size(hdr):
 
 def read_dol_span(fh, image_size):
     if image_size < 0x424:
-        print("corto: imagen de %d bytes, falta el offset 0x420" % image_size)
+        print("short: image of %d bytes, the offset at 0x420 is missing" % image_size)
         sys.exit(0)
     fh.seek(0x420)
     dol_off = be32(fh.read(4), 0)
@@ -65,13 +65,13 @@ def read_dol_span(fh, image_size):
     fh.seek(dol_off)
     hdr = fh.read(0xE0)
     if len(hdr) < 0xE0:
-        print("corto: main.dol (cabecera %d de 224 bytes)" % len(hdr))
+        print("short: main.dol (header %d of 224 bytes)" % len(hdr))
         sys.exit(0)
     dol_size = dol_file_size(hdr)
     if dol_size <= 0:
         sys.exit("DOL sin secciones de fichero")
     if dol_off + dol_size > image_size:
-        print("corto: main.dol (%d bytes pedidos, la imagen acaba en %d)"
+        print("short: main.dol (%d bytes asked, the image ends at %d)"
               % (dol_size, image_size - dol_off))
         sys.exit(0)
     return dol_off, dol_size
@@ -149,21 +149,21 @@ def main():
             fh.seek(a)
             data = fh.read(b)
             if len(data) != b:
-                print("  corto: %s (%d de %d bytes)" % (name, len(data), b))
+                print("  short: %s (%d of %d bytes)" % (name, len(data), b))
             with open(os.path.join(args.outdir, name), "wb") as out:
                 out.write(data)
             written += 1
 
         replaced = "main.dol" in seen
         if replaced:
-            print("main.dol del indice se sustituye por el ejecutable de 0x420")
+            print("main.dol from the file table is replaced by the executable at 0x420")
         if args.dry_run:
             pass
         else:
             fh.seek(dol_off)
             data = fh.read(dol_size)
             if len(data) != dol_size:
-                print("corto: main.dol (%d de %d bytes)" % (len(data), dol_size))
+                print("short: main.dol (%d of %d bytes)" % (len(data), dol_size))
             with open(os.path.join(args.outdir, "main.dol"), "wb") as out:
                 out.write(data)
             if not replaced:

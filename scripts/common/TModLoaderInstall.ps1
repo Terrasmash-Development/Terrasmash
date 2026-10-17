@@ -101,9 +101,9 @@ function Get-TModLoaderInstall {
             }
         }
     }
-    $where = 'No encontre Steam.'
-    if ($steam) { $where = "Steam esta en $steam, pero ninguna biblioteca tiene tModLoader (tModLoader.dll, dotnet\dotnet.exe y tMLMod.targets)." }
-    throw ($where + ' Instala tModLoader desde Steam y vuelve a ejecutar este archivo. Este script no descarga nada.')
+    $where = 'Steam was not found.'
+    if ($steam) { $where = "Steam is at $steam, but no library has tModLoader (tModLoader.dll, dotnet\dotnet.exe and tMLMod.targets)." }
+    throw ($where + ' Install tModLoader from Steam and run this file again. This script does not download anything.')
 }
 
 function Test-DotNetSdk {
