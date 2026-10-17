@@ -18,7 +18,7 @@ PLAT_COND = (" &&\n"
 def plat_new(match):
     """Insert our floor test before the if's last ')'. The condition stays in the clone."""
     if not match.endswith(")"):
-        pinloc._die("PARADA coll_src: col_plat shape")
+        pinloc._die("STOP coll_src: col_plat shape")
     return match[:-1] + PLAT_COND
 
 

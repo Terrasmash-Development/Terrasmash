@@ -43,7 +43,7 @@ WORD_NAMES = (
 
 def dol_slice(blob, va, n):
     if len(blob) < 0xE0:
-        pinloc._die("PARADA gen_msl: DOL header is shorter than 0xE0")
+        pinloc._die("STOP gen_msl: DOL header is shorter than 0xE0")
     for i in range(18):
         off = struct.unpack_from(">I", blob, i * 4)[0]
         addr = struct.unpack_from(">I", blob, 0x48 + i * 4)[0]
@@ -51,25 +51,25 @@ def dol_slice(blob, va, n):
         if size and addr <= va and va + n <= addr + size:
             start = off + (va - addr)
             if start < 0 or start + n > len(blob):
-                pinloc._die("PARADA gen_msl: VA 0x%08X is past the image" % va)
+                pinloc._die("STOP gen_msl: VA 0x%08X is past the image" % va)
             return blob[start:start + n]
-    pinloc._die("PARADA gen_msl: VA 0x%08X is not in a DOL section" % va)
+    pinloc._die("STOP gen_msl: VA 0x%08X is not in a DOL section" % va)
 
 
 def words_be(blob):
     if len(blob) % 4:
-        pinloc._die("PARADA gen_msl: DOL slice is not a multiple of 4")
+        pinloc._die("STOP gen_msl: DOL slice is not a multiple of 4")
     return [struct.unpack_from(">I", blob, i)[0] for i in range(0, len(blob), 4)]
 
 
 def r2_words(path):
     parts = open(path).read().split()
     if len(parts) != 7:
-        pinloc._die("PARADA gen_msl: MELEE_MSL_R2 wants 7 hex words, found %d" % len(parts))
+        pinloc._die("STOP gen_msl: MELEE_MSL_R2 wants 7 hex words, found %d" % len(parts))
     out = []
     for p in parts:
         if len(p) != 8 or any(c not in "0123456789abcdefABCDEF" for c in p):
-            pinloc._die("PARADA gen_msl: MELEE_MSL_R2 word is not 8 hex digits")
+            pinloc._die("STOP gen_msl: MELEE_MSL_R2 word is not 8 hex digits")
         out.append(int(p, 16))
     return out
 
@@ -85,7 +85,7 @@ def thr_defines(raw):
         found[name] = int(val, 16)
     want = ["BITWISE_THRESHOLD_%d" % i for i in range(4)]
     if sorted(found) != sorted(want):
-        pinloc._die("PARADA gen_msl: atan_thr defines")
+        pinloc._die("STOP gen_msl: atan_thr defines")
     return ["#define %s 0x%08xu" % (name, found[name]) for name in want]
 
 
@@ -93,7 +93,7 @@ def silver_defines(raw):
     ratio = re.search(r"silver_ratio\s*=\s*([0-9.]+)f\s*;", raw)
     conj = re.search(r"silver_ratio_conjugate\s*=\s*([0-9.]+)f\s*;", raw)
     if ratio is None or conj is None:
-        pinloc._die("PARADA gen_msl: atan_silver decimals")
+        pinloc._die("STOP gen_msl: atan_silver decimals")
     def pack(text):
         return struct.unpack(">I", struct.pack(">f", float(text)))[0]
     return ["#define MTB_SILVER_RATIO 0x%08xu" % pack(ratio.group(1)),
@@ -154,7 +154,7 @@ def _machin_bounds():
     d_lo = _fsub(_fmul_int(4, a_lo), b_hi)
     d_hi = _fsub(_fmul_int(4, a_hi), b_lo)
     if d_lo[0] <= 0 or d_hi[0] <= 0:
-        pinloc._die("PARADA gen_msl: Machin bracket is not positive")
+        pinloc._die("STOP gen_msl: Machin bracket is not positive")
     return d_lo, d_hi
 
 
@@ -162,16 +162,16 @@ def _floor_unique(lo, hi, bits):
     """floor(x * 2^bits) for every x in [lo, hi). hi is an exclusive upper bound."""
     n = (lo[0] << bits) // lo[1]
     if (lo[0] << bits) < n * lo[1]:
-        pinloc._die("PARADA gen_msl: floor lower bound")
+        pinloc._die("STOP gen_msl: floor lower bound")
     if ((hi[0] << bits) - 1) // hi[1] != n:
-        pinloc._die("PARADA gen_msl: 4/pi bracket is wider than one unit at bit -%d" % bits)
+        pinloc._die("STOP gen_msl: 4/pi bracket is wider than one unit at bit -%d" % bits)
     return n
 
 
 def _f32_exact_dyadic(num, q):
     """Bits of num / 2^q, which must be a normal float32 with no rounding."""
     if num <= 0:
-        pinloc._die("PARADA gen_msl: dyadic is not positive")
+        pinloc._die("STOP gen_msl: dyadic is not positive")
     top = num.bit_length()
     exp = top - 1 - q
     shift = top - 24
@@ -179,21 +179,21 @@ def _f32_exact_dyadic(num, q):
         lost = num & ((1 << shift) - 1)
         sig = num >> shift
         if lost:
-            pinloc._die("PARADA gen_msl: Cody-Waite piece is not an exact float32")
+            pinloc._die("STOP gen_msl: Cody-Waite piece is not an exact float32")
     else:
         sig = num << (-shift)
     if sig < (1 << 23) or sig >= (1 << 24):
-        pinloc._die("PARADA gen_msl: dyadic significand")
+        pinloc._die("STOP gen_msl: dyadic significand")
     biased = exp + 127
     if biased <= 0 or biased >= 255:
-        pinloc._die("PARADA gen_msl: dyadic exponent")
+        pinloc._die("STOP gen_msl: dyadic exponent")
     return (biased << 23) | (sig & 0x7FFFFF)
 
 
 def _f32_rn_fraction(num, den):
     """Round-to-nearest, ties to even, of the positive ratio num/den."""
     if num <= 0 or den <= 0:
-        pinloc._die("PARADA gen_msl: ratio")
+        pinloc._die("STOP gen_msl: ratio")
 
     def ge_pow(e):
         if e >= 0:
@@ -215,7 +215,7 @@ def _f32_rn_fraction(num, den):
     sig = num_use // den_use
     rem = num_use - sig * den_use
     if sig < (1 << 23) or sig > (1 << 24):
-        pinloc._die("PARADA gen_msl: ratio significand")
+        pinloc._die("STOP gen_msl: ratio significand")
     twice = rem << 1
     if twice > den_use or (twice == den_use and (sig & 1)):
         sig += 1
@@ -223,10 +223,10 @@ def _f32_rn_fraction(num, den):
         sig >>= 1
         exp += 1
     if sig < (1 << 23) or sig >= (1 << 24):
-        pinloc._die("PARADA gen_msl: ratio significand")
+        pinloc._die("STOP gen_msl: ratio significand")
     biased = exp + 127
     if biased <= 0 or biased >= 255:
-        pinloc._die("PARADA gen_msl: ratio exponent")
+        pinloc._die("STOP gen_msl: ratio exponent")
     return (biased << 23) | (sig & 0x7FFFFF)
 
 
@@ -234,7 +234,7 @@ def _f32_from_bracket(lo, hi):
     a = _f32_rn_fraction(lo[0], lo[1])
     b = _f32_rn_fraction(hi[0], hi[1])
     if a != b:
-        pinloc._die("PARADA gen_msl: float32 rounding bracket straddles two floats")
+        pinloc._die("STOP gen_msl: float32 rounding bracket straddles two floats")
     return a
 
 
@@ -263,7 +263,7 @@ def _f32_sqrt_eps():
     if left > right or (left == right and (s & 1)):
         s += 1
     if s < (1 << 23) or s >= (1 << 24):
-        pinloc._die("PARADA gen_msl: sqrt(2) significand")
+        pinloc._die("STOP gen_msl: sqrt(2) significand")
     biased = 127 - 12
     return (biased << 23) | (s & 0x7FFFFF)
 
@@ -278,10 +278,10 @@ def _cody_waite_units(t_units, bits):
     with its leading bit on bit -36 (a 24-bit field ending on bit -59).
     """
     if bits != CW_BITS:
-        pinloc._die("PARADA gen_msl: Cody-Waite width")
+        pinloc._die("STOP gen_msl: Cody-Waite width")
     u0 = 1 << (bits - 2)
     if t_units < u0:
-        pinloc._die("PARADA gen_msl: 4/pi-1 is below 1/4")
+        pinloc._die("STOP gen_msl: 4/pi-1 is below 1/4")
     q1 = 1 << (bits - 22)
     n1 = (t_units - u0) // q1
     u1 = n1 * q1
@@ -289,14 +289,14 @@ def _cody_waite_units(t_units, bits):
     min_tail = 1 << (bits - 36)
     q2 = 1 << (bits - 37)
     if residual < min_tail:
-        pinloc._die("PARADA gen_msl: Cody-Waite tail has no leading bit on -36")
+        pinloc._die("STOP gen_msl: Cody-Waite tail has no leading bit on -36")
     n2 = (residual - min_tail) // q2
     u2 = n2 * q2
     u3 = residual - u2
     if u3 < min_tail or u3 >= (1 << (bits - 35)):
-        pinloc._die("PARADA gen_msl: last Cody-Waite piece is not normalized on bit -36")
+        pinloc._die("STOP gen_msl: last Cody-Waite piece is not normalized on bit -36")
     if u0 + u1 + u2 + u3 != t_units:
-        pinloc._die("PARADA gen_msl: Cody-Waite pieces do not sum to 4/pi-1")
+        pinloc._die("STOP gen_msl: Cody-Waite pieces do not sum to 4/pi-1")
     return (
         _f32_exact_dyadic(1, 2),
         _f32_exact_dyadic(n1, 22),
@@ -312,7 +312,7 @@ def derive_msl_words():
     f_lo = _fsub((d_hi[1], d_hi[0]), one)
     f_hi = _fsub((d_lo[1], d_lo[0]), one)
     if f_lo[0] <= 0 or f_hi[0] <= 0:
-        pinloc._die("PARADA gen_msl: 4/pi-1 bracket")
+        pinloc._die("STOP gen_msl: 4/pi-1 bracket")
     # truth < f_hi (Machin tails are strict), so the high bound is exclusive.
     t_units = _floor_unique(f_lo, f_hi, CW_BITS)
     four = _cody_waite_units(t_units, CW_BITS)
@@ -328,7 +328,7 @@ def _require_words(blob, words):
     for name, word in zip(WORD_NAMES, words):
         if blob.find(struct.pack(">I", word)) < 0:
             pinloc._die(
-                "PARADA gen_msl: %s is not a big-endian word in MELEE_DOL. "
+                "STOP gen_msl: %s is not a big-endian word in MELEE_DOL. "
                 "The derived constant does not match this disc. Nothing was written."
                 % name)
 
@@ -339,24 +339,24 @@ def main(argv):
     root = argv[1]
     head = pinloc.git_head(root)
     if head != pinloc.PIN_COMMIT:
-        pinloc._die("PARADA gen_msl: HEAD %s != pin %s" % (head[:12], pinloc.PIN_COMMIT[:12]))
+        pinloc._die("STOP gen_msl: HEAD %s != pin %s" % (head[:12], pinloc.PIN_COMMIT[:12]))
     span = pinloc.need(root, "atan_lut")
     cuts = thr_defines(pinloc.need(root, "atan_thr").raw)
     cuts += silver_defines(pinloc.need(root, "atan_silver").raw)
     nums = re.findall(r"[-+]?(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?", span.raw)
     if len(nums) != 46:
-        pinloc._die("PARADA gen_msl: atan_lut has %d decimals, want 46" % len(nums))
+        pinloc._die("STOP gen_msl: atan_lut has %d decimals, want 46" % len(nums))
     katan = [struct.unpack(">I", struct.pack(">f", float(s)))[0] for s in nums]
     dol = os.environ.get("MELEE_DOL", "").strip()
     if not dol or not os.path.isfile(dol):
         pinloc._die(
-            "PARADA gen_msl: falta MELEE_DOL (main.dol). "
-            "Ejecuta Setup-Terrasmash.bat o define MELEE_DOL. Nothing was written.")
+            "STOP gen_msl: MELEE_DOL (main.dol) is missing. "
+            "Run Setup-Terrasmash.bat or set MELEE_DOL. Nothing was written.")
     image = open(dol, "rb").read()
     kquad = words_be(dol_slice(image, KQUAD_VA, 32))
     kpoly = words_be(dol_slice(image, KPOLY_VA, 40))
     if len(kquad) != 8 or len(kpoly) != 10:
-        pinloc._die("PARADA gen_msl: unexpected DOL word count")
+        pinloc._die("STOP gen_msl: unexpected DOL word count")
     derived = derive_msl_words()
     _require_words(image, derived)
     r2 = os.environ.get("MELEE_MSL_R2", "").strip()

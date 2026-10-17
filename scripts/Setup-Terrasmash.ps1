@@ -74,13 +74,13 @@ function Find-Python {
             return @{ File = $cand.File; Pre = $cand.Pre }
         }
     }
-    throw 'Hace falta Python 3.8 o mas nuevo (el comando py -3 o python). No lo descargo.'
+    throw 'Python 3.8 or newer is required (the py -3 or python command). It is not downloaded.'
 }
 
 function Invoke-Python {
     param($Python, [string[]]$Arguments)
     & $Python.File @($Python.Pre + @('-I') + $Arguments)
-    if ($LASTEXITCODE -ne 0) { throw "Python salio con codigo $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) { throw "Python exited with code $LASTEXITCODE" }
 }
 
 function Invoke-PythonText {
@@ -91,11 +91,11 @@ function Invoke-PythonText {
     try {
         $lines = @(& $Python.File @($Python.Pre + @('-I') + $Arguments) 2>&1)
     } catch {
-        throw ("Python salio con error: " + $_.Exception.Message)
+        throw ("Python exited with an error: " + $_.Exception.Message)
     }
     $code = $LASTEXITCODE
     foreach ($line in $lines) { Write-Host ([string]$line) }
-    if ($code -ne 0) { throw "Python salio con codigo $code" }
+    if ($code -ne 0) { throw "Python exited with code $code" }
     # @() keeps a one-line run as an array. A bare string -join would split characters.
     return (@($lines | ForEach-Object { [string]$_ }) -join "`n")
 }
@@ -115,7 +115,7 @@ function Read-DiscHeader {
         $stream = New-Object System.IO.FileStream ($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $buf = New-Object byte[] 8
         $n = $stream.Read($buf, 0, 8)
-        if ($n -lt 8) { throw 'La imagen es demasiado corta para tener cabecera de GameCube.' }
+        if ($n -lt 8) { throw 'The image is too small to hold a GameCube header.' }
         $id = [System.Text.Encoding]::ASCII.GetString($buf, 0, 6)
         return @{ Id = $id; Version = [int]$buf[7]; Size = $stream.Length }
     } finally {
@@ -130,34 +130,34 @@ function Resolve-DiscImage {
         $interactive = $true
         try { $interactive = -not [Console]::IsInputRedirected } catch { $interactive = $true }
         if (-not $interactive) {
-            throw 'Pasa -Iso <ruta> con la imagen de tu disco (ISO o GCM sin comprimir).'
+            throw 'Pass -Iso <path> with the image of your disc (uncompressed ISO or GCM).'
         }
         Write-Step ''
-        Write-Step 'Ruta de TU disco de Super Smash Bros. Melee, NTSC-U 1.02 (identificador GALE01).'
-        Write-Step 'Tiene que ser una imagen ISO o GCM sin comprimir, de tu propia copia.'
-        Write-Step 'Un .rvz o un .ciso no sirve. Este script no convierte esos formatos y no enlaza descargas.'
-        $path = Read-Host 'Imagen'
+        Write-Step 'Path to YOUR Super Smash Bros. Melee disc, NTSC-U 1.02 (ID GALE01).'
+        Write-Step 'It must be an uncompressed ISO or GCM image of your own copy.'
+        Write-Step 'A .rvz or .ciso will not work. This script does not convert those formats and does not link to downloads.'
+        $path = Read-Host 'Image'
     }
     if ($null -eq $path) { $path = '' }
     $path = $path.Trim().Trim('"').Trim("'")
-    if ([string]::IsNullOrWhiteSpace($path)) { throw 'No indicaste la imagen del disco.' }
+    if ([string]::IsNullOrWhiteSpace($path)) { throw 'No disc image was given.' }
     if (-not [System.IO.Path]::IsPathRooted($path)) {
         $path = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $path))
     }
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "No encuentro la imagen: $path" }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Cannot find the image: $path" }
     $ext = [System.IO.Path]::GetExtension($path).ToLowerInvariant()
     if ($ext -in @('.rvz', '.ciso', '.gcz', '.wia', '.wbfs', '.nkit')) {
-        throw ("{0} esta comprimida ({1}). Hace falta una imagen ISO o GCM sin comprimir, de tu disco, de {2} bytes. Este script no convierte RVZ y no enlaza sitios de descarga." -f $path, $ext, $script:RawDiscBytes)
+        throw ("{0} is compressed ({1}). An uncompressed ISO or GCM image of your own disc, {2} bytes, is required. This script does not convert RVZ and does not link to download sites." -f $path, $ext, $script:RawDiscBytes)
     }
     $header = Read-DiscHeader $path
     if ($header.Id -ne 'GALE01') {
-        throw ("La cabecera dice '{0}', no GALE01. Hace falta tu disco de Melee NTSC-U 1.02. No comparo hashes." -f $header.Id)
+        throw ("The header says '{0}', not GALE01. Your Melee NTSC-U 1.02 disc is required. Hashes are not compared." -f $header.Id)
     }
     if ($header.Version -ne 2) {
-        throw ("GALE01 con byte de version 0x{0:X2}. Hace falta 0x02 (NTSC 1.02). No comparo hashes." -f $header.Version)
+        throw ("GALE01 with version byte 0x{0:X2}. 0x02 (NTSC 1.02) is required. Hashes are not compared." -f $header.Version)
     }
     if ($header.Size -ne $script:RawDiscBytes -and -not $AllowOddSize) {
-        throw ("El tamano es {0} bytes y una imagen cruda NTSC 1.02 mide {1}. Si estas seguro de que es tu volcado sin comprimir, repite con -AllowOddSize." -f $header.Size, $script:RawDiscBytes)
+        throw ("The size is {0} bytes and a raw NTSC 1.02 image is {1}. If you are sure this is your uncompressed dump, run again with -AllowOddSize." -f $header.Size, $script:RawDiscBytes)
     }
     $header.Path = $path
     return $header
@@ -166,7 +166,7 @@ function Resolve-DiscImage {
 function Find-HsdRawDll {
     param([string]$Explicit, [string]$DataRoot)
     if (-not [string]::IsNullOrWhiteSpace($Explicit)) {
-        if (-not (Test-Path -LiteralPath $Explicit -PathType Leaf)) { throw "No esta el archivo de -HsdRaw: $Explicit" }
+        if (-not (Test-Path -LiteralPath $Explicit -PathType Leaf)) { throw "The -HsdRaw file does not exist: $Explicit" }
         return [System.IO.Path]::GetFullPath($Explicit)
     }
     if ($env:TERRASMASH_HSDRAW -and (Test-Path -LiteralPath $env:TERRASMASH_HSDRAW -PathType Leaf)) {
@@ -195,7 +195,7 @@ function Find-HsdScripts {
 function Invoke-Tool {
     param([string]$DotNet, [string]$Dll, [string[]]$Arguments)
     & $DotNet $Dll @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$([System.IO.Path]::GetFileName($Dll)) salio con codigo $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) { throw "$([System.IO.Path]::GetFileName($Dll)) exited with code $LASTEXITCODE" }
 }
 
 function Build-Converter {
@@ -208,9 +208,9 @@ function Build-Converter {
     $outProp = ($outDir -replace '\\', '/')
     $objProp = ($objDir -replace '\\', '/') + '/'
     & $Sdk build $Csproj -c Release "-p:HsdRaw=$Hsd" -o $outProp "-p:BaseIntermediateOutputPath=$objProp" "-p:IntermediateOutputPath=$objProp" "-p:MSBuildProjectExtensionsPath=$objProp" --nologo -v m
-    if ($LASTEXITCODE -ne 0) { throw "No compilo $Csproj" }
+    if ($LASTEXITCODE -ne 0) { throw "Build failed: $Csproj" }
     $dll = Join-Path $outDir "$name.dll"
-    if (-not (Test-Path -LiteralPath $dll)) { throw "No aparecio $dll" }
+    if (-not (Test-Path -LiteralPath $dll)) { throw "Not found after build: $dll" }
     return $dll
 }
 
@@ -242,7 +242,7 @@ function Invoke-GenerateMd {
         if ($cmd -match '[<>]') { continue }
         Write-Step "GENERATE.md: $cmd"
         & cmd.exe /c $cmd
-        if ($LASTEXITCODE -ne 0) { throw "GENERATE.md salio con codigo $LASTEXITCODE ($cmd)" }
+        if ($LASTEXITCODE -ne 0) { throw "GENERATE.md exited with code $LASTEXITCODE ($cmd)" }
         $ran = $true
     }
     return $ran
@@ -270,13 +270,13 @@ function Invoke-Setup {
     # $imagePath is a copy of the -Iso argument. Do not assign to $Iso in this function:
     # PowerShell would then treat every $Iso read as that local.
     $imagePath = $script:Iso
-    Write-Step 'Terrasmash: preparacion del jugador'
+    Write-Step 'Terrasmash: player setup'
     $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot
     $files = Join-Path $data 'files'
     $dll = Join-Path $data 'native\melee_core.dll'
 
     Write-Step ''
-    Write-Step '[1/4] Imagen del disco -> files'
+    Write-Step '[1/4] Disc image -> files'
     $extractToken = Read-Stamp $data 'extract.txt'
     $header = $null
     $plco = Join-Path $files 'PlCo.dat'
@@ -286,20 +286,20 @@ function Invoke-Setup {
         if (Test-Path -LiteralPath $savedPath -PathType Leaf) { $imagePath = $savedPath }
     }
     if ($SkipDisc) {
-        Write-Step 'Paso omitido (-SkipDisc).'
+        Write-Step 'Step skipped (-SkipDisc).'
     } elseif ((Test-Path -LiteralPath $plco) -and (Test-Path -LiteralPath $mainDol) -and $extractToken -and -not $Rebuild -and [string]::IsNullOrWhiteSpace($imagePath)) {
-        Write-Step "Ya esta: $files (marca $extractToken). Paso omitido. -Rebuild o -Iso para repetir."
+        Write-Step "Already done: $files (stamp $extractToken). Step skipped. Use -Rebuild or -Iso to repeat."
     } else {
         $python = Find-Python
         $header = Resolve-DiscImage $imagePath
         $token = '{0}|{1}|{2}' -f $header.Path, $header.Size, ([System.IO.File]::GetLastWriteTimeUtc($header.Path).Ticks)
         $have = (Test-Path -LiteralPath $plco) -and (Test-Path -LiteralPath $mainDol) -and ($extractToken -eq $token) -and -not $Rebuild
         if ($have) {
-            Write-Step 'La misma imagen ya esta extraida. Paso omitido.'
+            Write-Step 'The same image is already extracted. Step skipped.'
         } else {
             $extractor = Join-Path $script:RepoRoot 'source\tools\extract_iso.py'
-            if (-not (Test-Path -LiteralPath $extractor)) { throw "No esta nuestro lector: $extractor" }
-            Write-Step "Extraigo con extract_iso.py hacia $files"
+            if (-not (Test-Path -LiteralPath $extractor)) { throw "The extractor is missing: $extractor" }
+            Write-Step "Extracting with extract_iso.py into $files"
             $extractLog = ''
             try {
                 $extractLog = Invoke-PythonText $python @($extractor, $header.Path, $files)
@@ -316,12 +316,12 @@ function Invoke-Setup {
             if (-not (Test-Path -LiteralPath $plco)) {
                 $badStamp = Get-StampPath $data 'extract.txt'
                 if ([System.IO.File]::Exists($badStamp)) { [System.IO.File]::Delete($badStamp) }
-                throw "La extraccion termino pero no esta $files\PlCo.dat"
+                throw "Extraction finished but $files\PlCo.dat is missing"
             }
             if (-not (Test-Path -LiteralPath $mainDol)) {
                 $badStamp = Get-StampPath $data 'extract.txt'
                 if ([System.IO.File]::Exists($badStamp)) { [System.IO.File]::Delete($badStamp) }
-                throw "La extraccion termino pero no esta $files\main.dol"
+                throw "Extraction finished but $files\main.dol is missing"
             }
             Write-Stamp $data 'extract.txt' $token
             $extractToken = $token
@@ -329,33 +329,33 @@ function Invoke-Setup {
     }
 
     Write-Step ''
-    Write-Step '[2/4] Motor nativo (Build-MeleeCore.bat)'
+    Write-Step '[2/4] Native engine (Build-MeleeCore.bat)'
     if ($SkipDll) {
-        Write-Step 'Paso omitido (-SkipDll).'
+        Write-Step 'Step skipped (-SkipDll).'
     } elseif ((Test-Path -LiteralPath $dll) -and -not $Rebuild) {
-        Write-Step "Ya esta: $dll. Paso omitido. -Rebuild para repetir."
+        Write-Step "Already done: $dll. Step skipped. Use -Rebuild to repeat."
     } else {
         $bat = Join-Path $script:RepoRoot 'Build-MeleeCore.bat'
         if (-not (Test-Path -LiteralPath $bat)) {
-            throw 'No esta Build-MeleeCore.bat junto a este archivo. Ese paso construye melee_core.dll. No puedo continuar el paso 2.'
+            throw 'Build-MeleeCore.bat was not found next to this file. That step builds melee_core.dll. Cannot continue step 2.'
         }
-        Write-Step "Llamo a Build-MeleeCore.bat -Root (la carpeta ya esta elegida)."
+        Write-Step "Calling Build-MeleeCore.bat -Root (the folder is already chosen)."
         $rootForCmd = Get-CmdSafePath $data
         if ($Rebuild) {
             & cmd.exe /c "call `"$bat`" -Root `"$rootForCmd`" -Rebuild"
         } else {
             & cmd.exe /c "call `"$bat`" -Root `"$rootForCmd`""
         }
-        if ($LASTEXITCODE -ne 0) { throw "Build-MeleeCore.bat salio con codigo $LASTEXITCODE" }
-        if (-not (Test-Path -LiteralPath $dll)) { throw "Build-MeleeCore.bat termino pero no esta $dll" }
+        if ($LASTEXITCODE -ne 0) { throw "Build-MeleeCore.bat exited with code $LASTEXITCODE" }
+        if (-not (Test-Path -LiteralPath $dll)) { throw "Build-MeleeCore.bat finished but $dll is missing" }
     }
 
     Write-Step ''
-    Write-Step '[3/4] Conversores y generadores'
+    Write-Step '[3/4] Converters and generators'
     if ($SkipConvert) {
-        Write-Step 'Paso omitido (-SkipConvert).'
+        Write-Step 'Step skipped (-SkipConvert).'
     } elseif (-not (Test-Path -LiteralPath (Join-Path $files 'PlCo.dat'))) {
-        throw "No hay $files\PlCo.dat. Sin el disco extraido no convierto. Quita -SkipDisc o pasa -Iso."
+        throw "$files\PlCo.dat does not exist. Nothing is converted without the extracted disc. Remove -SkipDisc or pass -Iso."
     } else {
         $python = $null
         try { $python = Find-Python } catch {
@@ -365,21 +365,21 @@ function Invoke-Setup {
         $audio = Join-Path $data 'audio_us'
         $sem = Join-Path $audio 'audio\us\smash2.sem'
         if (Test-ConverterCurrent $data 'audio.txt' $sem $extractToken) {
-            Write-Step "Audio en ingles ya esta: $sem"
+            Write-Step "English audio already present: $sem"
         } elseif (-not $python) {
-            Write-Step 'Sin Python no extraigo el audio en ingles.'
+            Write-Step 'Without Python the English audio is not extracted.'
         } else {
             if ([string]::IsNullOrWhiteSpace($imagePath) -and -not $header) {
                 $saved = Read-Stamp $data 'extract.txt'
                 if ($saved) { $imagePath = ($saved -split '\|', 2)[0] }
             }
             if ([string]::IsNullOrWhiteSpace($imagePath) -or -not (Test-Path -LiteralPath $imagePath -PathType Leaf)) {
-                Write-Step 'No tengo la ruta de la imagen para el audio en ingles. Pasa -Iso para repetir solo ese paso.'
+                Write-Step 'The image path for the English audio is not known. Pass -Iso to repeat only that step.'
                 $script:Partial = $true
             } else {
                 try {
                     $audioScript = Join-Path $script:RepoRoot 'source\tools\sound_extract\extract_audio_us.py'
-                    Write-Step "Audio en ingles -> $audio"
+                    Write-Step "English audio -> $audio"
                     Invoke-Python $python @($audioScript, '--iso', $imagePath, '--out', $audio, '--flat', $files)
                     Write-Stamp $data 'audio.txt' (Get-ConverterStampValue $extractToken)
                 } catch {
@@ -400,9 +400,9 @@ function Invoke-Setup {
             if ($sdk) { $runner = $sdk }
         }
         if (-not $hsd -or -not $sdk) {
-            Write-Step 'La DLL del motor, si el paso 2 termino, ya esta. Las pantallas y los modelos no: faltan HSDRaw.dll o el SDK de dotnet.'
-            Write-Step 'Coloca HSDRaw.dll en <datos>\toolchain\HSDRaw.dll o pasa -HsdRaw <ruta>, instala el SDK de .NET 8, y vuelve a ejecutar.'
-            Write-Step 'No intento instalar nada.'
+            Write-Step 'The engine DLL, if step 2 finished, is already built. The screens and models are not: HSDRaw.dll or the dotnet SDK is missing.'
+            Write-Step 'Place HSDRaw.dll at <data>\toolchain\HSDRaw.dll or pass -HsdRaw <path>, install the .NET 8 SDK, and run again.'
+            Write-Step 'No installation is attempted.'
             $script:Partial = $true
         } else {
             $tools = Join-Path $script:RepoRoot 'source\tools'
@@ -414,16 +414,16 @@ function Invoke-Setup {
             foreach ($job in $jobs) {
                 $marker = Join-Path $job.Out $job.Marker
                 if (Test-ConverterCurrent $data ($job.Name + '.txt') $marker $extractToken) {
-                    Write-Step ("Ya esta: {0}. Paso omitido." -f $marker)
+                    Write-Step ("Already done: {0}. Step skipped." -f $marker)
                     continue
                 }
                 try {
-                    Write-Step ("Convierto {0} -> {1}" -f $job.Name, $job.Out)
+                    Write-Step ("Converting {0} -> {1}" -f $job.Name, $job.Out)
                     $dllPath = Build-Converter $sdk $job.Csproj $hsd $data
                     Invoke-Tool $runner $dllPath $job.Args
                     Write-Stamp $data ($job.Name + '.txt') (Get-ConverterStampValue $extractToken)
                 } catch {
-                    Write-Step ("ERROR en {0}: {1}" -f $job.Name, $_.Exception.Message)
+                    Write-Step ("ERROR in {0}: {1}" -f $job.Name, $_.Exception.Message)
                     $script:Partial = $true
                 }
             }
@@ -431,10 +431,10 @@ function Invoke-Setup {
             $models = Join-Path $data 'models\mtbm'
             $modelMarker = Join-Path $models 'Mr\PlMrNr.mtbm'
             if (Test-ConverterCurrent $data 'models.txt' $modelMarker $extractToken) {
-                Write-Step "Modelos ya estan: $modelMarker"
+                Write-Step "Models already present: $modelMarker"
             } else {
                 try {
-                    Write-Step "Modelos -> $models (los 26 luchadores; tarda)"
+                    Write-Step "Models -> $models (all 26 fighters; this takes a while)"
                     $modelProj = Join-Path $tools 'model_convert\MeleeModelConvert.csproj'
                     $modelDll = Build-Converter $sdk $modelProj $hsd $data
                     Invoke-Tool $runner $modelDll @($files, $models)
@@ -443,7 +443,7 @@ function Invoke-Setup {
                     Invoke-Tool $runner $modelDll @('--kirby-copies', $files, $models)
                     Write-Stamp $data 'models.txt' (Get-ConverterStampValue $extractToken)
                 } catch {
-                    Write-Step ("ERROR en modelos: " + $_.Exception.Message)
+                    Write-Step ("ERROR in models: " + $_.Exception.Message)
                     $script:Partial = $true
                 }
             }
@@ -451,7 +451,7 @@ function Invoke-Setup {
             $results = Join-Path $data 'results'
             $resultMarker = Join-Path $results 'convert_log.txt'
             if (Test-ConverterCurrent $data 'results.txt' $resultMarker $extractToken) {
-                Write-Step "Resultados ya estan: $resultMarker"
+                Write-Step "Results already present: $resultMarker"
             } else {
                 try {
                     $scripts = Find-HsdScripts $hsd
@@ -459,17 +459,17 @@ function Invoke-Setup {
                     $resultDll = Build-Converter $sdk $resultProj $hsd $data
                     $resultArgs = @('--disc', $files, '--out', $results)
                     if ($scripts) {
-                        Write-Step "Resultados -> $results (con los descriptores de HSDLib)"
+                        Write-Step "Results -> $results (with the HSDLib descriptors)"
                         $resultArgs += @('--scripts', $scripts)
                     } else {
-                        Write-Step 'No estan command_fighter.yml / command_controls.yml junto a HSDRaw. Convierto los letreros y omito las poses.'
+                        Write-Step 'command_fighter.yml / command_controls.yml were not found next to HSDRaw. Converting the banners and skipping the poses.'
                         $resultArgs += '--no-poses'
                         $script:Partial = $true
                     }
                     Invoke-Tool $runner $resultDll $resultArgs
                     Write-Stamp $data 'results.txt' (Get-ConverterStampValue $extractToken)
                 } catch {
-                    Write-Step ("ERROR en resultados: " + $_.Exception.Message)
+                    Write-Step ("ERROR in results: " + $_.Exception.Message)
                     $script:Partial = $true
                 }
             }
@@ -492,12 +492,12 @@ function Invoke-Setup {
         $ranDoc = $false
         try {
             if (-not $python) {
-                Write-Step 'Sin Python no corro GENERATE.md ni gen_common.py.'
+                Write-Step 'Without Python, GENERATE.md and gen_common.py are not run.'
             } elseif (Test-Path -LiteralPath $genDoc) {
                 $ranDoc = Invoke-GenerateMd $genDoc $tokens
-                if (-not $ranDoc) { Write-Step 'GENERATE.md no tiene lineas ejecutables (python/dotnet). Sigo con gen_common.py si el fuente es un stub.' }
+                if (-not $ranDoc) { Write-Step 'GENERATE.md has no executable lines (python/dotnet). Continuing with gen_common.py if the source is a stub.' }
             } else {
-                Write-Step 'No esta source\tools\GENERATE.md. No invento la salida de los generadores de movimientos.'
+                Write-Step 'source\tools\GENERATE.md is missing. The output of the move generators is not invented.'
             }
             if ($python) {
                 $commonCs = Join-Path $script:RepoRoot 'source\Common\Combat\MeleeCommon.cs'
@@ -508,13 +508,13 @@ function Invoke-Setup {
                     Write-Step "gen_common.py -> $commonOut"
                     Invoke-Python $python @($gen, (Join-Path $files 'PlCo.dat'), '--out', $commonOut, '--src', (Join-Path $script:RepoRoot 'source'))
                 } else {
-                    Write-Step 'MeleeCommon.cs sigue siendo la tabla del arbol. No la sobrescribo. Cuando GENERATE.md diga la salida, ese archivo manda.'
+                    Write-Step 'MeleeCommon.cs is still the table from the tree. It is not overwritten. Once GENERATE.md names the output, that file takes precedence.'
                 }
-                Write-Step 'gen_moves.py, gen_actions.py y gen_clips.py leen moves_all.json, un directorio de animaciones y un GLB (MoveCli, AnimCli, GlbCli). Esas herramientas no estan en este arbol: ese paso queda pendiente.'
-                Write-Step 'gen_bones.py y gen_hud.py tampoco: piden un GLB o la salida de HudCli.'
+                Write-Step 'gen_moves.py, gen_actions.py and gen_clips.py read moves_all.json, an animations directory and a GLB (MoveCli, AnimCli, GlbCli). Those tools are not in this tree: that step stays pending.'
+                Write-Step 'The same goes for gen_bones.py and gen_hud.py: they need a GLB or the HudCli output.'
             }
         } catch {
-            Write-Step ("ERROR en generadores: " + $_.Exception.Message)
+            Write-Step ("ERROR in generators: " + $_.Exception.Message)
             $script:Partial = $true
         }
     }
@@ -522,7 +522,7 @@ function Invoke-Setup {
     Write-Step ''
     Write-Step '[4/4] Mod (Build-Terrasmash.bat)'
     if ($SkipMod) {
-        Write-Step 'Paso omitido (-SkipMod).'
+        Write-Step 'Step skipped (-SkipMod).'
     } else {
         $buildBat = Join-Path $script:RepoRoot 'Build-Terrasmash.bat'
         $rootForCmd = Get-CmdSafePath $data
@@ -531,17 +531,17 @@ function Invoke-Setup {
         } else {
             & cmd.exe /c "call `"$buildBat`" -SkipIfCurrent -DataRoot `"$rootForCmd`""
         }
-        if ($LASTEXITCODE -ne 0) { throw "Build-Terrasmash.bat salio con codigo $LASTEXITCODE" }
+        if ($LASTEXITCODE -ne 0) { throw "Build-Terrasmash.bat exited with code $LASTEXITCODE" }
     }
 
     Write-Step ''
     if ($script:Partial) {
-        Write-Step 'Termino a medias: el mod y, si el paso 2 corrio, la DLL. Falta alguna conversion o un generador (HSDRaw, el SDK, el audio, las poses o GENERATE.md).'
-        Write-Step "Datos: $data"
+        Write-Step 'Finished partially: the mod and, if step 2 ran, the DLL. A conversion or a generator is missing (HSDRaw, the SDK, the audio, the poses or GENERATE.md).'
+        Write-Step "Data: $data"
         return 3
     }
-    Write-Step "Listo. Datos: $data"
-    Write-Step 'Activa Melee Terraria en el menu Mods de tModLoader. Los scripts no modifican enabled.json.'
+    Write-Step "Done. Data: $data"
+    Write-Step 'Enable Melee Terraria in the Mods menu of tModLoader. The scripts do not modify enabled.json.'
     return 0
 }
 

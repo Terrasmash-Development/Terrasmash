@@ -61,7 +61,7 @@ def read_dol_span(fh, image_size):
     fh.seek(0x420)
     dol_off = be32(fh.read(4), 0)
     if dol_off == 0 or dol_off >= image_size:
-        sys.exit("no parece una imagen de GameCube: DOL en %#x" % dol_off)
+        sys.exit("not a GameCube image: DOL at %#x" % dol_off)
     fh.seek(dol_off)
     hdr = fh.read(0xE0)
     if len(hdr) < 0xE0:
@@ -69,7 +69,7 @@ def read_dol_span(fh, image_size):
         sys.exit(0)
     dol_size = dol_file_size(hdr)
     if dol_size <= 0:
-        sys.exit("DOL sin secciones de fichero")
+        sys.exit("DOL without file sections")
     if dol_off + dol_size > image_size:
         print("short: main.dol (%d bytes asked, the image ends at %d)"
               % (dol_size, image_size - dol_off))
@@ -81,13 +81,13 @@ def read_fst(fh):
     fh.seek(0x0424)
     fst_offset, fst_size = struct.unpack(">II", fh.read(8))
     if fst_offset == 0 or fst_size == 0 or fst_size > 64 * 1024 * 1024:
-        sys.exit("no parece una imagen de GameCube: FST en %#x, tamano %d"
+        sys.exit("not a GameCube image: FST at %#x, size %d"
                  % (fst_offset, fst_size))
     fh.seek(fst_offset)
     fst = fh.read(fst_size)
     count = be32(fst, 8)                      # la longitud de la raiz ES el numero de entradas
     if count * 12 > fst_size:
-        sys.exit("FST incoherente: %d entradas no caben en %d bytes" % (count, fst_size))
+        sys.exit("inconsistent FST: %d entries do not fit in %d bytes" % (count, fst_size))
     return fst, count, count * 12             # lo ultimo es donde empieza la tabla de cadenas
 
 
@@ -108,8 +108,8 @@ def main():
         image_size = fh.tell()
         dol_off, dol_size = read_dol_span(fh, image_size)
         fst, count, strings_at = read_fst(fh)
-        print("%d entradas en el FST" % count)
-        print("main.dol en %#x, %d bytes" % (dol_off, dol_size))
+        print("%d entries in the FST" % count)
+        print("main.dol at %#x, %d bytes" % (dol_off, dol_size))
 
         if not args.dry_run:
             os.makedirs(args.outdir, exist_ok=True)
@@ -169,13 +169,13 @@ def main():
             if not replaced:
                 written += 1
 
-    print("%d ficheros, %d directorios, %.1f MB en total"
+    print("%d files, %d directories, %.1f MB in total"
           % (files, dirs, total / (1024.0 * 1024.0)))
     if collisions:
-        print("NOMBRES REPETIDOS (%d), no extraidos dos veces: %s"
+        print("DUPLICATE NAMES (%d), not extracted twice: %s"
               % (len(collisions), ", ".join(collisions[:8])))
     if not args.dry_run:
-        print("escritos %d en %s" % (written, args.outdir))
+        print("written %d to %s" % (written, args.outdir))
 
 
 if __name__ == "__main__":

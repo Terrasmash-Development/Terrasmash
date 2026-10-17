@@ -31,10 +31,10 @@ def gw_memcpy(offset):
     def repl(match, offset=offset):
         found = re.search(r"DP\(\s*ftDynamics\s*,\s*(.*?)\s*\)", match, re.S)
         if found is None:
-            pinloc._die("PARADA fire_src: gwcolor DP shape")
+            pinloc._die("STOP fire_src: gwcolor DP shape")
         inner = " ".join(found.group(1).split())
         if "hat_dynamics" not in inner:
-            pinloc._die("PARADA fire_src: gwcolor inner shape")
+            pinloc._die("STOP fire_src: gwcolor inner shape")
         return ("__builtin_memcpy(arg1, (const u8*) DP(ftDynamics, %s) + %d, 4); "
                 "/* core/fire_src.py gwcolor: 4 raw bytes at +%d, not a resolved host pointer */"
                 % (inner, offset, offset))

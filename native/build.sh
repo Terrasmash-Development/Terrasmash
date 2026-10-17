@@ -9,7 +9,7 @@
 set -u
 C=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=${MELEE_PC_ROOT:-$HOME/melee-pc}
-cd "$ROOT" || { echo "PARADA: no root $ROOT"; exit 1; }
+cd "$ROOT" || { echo "STOP: no root $ROOT"; exit 1; }
 B=${MTB_BUILD_DIR:-$C/build}; O=${MTB_OUT_DIR:-$C/out}; L=$O/logs  # MTB_*_DIR: build elsewhere without touching out/
 # v2.3 (agent:engine-residuals-2): with MTB_GAME_FMA=1 and the tag camacc (in the default set), mtb_read_camera reads
 # the static game_camera through the accessor that core/game_fma.py appends to a copy of cm/camera.c.
@@ -38,7 +38,7 @@ GAME=$B/libmelee_game_core.a
 WINDEFS="-D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A000000"
 rm -rf $B $O
 mkdir -p $B/arx $O $L
-fail() { echo "PARADA: $*"; exit 1; }
+fail() { echo "STOP: $*"; exit 1; }
 md5_game_before=$(md5sum $GAME_SRC | cut -d' ' -f1)
 
 echo "=== 1. flags of the project itself (build-win/compile_commands.json; Python only reads)"
@@ -364,11 +364,11 @@ for pat, want in (("^OSBaseAddress$", True), ("^HSD_PadGameStatus$", True), ("^H
                   ("^mtbx_audio_pool$", True), ("^mtbg_aram$", False), ("^AXDriver_804C61E0$", True), ("^s_revstd_work$", True)):  # v2.23
     hits = [s for s in addr if re.search(pat, s)]
     if not hits:
-        print("  FALLO  no symbol matches %s" % pat); bad = 1
+        print("  FAIL   no symbol matches %s" % pat); bad = 1
     for s in hits:
         ok = inside(addr[s]) == want
         bad |= not ok
-        print("  %-6s %-44s %s (expected %s)" % ("OK" if ok else "FALLO", s,
+        print("  %-6s %-44s %s (expected %s)" % ("OK" if ok else "FAIL", s,
               "inside" if inside(addr[s]) else "outside", "inside" if want else "outside"))
 # Which objects still put bytes in the ordinary .data/.bss output sections.
 sec = None
@@ -392,5 +392,5 @@ PY
 echo "=== 7. layout dump (the C side of the cross-language layout test)"
 nice -n 19 $CC -O0 -I$C/src -o $O/layout_dump.exe $C/src/layout_dump.c -static || fail "layout_dump"
 md5_game_after=$(md5sum $GAME_SRC | cut -d' ' -f1)
-[ "$md5_game_before" = "$md5_game_after" ] && echo "build-win/libmelee_game.a untouched (md5 $md5_game_after)" || echo "AVISO: build-win/libmelee_game.a changed"
+[ "$md5_game_before" = "$md5_game_after" ] && echo "build-win/libmelee_game.a untouched (md5 $md5_game_after)" || echo "WARNING: build-win/libmelee_game.a changed"
 echo "BUILD OK"

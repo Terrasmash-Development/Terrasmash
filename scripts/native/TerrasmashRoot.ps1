@@ -51,7 +51,7 @@ function Show-TerrasmashFolderPicker {
     param([string]$Initial)
     Add-Type -AssemblyName System.Windows.Forms
     $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dlg.Description = "Carpeta de datos de Terrasmash"
+    $dlg.Description = "Terrasmash data folder"
     $dlg.ShowNewFolderButton = $true
     if ($Initial -and (Test-Path -LiteralPath $Initial)) {
         $dlg.SelectedPath = $Initial
@@ -76,32 +76,32 @@ function Read-TerrasmashChoice {
     param([string]$DefaultRoot)
     while ($true) {
         Write-Host ""
-        Write-Host "Carpeta de datos de Terrasmash."
-        Write-Host "  Enter = la predeterminada:"
+        Write-Host "Terrasmash data folder."
+        Write-Host "  Enter = the default:"
         Write-Host "  $DefaultRoot"
-        Write-Host "  Escribe una ruta absoluta, o * para abrir el selector de carpetas."
-        $answer = Read-Host "Ruta"
+        Write-Host "  Type an absolute path, or * to open the folder picker."
+        $answer = Read-Host "Path"
         if ([string]::IsNullOrWhiteSpace($answer)) { return $DefaultRoot }
         $answer = $answer.Trim().Trim('"')
         if ($answer -eq "*") {
             try {
                 $picked = Show-TerrasmashFolderPicker -Initial $DefaultRoot
             } catch {
-                Write-Host "No se pudo abrir el selector. Escribe la ruta."
+                Write-Host "The picker could not be opened. Type the path."
                 continue
             }
             if ($picked) { return $picked }
-            Write-Host "Selector cancelado."
+            Write-Host "Picker cancelled."
             continue
         }
         try {
             if (-not [System.IO.Path]::IsPathRooted($answer)) {
-                Write-Host "Usa una ruta absoluta, por ejemplo D:\Terrasmash."
+                Write-Host "Use an absolute path, for example D:\Terrasmash."
                 continue
             }
             return [System.IO.Path]::GetFullPath($answer)
         } catch {
-            Write-Host "Esa ruta no es valida."
+            Write-Host "That path is not valid."
         }
     }
 }
@@ -121,7 +121,7 @@ function Get-TerrasmashRootInline {
             }
             $chosen = [System.IO.Path]::GetFullPath($Root)
         } catch {
-            throw "PARADA: -Root no es una ruta valida."
+            throw "STOP: -Root is not a valid path."
         }
     } elseif (-not $ChangeRoot) {
         $chosen = Read-TerrasmashPointer
@@ -131,14 +131,14 @@ function Get-TerrasmashRootInline {
         try { $redirected = [Console]::IsInputRedirected } catch { $redirected = $false }
         if ($redirected -and -not $ChangeRoot) {
             $chosen = $defaultRoot
-            Write-Host "Sin consola interactiva: uso la carpeta predeterminada."
+            Write-Host "No interactive console: using the default folder."
             Write-Host $chosen
         } else {
             $chosen = Read-TerrasmashChoice -DefaultRoot $defaultRoot
         }
     }
     if (Test-TerrasmashInsideRepo -Path $chosen -RepoRoot $RepoRoot) {
-        throw "PARADA: la carpeta de datos tiene que estar fuera del codigo fuente. Elige otra con -ChangeRoot."
+        throw "STOP: the data folder must be outside the source code. Choose another one with -ChangeRoot."
     }
     return $chosen
 }
@@ -162,7 +162,7 @@ function Ensure-TerrasmashWritable {
             [System.IO.File]::WriteAllText($probe, "ok")
             Remove-Item -LiteralPath $probe -Force
         } catch {
-            throw "PARADA: no puedo escribir en $dir. Elige otra carpeta con -ChangeRoot."
+            throw "STOP: cannot write to $dir. Choose another folder with -ChangeRoot."
         }
     }
     try {
@@ -170,12 +170,12 @@ function Ensure-TerrasmashWritable {
         $drive = New-Object System.IO.DriveInfo $rootPath
         $free = [int64]$drive.AvailableFreeSpace
     } catch {
-        throw "PARADA: no pude medir el espacio libre en esa carpeta. Elige una unidad local con -ChangeRoot."
+        throw "STOP: could not measure the free space in that folder. Choose a local drive with -ChangeRoot."
     }
     if ($free -lt $MinFreeBytes) {
         $needGb = "{0:N1}" -f ($MinFreeBytes / 1GB)
         $haveGb = "{0:N1}" -f ($free / 1GB)
-        throw "PARADA: no hay espacio libre suficiente. Hacen falta unos $needGb GB y hay $haveGb GB. Esa cifra no esta medida en una build limpia; es un margen. Libera espacio o elige otro disco con -ChangeRoot."
+        throw "STOP: not enough free space. About $needGb GB is needed and there are $haveGb GB. That figure was not measured on a clean build; it is a margin. Free some space or choose another drive with -ChangeRoot."
     }
 }
 

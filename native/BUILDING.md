@@ -96,12 +96,12 @@ Todo queda bajo la carpeta de datos. Nada se instala en Archivos de programa.
 Si el paquete de Dawn no deja `absl::flat_hash_map` y `absl::btree`, el CMake
 de ese commit baja abseil-cpp `20240722.0` sin `URL_HASH`. El bat no deja esa
 descarga: sin digest, el configure para con
-`PARADA: abseil-cpp se bajaria sin URL_HASH`. Con un SHA-256 de 64 hex en
+`STOP: abseil-cpp would be downloaded without URL_HASH`. Con un SHA-256 de 64 hex en
 `scripts\native\pins.ps1` o en `TERRASMASH_ABSEIL_SHA256`, el script inserta
 `URL_HASH` en `FetchContent_Declare(abseil-cpp)`. Ese tar lo genera GitHub y
 el digest puede dejar de coincidir. Si el pin queda vacío y el árbol ya
 extraído conserva un `URL_HASH SHA256=` en ese `FetchContent_Declare`, el
-script borra esa línea y deja el mismo `PARADA`. Un pin borrado no reutiliza
+script borra esa línea y deja el mismo `STOP`. Un pin borrado no reutiliza
 el hash viejo.
 
 El compilador tiene que ser GCC, hilo `posix`, versión 12 o más nueva.
@@ -133,17 +133,17 @@ La DLL tiene que ser un PE x64, con base de imagen `0x10000000`, sin
 `DYNAMIC_BASE` ni `HIGH_ENTROPY_VA`, y exportar exactamente los 128 nombres de
 `native\EXPORTS_v250.txt`. El tamaño tiene que estar entre 1 MB y 800 MB.
 El minor leído de `native\src\mtb.h` tiene que ser
-`50u`. Si un parche dice `PARADA:`, `upstream changed?` o `statement expected`,
+`50u`. Si un parche dice `STOP:`, `upstream changed?` o `statement expected`,
 el script se detiene y no copia una DLL a medias.
 
 Sustituir la DLL anterior mueve esa copia a `native\melee_core.dll.bak` y
 luego pone la nueva. Si ese reemplazo falla, el script intenta devolver la
-anterior a `melee_core.dll`. Si no puede, el `PARADA` incluye la ruta de
+anterior a `melee_core.dll`. Si no puede, el `STOP` incluye la ruta de
 `melee_core.dll.bak`.
 
 ## Si algo falla
 
-Los mensajes de parada empiezan por `PARADA:`.
+Los mensajes de parada empiezan por `STOP:`.
 
 - No hay red: vuelve a ejecutar el bat. Un zip que ya pasó el hash se reutiliza.
 - Poco espacio: el script pide unos 8 GB libres en el disco de la carpeta de

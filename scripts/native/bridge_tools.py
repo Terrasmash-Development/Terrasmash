@@ -484,7 +484,7 @@ def cmd_rollback(nm_path, map_path):
     try:
         m = {k: addr[k] for k in keys}
     except KeyError as ex:
-        print("  FALLO  missing marker %s" % ex)
+        print("  FAIL   missing marker %s" % ex)
         return 1
     for k in keys:
         print("  marker %-20s %#x" % (k, m[k]))
@@ -521,7 +521,7 @@ def cmd_rollback(nm_path, map_path):
     for pat, want in pairs:
         hits = [s for s in addr if re.search(pat, s)]
         if not hits:
-            print("  FALLO  no symbol matches %s" % pat)
+            print("  FAIL   no symbol matches %s" % pat)
             bad = 1
         for s in hits:
             ok = inside(addr[s]) == want
@@ -529,7 +529,7 @@ def cmd_rollback(nm_path, map_path):
             print(
                 "  %-6s %-44s %s (expected %s)"
                 % (
-                    "OK" if ok else "FALLO",
+                    "OK" if ok else "FAIL",
                     s,
                     "inside" if inside(addr[s]) else "outside",
                     "inside" if want else "outside",

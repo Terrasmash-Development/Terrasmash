@@ -17,13 +17,13 @@ def arrow_new(match):
     """Retarget the pinned add, and fuse it. The index expression stays in the clone."""
     lines = match.split("\n")
     if len(lines) != 2:
-        pinloc._die("PARADA details_src: det_arrow lines")
+        pinloc._die("STOP details_src: det_arrow lines")
     m0 = re.fullmatch(r"\s*temp_r3\s*=\s*\(f32\*\)\s*&\w+\s*\+\s*(.+);", lines[0])
     m1 = re.fullmatch(
         r"\s*var_f32\s*=\s*MTXDegToRad\(\(temp_r3\[31\]\s*\*\s*rand\)\s*\+\s*temp_r3\[23\]\);",
         lines[1])
     if not (m0 and m1):
-        pinloc._die("PARADA details_src: det_arrow shape")
+        pinloc._die("STOP details_src: det_arrow shape")
     expr = m0.group(1).strip()
     return ("        temp_r3 = &it_803F6A84[%s]; /* core/details_src.py arrowshake: the pinned table base plus 4 times the shake index */\n"
             "        var_f32 = MTXDegToRad(__builtin_fmaf(temp_r3[8], rand, temp_r3[0])); "

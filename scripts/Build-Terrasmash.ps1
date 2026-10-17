@@ -46,7 +46,7 @@ function Restore-EnabledJson {
     } else {
         [System.IO.File]::WriteAllBytes($Path, $Before)
     }
-    Write-Step 'enabled.json cambio durante el empaquetado. Lo deje como estaba. Activa el mod en el juego.'
+    Write-Step 'enabled.json changed during packaging. It was restored to how it was. Enable the mod in the game.'
 }
 
 function Test-SkipDirName {
@@ -151,12 +151,12 @@ function Get-BuildDataRoot {
     param([string]$Explicit)
     if (-not [string]::IsNullOrWhiteSpace($Explicit)) {
         $full = Get-TerrasmashFullPath $Explicit
-        if (-not $full) { throw "Ruta de datos no valida: $Explicit" }
+        if (-not $full) { throw "Invalid data path: $Explicit" }
     } else {
         $full = Read-TerrasmashPointer
     }
     if (-not (Test-TerrasmashRootAllowed $full)) {
-        throw 'Esa carpeta no sirve: es la carpeta Mods de tModLoader o esta dentro de ModSources. Elige otra.'
+        throw 'That folder cannot be used: it is the tModLoader Mods folder or it is inside ModSources. Choose another one.'
     }
     return $full
 }
@@ -170,18 +170,18 @@ function Invoke-BuildTerrasmash {
     $tree = [System.IO.Path]::GetFullPath($tree)
     $csprojName = Join-Path $tree 'MeleeTerraria.csproj'
     if (-not (Test-Path -LiteralPath $csprojName)) {
-        throw "No esta MeleeTerraria.csproj en $tree"
+        throw "MeleeTerraria.csproj is not in $tree"
     }
 
     $running = @(Test-TModLoaderRunning)
     if ($running.Count -gt 0) {
-        throw ("tModLoader esta en ejecucion ({0}). Cierralo por completo, tambien el servidor, y vuelve a lanzar este archivo. No he tocado enabled.json." -f ($running -join ', '))
+        throw ("tModLoader is running ({0}). Close it completely, the server too, and run this file again. enabled.json was not touched." -f ($running -join ', '))
     }
 
     $install = Get-TModLoaderInstall
     $targetsText = [System.IO.File]::ReadAllText($install.Targets)
     if ($targetsText -notmatch 'Target\s+Name\s*=\s*"BuildMod"') {
-        throw 'Esta instalacion de tModLoader no tiene el target BuildMod en tMLMod.targets. No empaqueto el mod de otra forma.'
+        throw 'This tModLoader installation does not have the BuildMod target in tMLMod.targets. The mod is not packaged any other way.'
     }
 
     $data = Get-BuildDataRoot $script:DataRoot
@@ -199,8 +199,8 @@ function Invoke-BuildTerrasmash {
         }
         $built = [System.IO.File]::GetLastWriteTimeUtc($tmod)
         if ($built -ge $newest) {
-            Write-Step "Ya esta: $tmod es mas reciente que el codigo. Paso omitido. -Rebuild para repetir."
-            Write-Step 'Abre tModLoader, entra en Mods y activa Melee Terraria. Este script no modifica enabled.json.'
+            Write-Step "Already done: $tmod is newer than the code. Step skipped. Use -Rebuild to repeat."
+            Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria. This script does not modify enabled.json.'
             return 0
         }
     }
@@ -208,22 +208,22 @@ function Invoke-BuildTerrasmash {
     if (Test-Path -LiteralPath $tmod) {
         $item = Get-Item -LiteralPath $tmod
         if ($item.IsReadOnly) {
-            throw ("{0} esta marcado como solo lectura. No le quito esa marca y no lo sobrescribo. Cierra tModLoader. Si quieres reemplazar el mod, quita la marca y vuelve a ejecutar. enabled.json no se ha tocado." -f $tmod)
+            throw ("{0} is marked read-only. That mark is not removed and the file is not overwritten. Close tModLoader. To replace the mod, remove the mark and run again. enabled.json was not touched." -f $tmod)
         }
     }
 
     $sdk = Get-DotNetSdk $install.DotNet
     if (-not $sdk) {
-        throw 'No hay un SDK de .NET 8. El dotnet de tModLoader es solo el runtime. Sin el SDK no empaqueto: el target BuildMod necesita dotnet build y despues -eac y -define. Instala el SDK de .NET 8 (el mismo TargetFramework net8.0 de tMLMod.targets) y vuelve a ejecutar.'
+        throw 'There is no .NET 8 SDK. The dotnet that ships with tModLoader is only the runtime. Without the SDK the mod is not packaged: the BuildMod target needs dotnet build and then -eac and -define. Install the .NET 8 SDK (the same net8.0 TargetFramework as tMLMod.targets) and run again.'
     }
 
     if (Test-Path -LiteralPath $dest) {
         Remove-Item -LiteralPath $dest -Recurse -Force
     }
-    Write-Step "Copio el codigo a $dest"
+    Write-Step "Copying the code to $dest"
     Copy-ModTree $tree $dest
     if (Test-Path -LiteralPath $generated) {
-        Write-Step "Anado los ficheros generados desde $generated"
+        Write-Step "Adding the generated files from $generated"
         Copy-ModTree $generated $dest
     }
     $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -239,8 +239,8 @@ function Invoke-BuildTerrasmash {
     $oldPath = $env:PATH
     try {
         $env:PATH = $dotnetDir + ';' + $env:PATH
-        Write-Step "Compilo con $sdk y el target BuildMod de tModLoader."
-        Write-Step 'El dotnet de tModLoader queda el primero en PATH para que BuildMod empaquete con ese runtime.'
+        Write-Step "Building with $sdk and tModLoader's BuildMod target."
+        Write-Step 'The tModLoader dotnet goes first in PATH so that BuildMod packages with that runtime.'
         & $sdk build $project -c Debug --nologo -v m
         $code = $LASTEXITCODE
     } finally {
@@ -248,14 +248,14 @@ function Invoke-BuildTerrasmash {
         Restore-EnabledJson $enabledPath $enabledBefore
     }
     if ($code -ne 0) {
-        throw "La compilacion salio con codigo $code."
+        throw "The build exited with code $code."
     }
     if (-not (Test-Path -LiteralPath $tmod)) {
-        throw "La compilacion termino pero no esta $tmod. Revisa el mensaje de tModLoader encima."
+        throw "The build finished but $tmod is missing. Check the tModLoader message above."
     }
     Write-Step ''
-    Write-Step "Listo: $tmod"
-    Write-Step 'Abre tModLoader, entra en Mods y activa Melee Terraria (el nombre interno es MeleeTerraria).'
+    Write-Step "Done: $tmod"
+    Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria (the internal name is MeleeTerraria).'
     Write-Step 'Este script no modifica enabled.json.'
     return 0
 }

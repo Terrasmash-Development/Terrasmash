@@ -80,7 +80,7 @@ function Read-TerrasmashPointer {
     $line = ($text -split "`r`n|`n|`r", 2)[0]
     $full = Get-TerrasmashFullPath $line
     if (-not $full -or -not (Test-TerrasmashRootAllowed $full) -or -not [System.IO.Directory]::Exists($full)) {
-        Write-TerrasmashHost "El puntero no es una carpeta valida. Uso la predeterminada."
+        Write-TerrasmashHost "The pointer is not a valid folder. Using the default."
         return $fallback
     }
     return $full
@@ -99,36 +99,36 @@ function Test-TerrasmashFreeSpace {
     param([Parameter(Mandatory = $true)][string]$Full)
     $root = [System.IO.Path]::GetPathRoot($Full)
     if ([string]::IsNullOrWhiteSpace($root)) {
-        throw 'No puedo ver la unidad de la carpeta de datos.'
+        throw 'Cannot determine the drive of the data folder.'
     }
     try {
         $drive = New-Object System.IO.DriveInfo ($root)
     } catch {
-        throw "No puedo medir el espacio libre en $root."
+        throw "Cannot measure the free space on $root."
     }
-    if (-not $drive.IsReady) { throw "La unidad $root no esta lista." }
+    if (-not $drive.IsReady) { throw "Drive $root is not ready." }
     if ($drive.AvailableFreeSpace -lt $script:TerrasmashMinFreeBytes) {
-        throw ("Espacio libre insuficiente en {0}: hay {1} bytes y hacen falta al menos {2} (4 GiB). " +
-            "La extraccion del disco ocupa unos 1459978240 bytes, mas las imagenes convertidas.") -f $root, $drive.AvailableFreeSpace, $script:TerrasmashMinFreeBytes
+        throw ("Not enough free space on {0}: there are {1} bytes and at least {2} (4 GiB) are required. " +
+            "The disc extract takes about 1459978240 bytes, plus the converted images.") -f $root, $drive.AvailableFreeSpace, $script:TerrasmashMinFreeBytes
     }
 }
 
 function Initialize-TerrasmashRoot {
     param([Parameter(Mandatory = $true)][string]$Full)
     if (-not (Test-TerrasmashRootAllowed $Full)) {
-        throw 'Esa carpeta no sirve: es la carpeta Mods de tModLoader o esta dentro de ModSources. Elige otra.'
+        throw 'That folder cannot be used: it is the tModLoader Mods folder or it is inside ModSources. Choose another one.'
     }
     try {
         [System.IO.Directory]::CreateDirectory($Full) | Out-Null
     } catch {
-        throw "No puedo crear la carpeta de datos: $Full"
+        throw "Cannot create the data folder: $Full"
     }
     $probe = [System.IO.Path]::Combine($Full, '.__terrasmash_write_test')
     try {
         $utf8 = New-Object System.Text.UTF8Encoding $false
         [System.IO.File]::WriteAllText($probe, 'ok', $utf8)
     } catch {
-        throw "No puedo escribir en la carpeta de datos: $Full"
+        throw "Cannot write to the data folder: $Full"
     } finally {
         if ([System.IO.File]::Exists($probe)) {
             try { [System.IO.File]::Delete($probe) } catch { }
@@ -144,12 +144,12 @@ function Read-TerrasmashFolderDialog {
     param([string]$Start)
     try {
         if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
-            Write-TerrasmashHost 'No se puede abrir la ventana de carpetas. Escribe la ruta.'
+            Write-TerrasmashHost 'The folder window cannot be opened. Type the path.'
             return $null
         }
         Add-Type -AssemblyName System.Windows.Forms
         $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-        $dlg.Description = 'Carpeta de datos de Terrasmash. Si cancelas, escribe la ruta; Enter deja la predeterminada.'
+        $dlg.Description = 'Terrasmash data folder. If you cancel, type the path; Enter keeps the default.'
         $dlg.ShowNewFolderButton = $true
         if ($Start -and [System.IO.Directory]::Exists($Start)) { $dlg.SelectedPath = $Start }
         $result = $dlg.ShowDialog()
@@ -157,7 +157,7 @@ function Read-TerrasmashFolderDialog {
             return $dlg.SelectedPath
         }
     } catch {
-        Write-TerrasmashHost 'No se abrio la ventana de carpetas. Escribe la ruta.'
+        Write-TerrasmashHost 'The folder window did not open. Type the path.'
     }
     return $null
 }
@@ -166,22 +166,22 @@ function Read-TerrasmashChoice {
     param([string]$Current)
     $default = Get-TerrasmashDefaultRoot
     Write-TerrasmashHost ''
-    Write-TerrasmashHost 'Carpeta de datos de Terrasmash (DLL, disco extraido, imagenes convertidas).'
-    Write-TerrasmashHost "Predeterminada (Enter): $default"
+    Write-TerrasmashHost 'Terrasmash data folder (DLL, extracted disc, converted images).'
+    Write-TerrasmashHost "Default (Enter): $default"
     if ($Current -and $Current -ne $default) {
-        Write-TerrasmashHost "Actual: $Current  (escribe actual para conservarla)"
+        Write-TerrasmashHost "Current: $Current  (type current to keep it)"
     }
-    Write-TerrasmashHost 'Escribe una ruta, o escribe browse para abrir la ventana. Si cancelas la ventana, escribe la ruta; Enter deja la predeterminada.'
-    $answer = Read-Host 'Carpeta'
+    Write-TerrasmashHost 'Type a path, or type browse to open the window. If you cancel the window, type the path; Enter keeps the default.'
+    $answer = Read-Host 'Folder'
     if ($null -eq $answer) { $answer = '' }
     $answer = $answer.Trim().Trim('"')
     if ($answer -eq '') { return $default }
-    if ($answer -eq 'actual' -and $Current) { return $Current }
+    if (($answer -eq 'current' -or $answer -eq 'actual') -and $Current) { return $Current }
     if ($answer -eq 'browse' -or $answer -eq '*') {
         $picked = Read-TerrasmashFolderDialog $default
         if ($picked) { return $picked }
-        Write-TerrasmashHost 'Escribe la ruta completa. Enter deja la predeterminada.'
-        $typed = Read-Host 'Carpeta'
+        Write-TerrasmashHost 'Type the full path. Enter keeps the default.'
+        $typed = Read-Host 'Folder'
         if ($null -eq $typed) { $typed = '' }
         $typed = $typed.Trim().Trim('"')
         if ($typed -eq '') { return $default }
@@ -204,7 +204,7 @@ function Resolve-TerrasmashRoot {
         $interactive = $true
         try { $interactive = -not [Console]::IsInputRedirected } catch { $interactive = $true }
         if (-not $interactive) {
-            throw 'Hace falta -Root <ruta> cuando no hay consola. -ChangeRoot solo pregunta si puedes escribir.'
+            throw '-Root <path> is required when there is no console. -ChangeRoot only asks if you can type.'
         }
         $chosen = Read-TerrasmashChoice (Read-TerrasmashPointer)
     } else {
@@ -227,10 +227,10 @@ function Resolve-TerrasmashRoot {
         }
     }
     $full = Get-TerrasmashFullPath $chosen
-    if (-not $full) { throw "Ruta de datos no valida: $chosen" }
+    if (-not $full) { throw "Invalid data path: $chosen" }
     Initialize-TerrasmashRoot $full
     Set-TerrasmashPointer $full
-    Write-TerrasmashHost "Carpeta de datos: $full"
+    Write-TerrasmashHost "Data folder: $full"
     return $full
 }
 
@@ -243,14 +243,14 @@ if ($MyInvocation.InvocationName -ne '.') {
             $tok = [string]$args[$i]
             if ($tok -eq '-Root') {
                 $i++
-                if ($i -ge $args.Count) { throw 'Falta la ruta despues de -Root.' }
+                if ($i -ge $args.Count) { throw 'The path after -Root is missing.' }
                 $rootArg = [string]$args[$i]
             } elseif ($tok -eq '-ChangeRoot') {
                 $change = $true
             } elseif ($tok -eq '-Quiet') {
                 $script:TerrasmashQuiet = $true
             } else {
-                throw "Argumento desconocido: $tok"
+                throw "Unknown argument: $tok"
             }
         }
         $resolved = Resolve-TerrasmashRoot -Root $rootArg -ChangeRoot:$change -Quiet:$script:TerrasmashQuiet

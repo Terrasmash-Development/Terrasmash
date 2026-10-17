@@ -17,12 +17,12 @@ def r3_copy(match):
     """Point the three pinned stores at our static. The right-hand sides stay in the clone."""
     lines = match.split("\n")
     if len(lines) != 3:
-        pinloc._die("PARADA resid3: r3_copy lines")
+        pinloc._die("STOP resid3: r3_copy lines")
     m0 = re.fullmatch(r"\s*\w+\s*=\s*(\*.*);", lines[0])
     m1 = re.fullmatch(r"\s*\w+\.next\s*=\s*(.*);", lines[1])
     m2 = re.fullmatch(r"\s*\w+\.child\s*=\s*(.*);", lines[2])
     if not (m0 and m1 and m2):
-        pinloc._die("PARADA resid3: r3_copy shape")
+        pinloc._die("STOP resid3: r3_copy shape")
     return ("    *mtbr3_j = %s; /* the pinned joint copy */\n"
             "    mtbr3_j->next = %s;\n"
             "    mtbr3_j->child = %s;" % (m0.group(1), m1.group(1), m2.group(1)))

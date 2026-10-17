@@ -98,7 +98,7 @@ function Invoke-Native {
     try {
         [void]$proc.Start()
     } catch {
-        throw "PARADA: no pude ejecutar $exe. Si el antivirus lo puso en cuarentena, restaura el fichero y excluye la carpeta de datos. $($_.Exception.Message)"
+        throw "STOP: could not run $exe. If antivirus quarantined it, restore the file and exclude the data folder. $($_.Exception.Message)"
     }
     $outTask = $proc.StandardOutput.ReadToEndAsync()
     $errTask = $proc.StandardError.ReadToEndAsync()
@@ -112,7 +112,7 @@ function Invoke-Native {
     $proc.Dispose()
     if (-not $AllowFail -and $code -ne 0) {
         $tail = Get-TextTail ($stdout + "`n" + $stderr) 30
-        throw "PARADA: $exe salio con codigo $code.`n$tail"
+        throw "STOP: $exe exited with code $code.`n$tail"
     }
     return [pscustomobject]@{ ExitCode = $code; Stdout = $stdout; Stderr = $stderr }
 }
@@ -168,7 +168,7 @@ function Get-ObjdumpSectionNames {
 function Invoke-SnapRename {
     param([Parameter(Mandatory)][string]$Obj)
     $dump = Invoke-Native -File $script:BrObjdump -ArgList @("-h", (Convert-FwdPath $Obj)) -AllowFail
-    if ($dump.ExitCode -ne 0) { throw "PARADA: objdump -h fallo en $Obj" }
+    if ($dump.ExitCode -ne 0) { throw "STOP: objdump -h failed on $Obj" }
     $renames = New-Object System.Collections.Generic.List[string]
     foreach ($n in (Get-ObjdumpSectionNames $dump.Stdout)) {
         $spec = $null
@@ -191,18 +191,18 @@ function Invoke-SnapRename {
         $copy = Invoke-Native -File $script:BrObjcopy -ArgList $argList -AllowFail
         if ($copy.ExitCode -ne 0) {
             $tail = Get-TextTail ($copy.Stdout + "`n" + $copy.Stderr) 20
-            throw "PARADA: objcopy fallo en $Obj`n$tail"
+            throw "STOP: objcopy failed on $Obj`n$tail"
         }
         Move-Item -LiteralPath ($Obj + ".tmp") -Destination $Obj -Force
     }
     $sym = Invoke-Native -File $script:BrObjdump -ArgList @("-t", (Convert-FwdPath $Obj)) -AllowFail
-    if ($sym.ExitCode -ne 0) { throw "PARADA: objdump -t fallo en $Obj" }
+    if ($sym.ExitCode -ne 0) { throw "STOP: objdump -t failed on $Obj" }
     foreach ($line in ($sym.Stdout -split '\r?\n')) {
         if ($line -match '\(sec\s+0\)') {
             $toks = @($line.Trim() -split '\s+')
             if ($toks.Count -ge 2) {
                 $val = $toks[$toks.Count - 2]
-                if ($val -notmatch '^0x0+$') { throw "PARADA: COMMON symbol in $Obj" }
+                if ($val -notmatch '^0x0+$') { throw "STOP: COMMON symbol in $Obj" }
             }
         }
     }
@@ -223,7 +223,7 @@ function Invoke-ArMembers {
             $argList = @($Op, (Convert-FwdPath $Archive)) + @($batch)
             $r = Invoke-Native -File $script:BrAr -ArgList $argList -WorkDir $WorkDir -AllowFail
             if ($r.ExitCode -ne 0) {
-                throw "PARADA: ar $Op fallo.`n$(Get-TextTail ($r.Stdout + $r.Stderr) 20)"
+                throw "STOP: ar $Op failed.`n$(Get-TextTail ($r.Stdout + $r.Stderr) 20)"
             }
             $batch.Clear()
             $budget = 0
@@ -235,7 +235,7 @@ function Invoke-ArMembers {
         $argList = @($Op, (Convert-FwdPath $Archive)) + @($batch)
         $r = Invoke-Native -File $script:BrAr -ArgList $argList -WorkDir $WorkDir -AllowFail
         if ($r.ExitCode -ne 0) {
-            throw "PARADA: ar $Op fallo.`n$(Get-TextTail ($r.Stdout + $r.Stderr) 20)"
+            throw "STOP: ar $Op failed.`n$(Get-TextTail ($r.Stdout + $r.Stderr) 20)"
         }
     }
 }
@@ -284,7 +284,7 @@ function Import-PatchedObjects {
     $names = @(Get-SortedObjNames $Dir)
     if ($names.Count -eq 0) {
         if ($AllowEmpty) { return }
-        throw "PARADA: no hay objetos en $Dir"
+        throw "STOP: no objects in $Dir"
     }
     foreach ($name in $names) {
         Invoke-SnapRename (Join-Path $Dir $name)
@@ -306,10 +306,10 @@ function Invoke-BridgePy {
     if ($r.ExitCode -ne 0) {
         $blob = $r.Stdout + "`n" + $r.Stderr
         $extra = ""
-        if ($blob -match 'PARADA:' -or $blob -match 'upstream changed\?' -or $blob -match 'statement expected') {
-            $extra = " El parche no cuadra con el commit pineado. No copio una DLL a medias."
+        if ($blob -match 'STOP:' -or $blob -match 'upstream changed\?' -or $blob -match 'statement expected') {
+            $extra = " The patch does not match the pinned commit. Not copying a half-built DLL."
         }
-        throw "PARADA: un paso de Python fallo.$extra`n$(Get-TextTail $blob 40)"
+        throw "STOP: a Python step failed.$extra`n$(Get-TextTail $blob 40)"
     }
     return $r
 }
@@ -338,11 +338,11 @@ function Invoke-HostCompile {
         $hint = ""
         $blob = $r.Stderr
         if ($blob -match 'Access is denied|Acceso denegado|being used by another process') {
-            $hint = " El antivirus puede tener el compilador abierto. Excluye la carpeta de datos y vuelve a ejecutar el bat."
+            $hint = " Antivirus may have the compiler open. Exclude the data folder and run the bat again."
         }
         Write-BuildLog "FAILED $Source$hint"
         Write-Host (Get-TextTail $blob 30)
-        if ($StopNow) { throw "PARADA: no compilo $Source.$hint" }
+        if ($StopNow) { throw "STOP: $Source did not compile.$hint" }
         $script:BrFailed = $true
         return
     }
@@ -376,7 +376,7 @@ function Repair-CameraReference {
             if ($n -eq '.mlb$M') { $hasMlb = $true }
         }
         if (-not $hasMld -and -not $hasMlb) {
-            throw "PARADA: reference rollback. objcopy no pudo renombrar .data/.bss.`n$(Get-TextTail ($r.Stderr) 20)"
+            throw "STOP: reference rollback. objcopy could not rename .data/.bss.`n$(Get-TextTail ($r.Stderr) 20)"
         }
         $alt = @()
         if ($hasMld) { $alt += @("--rename-section", '.mld$M=.mld$RREFM') }
@@ -384,14 +384,14 @@ function Repair-CameraReference {
         $alt += (Convert-FwdPath $Obj)
         $r2 = Invoke-Native -File $script:BrObjcopy -ArgList $alt -AllowFail
         if ($r2.ExitCode -ne 0) {
-            throw "PARADA: reference rollback (la seccion ya estaba renombrada por el launcher)."
+            throw "STOP: reference rollback (the section was already renamed by the launcher)."
         }
     }
     $r3 = Invoke-Native -File $script:BrObjcopy -ArgList @(
         "--redefine-sym", "mtbref_HSD_GObjFree=mtbref_HSD_GObjFree",
         (Convert-FwdPath $Obj)
     ) -AllowFail
-    if ($r3.ExitCode -ne 0) { throw "PARADA: redefine-sym de la camara de referencia." }
+    if ($r3.ExitCode -ne 0) { throw "STOP: redefine-sym of the reference camera." }
 }
 
 function Get-DllExportNames {
@@ -434,11 +434,11 @@ function Test-ExportSet {
         if ($t -and -not $t.StartsWith("#")) { $want.Add($t) }
     }
     if ($want.Count -ne 128) {
-        throw "PARADA: EXPORTS_v250.txt tiene $($want.Count) nombres; se esperaban 128."
+        throw "STOP: EXPORTS_v250.txt has $($want.Count) names; 128 were expected."
     }
     $got = @(Get-DllExportNames $DumpText)
     if ($got.Count -eq 0) {
-        throw "PARADA: no pude leer la tabla de exports con objdump.`n$(Get-TextTail $DumpText 80)"
+        throw "STOP: could not read the export table with objdump.`n$(Get-TextTail $DumpText 80)"
     }
     $wantSet = @{}
     foreach ($n in $want) { $wantSet[$n] = $true }
@@ -451,7 +451,7 @@ function Test-ExportSet {
     if ($missing.Count -gt 0 -or $extra.Count -gt 0 -or $got.Count -ne $want.Count) {
         $ms = ($missing -join " ")
         $xs = ($extra -join " ")
-        throw "PARADA: la DLL no exporta exactamente los 128 nombres. Faltan: $ms Sobran: $xs"
+        throw "STOP: the DLL does not export exactly the 128 names. Missing: $ms Extra: $xs"
     }
     return $got.Count
 }
@@ -486,18 +486,18 @@ function Ensure-PinnedGitHead {
     if (Test-Path -LiteralPath $git -PathType Leaf) { return }
     $pinOk = Join-Path $MeleeRoot ".pin-ok"
     if (-not (Test-Path -LiteralPath $pinOk)) {
-        throw "PARADA: el arbol extraido no tiene .git/HEAD ni .pin-ok. gen_msl_tables.py compara HEAD con el pin."
+        throw "STOP: the extracted tree has neither .git/HEAD nor .pin-ok. gen_msl_tables.py compares HEAD with the pin."
     }
     $commit = ([System.IO.File]::ReadAllText($pinOk)).Trim().ToLowerInvariant()
     if ($commit -notmatch '^[0-9a-f]{40}$') {
-        throw "PARADA: .pin-ok no es un commit de 40 hex. No escribo .git/HEAD."
+        throw "STOP: .pin-ok is not a 40-hex commit. Not writing .git/HEAD."
     }
     if (-not (Test-Path -LiteralPath $git)) {
         New-Item -ItemType Directory -Force -Path $git | Out-Null
     }
     $utf8 = New-Object System.Text.UTF8Encoding $false
     [System.IO.File]::WriteAllText($headPath, $commit + "`n", $utf8)
-    Write-BuildLog "HEAD del zip escrito para gen_msl_tables.py"
+    Write-BuildLog "HEAD from the zip written for gen_msl_tables.py"
 }
 
 function Test-OutsideRepo {
@@ -525,28 +525,28 @@ function Resolve-MslDiscInputs {
         }
     }
     if ([string]::IsNullOrWhiteSpace($dol) -or -not (Test-Path -LiteralPath $dol)) {
-        throw "PARADA: falta main.dol. Ejecuta Setup-Terrasmash.bat (extrae el disco, incluido main.dol, antes de Build-MeleeCore) o define MELEE_DOL con la ruta de main.dol, fuera del repo."
+        throw "STOP: main.dol is missing. Run Setup-Terrasmash.bat (it extracts the disc, main.dol included, before Build-MeleeCore) or set MELEE_DOL to the path of main.dol, outside the repo."
     }
     $dolFull = [System.IO.Path]::GetFullPath($dol)
     if (-not (Test-OutsideRepo $dolFull)) {
-        throw "PARADA: MELEE_DOL esta dentro del codigo fuente. Tiene que ser una imagen local fuera del repo."
+        throw "STOP: MELEE_DOL is inside the source code. It must be a local image outside the repo."
     }
     $env:MELEE_DOL = $dolFull
     Write-BuildLog ("MELEE_DOL " + $dolFull)
     $r2 = [Environment]::GetEnvironmentVariable("MELEE_MSL_R2")
     if (-not [string]::IsNullOrWhiteSpace($r2)) {
         if (-not (Test-Path -LiteralPath $r2)) {
-            throw "PARADA: MELEE_MSL_R2 esta definido pero el fichero no existe."
+            throw "STOP: MELEE_MSL_R2 is set but the file does not exist."
         }
         $r2Full = [System.IO.Path]::GetFullPath($r2)
         if (-not (Test-OutsideRepo $r2Full)) {
-            throw "PARADA: MELEE_MSL_R2 esta dentro del codigo fuente. Tiene que estar fuera del repo."
+            throw "STOP: MELEE_MSL_R2 is inside the source code. It must be outside the repo."
         }
         $env:MELEE_MSL_R2 = $r2Full
         Write-BuildLog ("MELEE_MSL_R2 " + $r2Full)
     } else {
         Remove-Item Env:MELEE_MSL_R2 -ErrorAction SilentlyContinue
-        Write-BuildLog "MELEE_MSL_R2 no definido: las 7 palabras se derivan."
+        Write-BuildLog "MELEE_MSL_R2 not set: the 7 words are derived."
     }
 }
 
@@ -567,7 +567,7 @@ function Invoke-MeleeBridge {
     )
     $ErrorActionPreference = "Stop"
     if ((Split-Path -Leaf $BuildDir) -ne "b") {
-        throw "PARADA: directorio de puente inesperado."
+        throw "STOP: unexpected bridge directory."
     }
     $env:LC_ALL = "C"
     $script:BrPython = $Python
@@ -596,9 +596,9 @@ function Invoke-MeleeBridge {
     $gameSrc = Join-Path $MeleeRoot "build-win\libmelee_game.a"
     $mtxSrc = Join-Path $MeleeRoot "build-win\extern\aurora\libaurora_mtx.a"
     $ccPath = Join-Path $MeleeRoot "build-win\compile_commands.json"
-    if (-not (Test-Path -LiteralPath $gameSrc)) { throw "PARADA: no esta build-win\libmelee_game.a" }
-    if (-not (Test-Path -LiteralPath $mtxSrc)) { throw "PARADA: no esta libaurora_mtx.a" }
-    if (-not (Test-Path -LiteralPath $ccPath)) { throw "PARADA: no esta compile_commands.json" }
+    if (-not (Test-Path -LiteralPath $gameSrc)) { throw "STOP: build-win\libmelee_game.a is missing" }
+    if (-not (Test-Path -LiteralPath $mtxSrc)) { throw "STOP: libaurora_mtx.a is missing" }
+    if (-not (Test-Path -LiteralPath $ccPath)) { throw "STOP: compile_commands.json is missing" }
     $md5Before = Get-Md5File $gameSrc
 
     $toolsPy = Join-Path $Bridge "bridge_tools.py"
@@ -616,7 +616,7 @@ function Invoke-MeleeBridge {
         if ($fl -is [string] -and $fl.StartsWith("@")) { $rspWarned = $true }
     }
     if ($rspWarned) {
-        Write-BuildLog "AVISO: compile_commands trae un response file (@). El puente no lo expande."
+        Write-BuildLog "WARNING: compile_commands contains a response file (@). The bridge does not expand it."
     }
 
     $includeBridge = "-I" + (Convert-FwdPath $srcDir)
@@ -658,7 +658,7 @@ function Invoke-MeleeBridge {
     }
     foreach ($needObj in @("fc_clear.o", "markers.o")) {
         if (-not (Test-Path -LiteralPath (Join-Path $BuildDir $needObj))) {
-            throw "PARADA: no se compilo $needObj. Falta esa entrada en compile_commands.json."
+            throw "STOP: $needObj was not compiled. That entry is missing from compile_commands.json."
         }
     }
 
@@ -669,7 +669,7 @@ function Invoke-MeleeBridge {
         Invoke-BridgePy @((Join-Path $Bridge "gen_msl_tables.py"), (Convert-FwdPath $MeleeRoot))
         $mslInc = Join-Path $srcDir "msl_tables.inc"
         if (-not (Test-Path -LiteralPath $mslInc)) {
-            throw "PARADA: gen_msl_tables.py no escribio src\msl_tables.inc."
+            throw "STOP: gen_msl_tables.py did not write src\msl_tables.inc."
         }
     }
 
@@ -697,7 +697,7 @@ function Invoke-MeleeBridge {
             Write-Host (Get-Content -LiteralPath $err -Raw)
         }
     }
-    if ($script:BrFailed) { throw "PARADA: errores de compilacion. No copio una DLL a medias." }
+    if ($script:BrFailed) { throw "STOP: compile errors. Not copying a half-built DLL." }
     Write-BuildLog ("  rollback-section objects: " + $script:BrSnap.Count)
 
     Write-BuildLog "=== 3. copy of the game library"
@@ -705,16 +705,16 @@ function Invoke-MeleeBridge {
     $script:BrMtx = $mtxSrc
     Copy-Item -LiteralPath $gameSrc -Destination $script:BrGame -Force
     $listed = Invoke-Native -File $script:BrAr -ArgList @("t", (Convert-FwdPath $script:BrGame)) -AllowFail
-    if ($listed.ExitCode -ne 0) { throw "PARADA: ar t fallo" }
+    if ($listed.ExitCode -ne 0) { throw "STOP: ar t failed" }
     $seenMember = @{}
     foreach ($line in ($listed.Stdout -split '\r?\n')) {
         $name = $line.Trim()
         if (-not $name) { continue }
-        if ($seenMember.ContainsKey($name)) { throw "PARADA: duplicate member names in the archive" }
+        if ($seenMember.ContainsKey($name)) { throw "STOP: duplicate member names in the archive" }
         $seenMember[$name] = $true
     }
     $secDump = Invoke-Native -File $script:BrObjdump -ArgList @("-h", (Convert-FwdPath $script:BrGame)) -AllowFail
-    if ($secDump.ExitCode -ne 0) { throw "PARADA: objdump -h del archivo fallo" }
+    if ($secDump.ExitCode -ne 0) { throw "STOP: objdump -h on the archive failed" }
     $plain = @(Get-PlainMemberNames $secDump.Stdout)
     if ((Get-EnvOrEmptyDefault -Name "MTB_FIRE_FIX" -Default "1") -eq "1") {
         $plain = @($plain | Where-Object { $_ -ne "vtxarray.c.obj" })
@@ -740,12 +740,12 @@ function Invoke-MeleeBridge {
         "--globalize-symbol=sfxGroupDataReaddressCounter",
         (Convert-FwdPath (Join-Path $script:BrArx "synth.c.obj"))
     ) -AllowFail
-    if ($g1.ExitCode -ne 0) { throw "PARADA: globalize synth" }
+    if ($g1.ExitCode -ne 0) { throw "STOP: globalize synth" }
     $g2 = Invoke-Native -File $script:BrObjcopy -ArgList @(
         "--globalize-symbol=AXDriver_804D77B0",
         (Convert-FwdPath (Join-Path $script:BrArx "axdriver.c.obj"))
     ) -AllowFail
-    if ($g2.ExitCode -ne 0) { throw "PARADA: globalize axdriver" }
+    if ($g2.ExitCode -ne 0) { throw "STOP: globalize axdriver" }
     Invoke-ArMembers -Op "r" -Archive $script:BrGame -WorkDir $script:BrArx -Members @("synth.c.obj", "axdriver.c.obj")
     Invoke-ArMembers -Op "x" -Archive $script:BrGame -WorkDir $script:BrArx -Members @("generator.c.obj")
     $g3 = Invoke-Native -File $script:BrObjcopy -ArgList @(
@@ -753,7 +753,7 @@ function Invoke-MeleeBridge {
         "--globalize-symbol=lbl_804D6368",
         (Convert-FwdPath (Join-Path $script:BrArx "generator.c.obj"))
     ) -AllowFail
-    if ($g3.ExitCode -ne 0) { throw "PARADA: globalize generator" }
+    if ($g3.ExitCode -ne 0) { throw "STOP: globalize generator" }
     Invoke-ArMembers -Op "r" -Archive $script:BrGame -WorkDir $script:BrArx -Members @("generator.c.obj")
 
     if ((Get-EnvOrEmptyDefault -Name "MTB_HSD_FMA" -Default "1") -eq "1") {
@@ -780,7 +780,7 @@ function Invoke-MeleeBridge {
         $out = Join-Path $BuildDir "mtx_fma"
         Invoke-BridgePy @((Join-Path $Bridge "mtx_fma.py"), (Convert-FwdPath $MeleeRoot), (Convert-FwdPath $out))
         $mtxObj = Join-Path $out "mtx.c.obj"
-        if (-not (Test-Path -LiteralPath $mtxObj)) { throw "PARADA: no esta mtx.c.obj" }
+        if (-not (Test-Path -LiteralPath $mtxObj)) { throw "STOP: mtx.c.obj is missing" }
         $script:BrMtx = Join-Path $BuildDir "libaurora_mtx_fma.a"
         Copy-Item -LiteralPath $mtxSrc -Destination $script:BrMtx -Force
         Invoke-ArMembers -Op "r" -Archive $script:BrMtx -WorkDir $out -Members @("mtx.c.obj")
@@ -828,7 +828,7 @@ function Invoke-MeleeBridge {
     $detailObj = Join-Path $BuildDir "mtb_details.o"
     Invoke-HostCompile -FlagList $detailFlags -OutObj $detailObj -Source (Join-Path $srcDir "mtb_details.c") -ErrName "cc_mtb_details.err" -StopNow
     $renBss = Invoke-Native -File $script:BrObjcopy -ArgList @("--rename-section", '.bss=.mlb$N', (Convert-FwdPath $detailObj)) -AllowFail
-    if ($renBss.ExitCode -ne 0) { throw "PARADA: mtb_details.c (.bss -> .mlb`$N)" }
+    if ($renBss.ExitCode -ne 0) { throw "STOP: mtb_details.c (.bss -> .mlb`$N)" }
     $script:BrSnap.Add($detailObj)
     $detailErr = Join-Path $script:BrLogs "cc_mtb_details.err"
     if ((Test-Path -LiteralPath $detailErr) -and ((Get-Item -LiteralPath $detailErr).Length -gt 0)) {
@@ -901,7 +901,7 @@ function Invoke-MeleeBridge {
     $utf8 = New-Object System.Text.UTF8Encoding $false
     [System.IO.File]::WriteAllText($stubs0, "int mtbg_verbose(void);`nvoid mtb_stub_report(void) {}`n", $utf8)
     $c0 = Invoke-Native -File $script:BrCc -ArgList @("-O0", "-c", (Convert-FwdPath $stubs0), "-o", (Convert-FwdPath (Join-Path $BuildDir "stubs0.o"))) -WorkDir $MeleeRoot -AllowFail
-    if ($c0.ExitCode -ne 0) { throw "PARADA: stubs0.c no compilo.`n$(Get-TextTail $c0.Stderr 20)" }
+    if ($c0.ExitCode -ne 0) { throw "STOP: stubs0.c did not compile.`n$(Get-TextTail $c0.Stderr 20)" }
     $pass0 = Join-Path $BuildDir "pass0.dll"
     $link0 = Link-BridgeDll -OutDll $pass0 -StubsObj (Join-Path $BuildDir "stubs0.o")
     $linkBlob = $link0.Stdout + "`n" + $link0.Stderr
@@ -913,7 +913,7 @@ undefined reference to [`']([^`']+)['`]
     $needSet = New-Object 'System.Collections.Generic.HashSet[string]'
     foreach ($m in $undefRx.Matches($linkBlob)) { [void]$needSet.Add($m.Groups[1].Value) }
     if ($link0.ExitCode -ne 0 -and $needSet.Count -eq 0) {
-        throw "PARADA: el enlace vacio fallo sin referencias indefinidas.`n$(Get-TextTail $linkBlob 30)"
+        throw "STOP: the empty link failed without undefined references.`n$(Get-TextTail $linkBlob 30)"
     }
     $need = New-Object System.Collections.Generic.List[string]
     foreach ($s in $needSet) { $need.Add($s) }
@@ -932,14 +932,14 @@ undefined reference to [`']([^`']+)['`]
     foreach ($s in $need) { if ($s.StartsWith("__imp_")) { $imp++ } }
     Write-BuildLog ("  undefined: " + $need.Count + "; __imp_: " + $imp)
     $scan = Invoke-BridgePy @($toolsPy, "scan-data", (Convert-FwdPath $MeleeRoot), (Convert-FwdPath $needPath))
-    if ($scan.ExitCode -ne 0) { throw "PARADA: missing symbols declared as DATA" }
+    if ($scan.ExitCode -ne 0) { throw "STOP: missing symbols declared as DATA" }
 
     Write-BuildLog "=== 5. stubs and the real link"
     $stubsC = Join-Path $BuildDir "stubs.c"
     Invoke-BridgePy @($toolsPy, "gen-stubs", (Convert-FwdPath $MeleeRoot), (Convert-FwdPath $needPath), (Convert-FwdPath $stubsC), (Convert-FwdPath (Join-Path $Bridge "stub_values.txt")))
     $stubsObj = Join-Path $BuildDir "stubs.o"
     $cs = Invoke-Native -File $script:BrCc -ArgList @("-O0", "-g", "-c", (Convert-FwdPath $stubsC), "-o", (Convert-FwdPath $stubsObj)) -WorkDir $MeleeRoot -AllowFail
-    if ($cs.ExitCode -ne 0) { throw "PARADA: stubs.c no compilo.`n$(Get-TextTail $cs.Stderr 30)" }
+    if ($cs.ExitCode -ne 0) { throw "STOP: stubs.c did not compile.`n$(Get-TextTail $cs.Stderr 30)" }
     Invoke-SnapRename $stubsObj
     $staged = Join-Path $stageDir "melee_core.dll"
     $link = Link-BridgeDll -OutDll $staged -StubsObj $stubsObj
@@ -952,22 +952,22 @@ undefined reference to [`']([^`']+)['`]
         $warns++
         if ($warns -ge 5) { break }
     }
-    if ($link.ExitCode -ne 0) { throw "PARADA: el enlace fallo.`n$(Get-TextTail $linkText 30)" }
+    if ($link.ExitCode -ne 0) { throw "STOP: the link failed.`n$(Get-TextTail $linkText 30)" }
 
     Write-BuildLog "=== 6. checks on the DLL"
-    if (-not (Test-PeMachine $staged)) { throw "PARADA: el fichero no es un PE x64 (MZ / machine 0x8664)." }
+    if (-not (Test-PeMachine $staged)) { throw "STOP: the file is not an x64 PE (MZ / machine 0x8664)." }
     $len = (Get-Item -LiteralPath $staged).Length
     if ($len -lt 1MB -or $len -gt 800MB) {
-        throw "PARADA: la DLL ocupa $len bytes. Se esperaba entre 1 MB y 800 MB."
+        throw "STOP: the DLL is $len bytes. Expected between 1 MB and 800 MB."
     }
     $od = Invoke-Native -File $script:BrObjdump -ArgList @("-p", (Convert-FwdPath $staged)) -AllowFail
-    if ($od.ExitCode -ne 0) { throw "PARADA: objdump -p fallo.`n$(Get-TextTail $od.Stderr 20)" }
+    if ($od.ExitCode -ne 0) { throw "STOP: objdump -p failed.`n$(Get-TextTail $od.Stderr 20)" }
     $dump = $od.Stdout
-    if ($dump -notmatch '(?m)^ImageBase\s+([0-9A-Fa-fx]+)') { throw "PARADA: objdump no mostro ImageBase." }
+    if ($dump -notmatch '(?m)^ImageBase\s+([0-9A-Fa-fx]+)') { throw "STOP: objdump did not show ImageBase." }
     $ibHex = $Matches[1] -replace '^0x', ''
     $ib = [Convert]::ToUInt64($ibHex, 16)
     if ($ib -ne [uint64]0x10000000) {
-        throw ("PARADA: ImageBase es 0x" + $ib.ToString("X") + " y tiene que ser 0x10000000.")
+        throw ("STOP: ImageBase is 0x" + $ib.ToString("X") + " and must be 0x10000000.")
     }
     Write-BuildLog "  ImageBase 0x10000000"
     $charParsed = $false
@@ -980,23 +980,23 @@ undefined reference to [`']([^`']+)['`]
     if ($charParsed) {
         Write-BuildLog ("  DllCharacteristics 0x{0:X}" -f $charVal)
         if ((($charVal -band 0x0040) -ne 0) -or (($charVal -band 0x0020) -ne 0)) {
-            throw "PARADA: la DLL tiene DYNAMIC_BASE o HIGH_ENTROPY_VA. La base fija no quedo aplicada."
+            throw "STOP: the DLL has DYNAMIC_BASE or HIGH_ENTROPY_VA. The fixed base was not applied."
         }
     } else {
-        Write-BuildLog "  DllCharacteristics: no pude leer el numero. No paro por eso."
+        Write-BuildLog "  DllCharacteristics: could not read the number. Not stopping for that."
         if ($dump -match 'DYNAMIC_BASE' -or $dump -match 'HIGH_ENTROPY_VA') {
-            throw "PARADA: objdump menciona DYNAMIC_BASE o HIGH_ENTROPY_VA."
+            throw "STOP: objdump mentions DYNAMIC_BASE or HIGH_ENTROPY_VA."
         }
     }
     $exportCount = Test-ExportSet -Dll $staged -ExportsPath $ExportsPath -DumpText $dump
     Write-BuildLog ("  exports " + $exportCount)
     $nmText = Invoke-Native -File $script:BrNm -ArgList @("-n", "--defined-only", (Convert-FwdPath $staged)) -AllowFail
-    if ($nmText.ExitCode -ne 0) { throw "PARADA: nm fallo.`n$(Get-TextTail $nmText.Stderr 20)" }
+    if ($nmText.ExitCode -ne 0) { throw "STOP: nm failed.`n$(Get-TextTail $nmText.Stderr 20)" }
     $nmPath = Join-Path $BuildDir "nm.txt"
     [System.IO.File]::WriteAllText($nmPath, $nmText.Stdout, $utf8)
     $mapPath = $staged + ".map"
     $rb = Invoke-BridgePy @($toolsPy, "rollback", (Convert-FwdPath $nmPath), (Convert-FwdPath $mapPath))
-    if ($rb.ExitCode -ne 0) { throw "PARADA: rollback ranges do not hold what they must" }
+    if ($rb.ExitCode -ne 0) { throw "STOP: rollback ranges do not hold what they must" }
 
     Write-BuildLog "=== 7. layout dump"
     $layout = Join-Path $BuildDir "layout_dump.exe"
@@ -1004,10 +1004,10 @@ undefined reference to [`']([^`']+)['`]
         "-O0", $includeBridge, "-o", (Convert-FwdPath $layout),
         (Convert-FwdPath (Join-Path $srcDir "layout_dump.c")), "-static"
     ) -WorkDir $MeleeRoot -AllowFail
-    if ($ldc.ExitCode -ne 0) { throw "PARADA: layout_dump no compilo.`n$(Get-TextTail $ldc.Stderr 30)" }
+    if ($ldc.ExitCode -ne 0) { throw "STOP: layout_dump did not compile.`n$(Get-TextTail $ldc.Stderr 30)" }
     $md5After = Get-Md5File $gameSrc
     if ($md5Before -ne $md5After) {
-        throw "PARADA: build-win\libmelee_game.a cambio durante el puente."
+        throw "STOP: build-win\libmelee_game.a changed during the bridge."
     }
     Write-BuildLog ("build-win/libmelee_game.a untouched (md5 " + $md5After + ")")
     $sha = Get-Sha256File $staged

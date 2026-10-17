@@ -61,7 +61,7 @@ function Invoke-Stream {
     try {
         [void]$proc.Start()
     } catch {
-        throw "PARADA: no pude ejecutar $exe. Si el antivirus lo quito, restaura el fichero y excluye la carpeta de datos."
+        throw "STOP: could not run $exe. If antivirus removed it, restore the file and exclude the data folder."
     }
     $errTask = $proc.StandardError.ReadToEndAsync()
     $sb = New-Object System.Text.StringBuilder
@@ -99,7 +99,7 @@ function Assert-ShaPin {
     $t = ""
     if ($Sha) { $t = $Sha.Trim().ToLowerInvariant() }
     if ($t -notmatch '^[0-9a-f]{64}$') {
-        throw "PARADA: el pin SHA-256 de $What esta vacio o no tiene 64 hexadecimales. No sigo."
+        throw "STOP: the SHA-256 pin of $What is empty or is not 64 hex digits. Not continuing."
     }
     return $t
 }
@@ -130,36 +130,36 @@ function Receive-Url {
         $req = New-Object System.Net.Http.HttpRequestMessage -ArgumentList @([System.Net.Http.HttpMethod]::Get, $Url)
         if ($start -gt 0) {
             [void]$req.Headers.TryAddWithoutValidation("Range", ("bytes=" + $start + "-"))
-            Write-BuildLog ("reanudo desde " + $start + " bytes")
+            Write-BuildLog ("resuming from " + $start + " bytes")
         }
         try {
             $resp = $client.SendAsync($req, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).Result
         } catch {
             $inner = $_.Exception.Message
             if ($_.Exception.InnerException) { $inner = $_.Exception.InnerException.Message }
-            throw "PARADA: no hay red ($inner). Vuelve a ejecutar el bat. Si el zip ya estaba bien, se reutiliza. Si se corto a medias, el parcial se reanuda."
+            throw "STOP: no network ($inner). Run the bat again. If the zip was already good, it is reused. If it was cut off midway, the partial file is resumed."
         }
         $code = [int]$resp.StatusCode
         if ($code -eq 416) {
             if ($start -gt 0) {
-                Write-BuildLog "el parcial ya tiene el tamano que el servidor anuncia"
+                Write-BuildLog "the partial file already has the size the server announces"
                 return
             }
-            throw "PARADA: el servidor respondio 416: $Url"
+            throw "STOP: the server answered 416: $Url"
         }
         if (-not $resp.IsSuccessStatusCode) {
-            if ($code -eq 404) { throw "PARADA: no encuentro el archivo (404): $Url" }
-            throw "PARADA: el servidor respondio $code. Vuelve a ejecutar el bat. Si el zip ya estaba bien, se reutiliza. Si se corto a medias, el parcial se reanuda."
+            if ($code -eq 404) { throw "STOP: file not found (404): $Url" }
+            throw "STOP: the server answered $code. Run the bat again. If the zip was already good, it is reused. If it was cut off midway, the partial file is resumed."
         }
         $append = $false
         if ($code -eq 206) {
             $cr = $resp.Content.Headers.ContentRange
             if ($null -eq $cr -or $null -eq $cr.From -or [int64]$cr.From -ne $start) {
-                throw "PARADA: la respuesta 206 no continua en el byte $start."
+                throw "STOP: the 206 response does not continue at byte $start."
             }
             $append = $true
         } elseif ($start -gt 0) {
-            Write-BuildLog "el servidor no reanuda. Empiezo de cero."
+            Write-BuildLog "the server does not resume. Starting from zero."
             $start = [int64]0
         }
         $stream = $resp.Content.ReadAsStreamAsync().Result
@@ -178,7 +178,7 @@ function Receive-Url {
             $fs.Write($buf, 0, $n)
             $got += $n
             if ($got -ge $next) {
-                Write-BuildLog ("descarga: " + [int]($got / 1MB) + " MB")
+                Write-BuildLog ("download: " + [int]($got / 1MB) + " MB")
                 $next += 20MB
             }
         }
@@ -349,21 +349,21 @@ function Save-GoodZip {
             return
         }
         Remove-Item -LiteralPath $Dest -Force
-        throw ("PARADA: " + $BadPinMessage)
+        throw ("STOP: " + $BadPinMessage)
     }
     $partial = $Dest + ".partial"
-    Write-BuildLog ("descargando " + $Url)
+    Write-BuildLog ("downloading " + $Url)
     Receive-Url -Url $Url -Dest $partial
     if (-not (Test-Path -LiteralPath $partial)) {
-        throw ("PARADA: la descarga no dejo fichero. " + $BadPinMessage)
+        throw ("STOP: the download left no file. " + $BadPinMessage)
     }
     if (-not (Test-ZipMagic $partial)) {
         Remove-Item -LiteralPath $partial -Force
-        throw ("PARADA: la descarga no es un zip. " + $BadPinMessage)
+        throw ("STOP: the download is not a zip. " + $BadPinMessage)
     }
     if (-not (Test-PinnedFile -Path $partial -Sha $Sha -Size $Size)) {
         Remove-Item -LiteralPath $partial -Force
-        throw ("PARADA: " + $BadPinMessage)
+        throw ("STOP: " + $BadPinMessage)
     }
     Move-Item -LiteralPath $partial -Destination $Dest -Force
     Write-BuildLog ("sha256 " + (Split-Path -Leaf $Dest) + " " + (Get-Sha256File $Dest))
@@ -372,14 +372,14 @@ function Save-GoodZip {
 function Set-FetchUrlHash {
     param([string]$Path, [string]$DeclareName, [string]$Sha)
     if (-not (Test-Path -LiteralPath $Path)) {
-        throw "PARADA: no esta $Path. No puedo pinear $DeclareName."
+        throw "STOP: $Path is missing. Cannot pin $DeclareName."
     }
     $text = [System.IO.File]::ReadAllText($Path)
     $marker = "FetchContent_Declare($DeclareName"
     $i = $text.IndexOf($marker)
-    if ($i -lt 0) { throw "PARADA: no encuentro $marker en $Path" }
+    if ($i -lt 0) { throw "STOP: $marker not found in $Path" }
     $end = $text.IndexOf("FetchContent_MakeAvailable", $i)
-    if ($end -lt 0) { throw "PARADA: $DeclareName no llega a FetchContent_MakeAvailable." }
+    if ($end -lt 0) { throw "STOP: $DeclareName does not reach FetchContent_MakeAvailable." }
     $block = $text.Substring($i, $end - $i)
     $want = "URL_HASH SHA256=$Sha"
     if ($block.Contains($want)) { return }
@@ -388,32 +388,32 @@ function Set-FetchUrlHash {
         $newBlock = $rx.Replace($block, $want, 1)
     } else {
         $u = $block.IndexOf('URL "')
-        if ($u -lt 0) { throw "PARADA: $DeclareName no tiene URL." }
+        if ($u -lt 0) { throw "STOP: $DeclareName has no URL." }
         $nl = $block.IndexOf("`n", $u)
-        if ($nl -lt 0) { throw "PARADA: no pude insertar URL_HASH en $DeclareName." }
+        if ($nl -lt 0) { throw "STOP: could not insert URL_HASH in $DeclareName." }
         $newBlock = $block.Substring(0, $nl) + "`n    " + $want + $block.Substring($nl)
     }
     $text = $text.Substring(0, $i) + $newBlock + $text.Substring($end)
     $utf8h = New-Object System.Text.UTF8Encoding $false
     [System.IO.File]::WriteAllText($Path, $text, $utf8h)
-    Write-BuildLog ("URL_HASH en " + $DeclareName)
+    Write-BuildLog ("URL_HASH in " + $DeclareName)
 }
 
 function Set-AbseilFetchGuard {
     param([string]$Path, [string]$Sha)
     if (-not (Test-Path -LiteralPath $Path)) {
-        throw "PARADA: no esta $Path. No puedo pinear abseil-cpp."
+        throw "STOP: $Path is missing. Cannot pin abseil-cpp."
     }
     $original = [System.IO.File]::ReadAllText($Path)
     $text = $original
-    $fatalRx = [regex]'[ \t]*message\(FATAL_ERROR "PARADA: abseil-cpp se bajaria sin URL_HASH\. No sigo\."\)\r?\n'
+    $fatalRx = [regex]'[ \t]*message\(FATAL_ERROR "(?:PARADA: abseil-cpp se bajaria sin URL_HASH\. No sigo\.|STOP: abseil-cpp would be downloaded without URL_HASH\. Not continuing\.)"\)\r?\n'
     if ($fatalRx.IsMatch($text)) { $text = $fatalRx.Replace($text, "", 1) }
     $marker = "FetchContent_Declare(abseil-cpp"
     $i = $text.IndexOf($marker)
-    if ($i -lt 0) { throw "PARADA: no encuentro FetchContent_Declare(abseil-cpp)." }
+    if ($i -lt 0) { throw "STOP: FetchContent_Declare(abseil-cpp) not found." }
     $endName = "FetchContent_MakeAvailable(abseil-cpp)"
     $end = $text.IndexOf($endName, $i)
-    if ($end -lt 0) { throw "PARADA: abseil-cpp no llega a FetchContent_MakeAvailable." }
+    if ($end -lt 0) { throw "STOP: abseil-cpp does not reach FetchContent_MakeAvailable." }
     $block = $text.Substring($i, $end - $i)
     $fileRx = [regex]'(?m)^([ \t]*)URL(?!_)[ \t]+"file://[^"]*"'
     $fileHit = $fileRx.Match($block)
@@ -422,12 +422,12 @@ function Set-AbseilFetchGuard {
         $block = $block.Remove($fileHit.Index, $fileHit.Length).Insert($fileHit.Index, $restored)
         $text = $text.Substring(0, $i) + $block + $text.Substring($end)
         $end = $text.IndexOf($endName, $i)
-        if ($end -lt 0) { throw "PARADA: abseil-cpp no llega a FetchContent_MakeAvailable." }
+        if ($end -lt 0) { throw "STOP: abseil-cpp does not reach FetchContent_MakeAvailable." }
         $block = $text.Substring($i, $end - $i)
     }
     $urlNeedle = "URL " + $script:AbseilUrl
     if ($block.IndexOf($urlNeedle) -lt 0) {
-        throw "PARADA: la URL de abseil-cpp no es la pineada. No sigo."
+        throw "STOP: the abseil-cpp URL is not the pinned one. Not continuing."
     }
     $hashRx = [regex]'URL_HASH SHA256=[0-9A-Fa-f]{64}'
     if ($Sha) {
@@ -438,12 +438,12 @@ function Set-AbseilFetchGuard {
             } else {
                 $u = $block.IndexOf($urlNeedle)
                 $nl = $block.IndexOf("`n", $u)
-                if ($nl -lt 0) { throw "PARADA: no pude insertar URL_HASH en abseil-cpp." }
+                if ($nl -lt 0) { throw "STOP: could not insert URL_HASH in abseil-cpp." }
                 $newBlock = $block.Substring(0, $nl) + "`n    " + $want + $block.Substring($nl)
             }
             $text = $text.Substring(0, $i) + $newBlock + $text.Substring($end)
         }
-        Write-BuildLog "URL_HASH en abseil-cpp"
+        Write-BuildLog "URL_HASH in abseil-cpp"
     } else {
         if ($hashRx.IsMatch($block)) {
             $lineRx = [regex]'\r?\n[ \t]*URL_HASH SHA256=[0-9A-Fa-f]{64}'
@@ -454,11 +454,11 @@ function Set-AbseilFetchGuard {
             }
             $text = $text.Substring(0, $i) + $newBlock + $text.Substring($end)
             $end = $text.IndexOf($endName, $i)
-            if ($end -lt 0) { throw "PARADA: abseil-cpp no llega a FetchContent_MakeAvailable." }
+            if ($end -lt 0) { throw "STOP: abseil-cpp does not reach FetchContent_MakeAvailable." }
         }
-        $fatal = "  message(FATAL_ERROR `"PARADA: abseil-cpp se bajaria sin URL_HASH. No sigo.`")`n"
+        $fatal = "  message(FATAL_ERROR `"STOP: abseil-cpp would be downloaded without URL_HASH. Not continuing.`")`n"
         $text = $text.Substring(0, $end) + $fatal + $text.Substring($end)
-        Write-BuildLog "abseil sin digest: el configure no lo descarga"
+        Write-BuildLog "abseil has no digest: configure does not download it"
     }
     if ($text -ne $original) {
         $utf8h = New-Object System.Text.UTF8Encoding $false
@@ -471,11 +471,11 @@ function Get-CMakeFileUrl {
     $full = [System.IO.Path]::GetFullPath($Path)
     $fwd = Convert-FwdPath $full
     if ($fwd -notmatch '^[A-Za-z]:/.+') {
-        throw "PARADA: la ruta local no es una unidad de Windows: $fwd"
+        throw "STOP: the local path is not on a Windows drive: $fwd"
     }
     $bad = ($fwd -match '\s') -or ($fwd.IndexOf(';') -ge 0) -or ($fwd.IndexOf('@') -ge 0) -or ($fwd.IndexOf('"') -ge 0) -or ($fwd.IndexOf('$') -ge 0)
     if ($bad) {
-        throw "PARADA: la ruta del archivo local tiene espacios o un caracter que CMake 4.4 parte al extraer. Elige una carpeta corta sin espacios con -ChangeRoot, por ejemplo D:\Terrasmash."
+        throw "STOP: the local file path has spaces or a character that CMake 4.4 splits when extracting. Choose a short folder without spaces with -ChangeRoot, for example D:\Terrasmash."
     }
     # CMake 4.4 strips the literal "file://" and then, if the rest does not
     # match ^[a-z]+://, verifies and extracts that path. It does not call
@@ -497,17 +497,17 @@ function Save-PinnedArchive {
             return
         }
         Remove-Item -LiteralPath $Dest -Force
-        throw "PARADA: $Label no coincide con el pin. No sigo."
+        throw "STOP: $Label does not match the pin. Not continuing."
     }
     $partial = $Dest + ".partial"
-    Write-BuildLog ("descargando " + $Url)
+    Write-BuildLog ("downloading " + $Url)
     Receive-Url -Url $Url -Dest $partial
     if (-not (Test-Path -LiteralPath $partial)) {
-        throw "PARADA: la descarga no dejo fichero ($Label)."
+        throw "STOP: the download left no file ($Label)."
     }
     if (-not (Test-PinnedFile -Path $partial -Sha $Sha -Size 0)) {
         Remove-Item -LiteralPath $partial -Force
-        throw "PARADA: $Label no coincide con el pin. No sigo."
+        throw "STOP: $Label does not match the pin. Not continuing."
     }
     Move-Item -LiteralPath $partial -Destination $Dest -Force
     Write-BuildLog ("sha256 " + (Split-Path -Leaf $Dest) + " " + (Get-Sha256File $Dest))
@@ -516,13 +516,13 @@ function Save-PinnedArchive {
 function Assert-AuroraVersionPins {
     param([string]$Melee)
     $p = Join-Path $Melee "extern\aurora\cmake\AuroraDependencyVersions.cmake"
-    if (-not (Test-Path -LiteralPath $p)) { throw "PARADA: no esta AuroraDependencyVersions.cmake." }
+    if (-not (Test-Path -LiteralPath $p)) { throw "STOP: AuroraDependencyVersions.cmake is missing." }
     $t = [System.IO.File]::ReadAllText($p)
     foreach ($row in $script:AuroraLocalFetch) {
         $needle = [string]$row.VersionText
         if (-not $needle) { continue }
         if ($t.IndexOf($needle) -lt 0) {
-            throw ("PARADA: " + $row.Label + " no coincide con AuroraDependencyVersions.cmake. No sigo.")
+            throw ("STOP: " + $row.Label + " does not match AuroraDependencyVersions.cmake. Not continuing.")
         }
     }
 }
@@ -537,7 +537,7 @@ function Update-AuroraFetchUrls {
     }
     foreach ($rel in @($byFile.Keys)) {
         $path = Join-Path $Melee $rel
-        if (-not (Test-Path -LiteralPath $path)) { throw "PARADA: no esta $path." }
+        if (-not (Test-Path -LiteralPath $path)) { throw "STOP: $path is missing." }
         $text = [System.IO.File]::ReadAllText($path)
         $orig = $text
         $dropFatal = $false
@@ -545,35 +545,35 @@ function Update-AuroraFetchUrls {
             if ($row.Name -eq "abseil-cpp") { $dropFatal = $true }
         }
         if ($Apply -and $dropFatal) {
-            $fatalRx = [regex]'[ \t]*message\(FATAL_ERROR "PARADA: abseil-cpp se bajaria sin URL_HASH\. No sigo\."\)\r?\n'
+            $fatalRx = [regex]'[ \t]*message\(FATAL_ERROR "(?:PARADA: abseil-cpp se bajaria sin URL_HASH\. No sigo\.|STOP: abseil-cpp would be downloaded without URL_HASH\. Not continuing\.)"\)\r?\n'
             if ($fatalRx.IsMatch($text)) { $text = $fatalRx.Replace($text, "", 1) }
         }
         foreach ($row in $byFile[$rel]) {
             $name = [string]$row.Name
             $startRx = [regex]("FetchContent_Declare\(\s*" + [regex]::Escape($name) + "(?=[\s\)])")
             $sm = $startRx.Match($text)
-            if (-not $sm.Success) { throw "PARADA: no encuentro FetchContent_Declare($name)." }
+            if (-not $sm.Success) { throw "STOP: FetchContent_Declare($name) not found." }
             $endRx = [regex]("FetchContent_MakeAvailable\(\s*" + [regex]::Escape($name) + "\s*\)")
             $em = $endRx.Match($text, $sm.Index)
-            if (-not $em.Success) { throw "PARADA: $name no llega a FetchContent_MakeAvailable." }
+            if (-not $em.Success) { throw "STOP: $name does not reach FetchContent_MakeAvailable." }
             $block = $text.Substring($sm.Index, $em.Index - $sm.Index)
             $urlRx = [regex]'(?m)^([ \t]*)URL(?!_)[ \t]+(.+?)[ \t]*\r?$'
             $hits = $urlRx.Matches($block)
-            if ($hits.Count -ne 1) { throw "PARADA: $name no tiene una sola URL." }
+            if ($hits.Count -ne 1) { throw "STOP: $name does not have exactly one URL." }
             $um = $hits[0]
             $indent = $um.Groups[1].Value
             $shown = $um.Groups[2].Value.Trim().Trim('"')
             $pinUrl = [string]$row.Url
             $allowVar = [bool]$row.AllowVar
             $known = ($shown -eq $pinUrl) -or $shown.StartsWith("file://") -or ($allowVar -and $shown.StartsWith('$'))
-            if (-not $known) { throw "PARADA: la URL de $name no es la pineada. No sigo." }
+            if (-not $known) { throw "STOP: the URL of $name is not the pinned one. Not continuing." }
             $sha = [string]$row.Sha
             $hashRx = [regex]'URL_HASH[ \t]+SHA256=([0-9A-Fa-f]{64})'
             $hm = $hashRx.Match($block)
             if ($hm.Success) {
                 $have = $hm.Groups[1].Value.ToLowerInvariant()
                 if ($have -ne $sha -and -not $shown.StartsWith("file://")) {
-                    throw "PARADA: el pin SHA-256 de $name no coincide con el CMake. No sigo."
+                    throw "STOP: the SHA-256 pin of $name does not match the CMake file. Not continuing."
                 }
             }
             if (-not $Apply) { continue }
@@ -588,12 +588,12 @@ function Update-AuroraFetchUrls {
             } else {
                 $at = $newBlock.IndexOf($newUrl)
                 $nl = $newBlock.IndexOf("`n", $at)
-                if ($nl -lt 0) { throw "PARADA: no pude insertar URL_HASH en $name." }
+                if ($nl -lt 0) { throw "STOP: could not insert URL_HASH in $name." }
                 $newBlock = $newBlock.Substring(0, $nl) + "`n" + $indent + "URL_HASH SHA256=$sha" + $newBlock.Substring($nl)
-                Write-BuildLog ("URL_HASH en " + $name)
+                Write-BuildLog ("URL_HASH in " + $name)
             }
             $text = $text.Substring(0, $sm.Index) + $newBlock + $text.Substring($em.Index)
-            Write-BuildLog ("archivo local " + $name + " " + $local)
+            Write-BuildLog ("local file " + $name + " " + $local)
         }
         if ($Apply -and $text -ne $orig) {
             $utf8h = New-Object System.Text.UTF8Encoding $false
@@ -610,29 +610,29 @@ function Test-AuroraArchives {
     $checked = 0
     if ($CacheFile) {
         if (-not (Test-Path -LiteralPath $CacheFile)) {
-            throw "PARADA: no esta el archivo local de $Label. No ejecuto ninja."
+            throw "STOP: the local file of $Label is missing. Not running ninja."
         }
         $have = Get-Sha256File $CacheFile
         if ($have -ne $Sha) {
-            throw "PARADA: $Label no coincide con el pin ($FileName). No ejecuto ninja."
+            throw "STOP: $Label does not match the pin ($FileName). Not running ninja."
         }
         Write-BuildLog ("sha256 " + $FileName + " " + $have)
         $checked++
     }
     if (-not (Test-Path -LiteralPath $Root)) {
-        throw "PARADA: el configure no dejo $FileName ($Label). No ejecuto ninja."
+        throw "STOP: configure did not leave $FileName ($Label). Not running ninja."
     }
     $hits = @(Get-ChildItem -LiteralPath $Root -Recurse -Filter $FileName -File -ErrorAction SilentlyContinue)
     foreach ($h in $hits) {
         $have = Get-Sha256File $h.FullName
         if ($have -ne $Sha) {
-            throw "PARADA: $Label no coincide con el pin ($FileName). No ejecuto ninja."
+            throw "STOP: $Label does not match the pin ($FileName). Not running ninja."
         }
         Write-BuildLog ("sha256 " + $FileName + " " + $have)
         $checked++
     }
     if ($checked -lt 1) {
-        throw "PARADA: el configure no dejo $FileName ($Label). No ejecuto ninja."
+        throw "STOP: configure did not leave $FileName ($Label). Not running ninja."
     }
 }
 
@@ -641,9 +641,9 @@ try {
     $arch = [string]$env:PROCESSOR_ARCHITECTURE
     if ($arch -ne "AMD64") {
         if ($arch -eq "x86" -and $env:PROCESSOR_ARCHITEW6432 -eq "AMD64") {
-            throw "PARADA: esta ventana de PowerShell es de 32 bits. Abre PowerShell de 64 bits y vuelve a ejecutar el bat."
+            throw "STOP: this PowerShell window is 32-bit. Open a 64-bit PowerShell and run the bat again."
         }
-        throw "PARADA: solo se construye la DLL en Windows x64. Esta maquina es $arch."
+        throw "STOP: the DLL is only built on Windows x64. This machine is $arch."
     }
 
     $dataRoot = $null
@@ -664,13 +664,13 @@ try {
     }
     $dataRoot = [System.IO.Path]::GetFullPath($dataRoot)
     if (Test-TerrasmashInsideRepo -Path $dataRoot -RepoRoot $RepoRoot) {
-        throw "PARADA: la carpeta de datos tiene que estar fuera del codigo fuente. Elige otra con -ChangeRoot."
+        throw "STOP: the data folder must be outside the source code. Choose another one with -ChangeRoot."
     }
     Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
     Save-TerrasmashPointer -Path $dataRoot
 
     if ($Clean) {
-        Write-Host "Limpiando build y la DLL. El toolchain descargado se queda."
+        Write-Host "Cleaning build and the DLL. The downloaded toolchain stays."
         $buildReal = Join-Path $dataRoot "build"
         if (Test-Path -LiteralPath $buildReal) { Remove-Item -LiteralPath $buildReal -Recurse -Force }
         $nativeReal = Join-Path $dataRoot "native"
@@ -683,7 +683,7 @@ try {
     $logDir = Join-Path $dataRoot "build\logs"
     if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
     $script:LogPath = Join-Path $logDir "build.log"
-    Write-BuildLog "Carpeta de datos:"
+    Write-BuildLog "Data folder:"
     Write-BuildLog $dataRoot
     Write-BuildLog ("commit " + $script:MeleeCommit)
 
@@ -691,10 +691,10 @@ try {
     if ($letter) {
         $script:SubstLetter = $letter
         $useRoot = $letter + ":"
-        Write-BuildLog ("unidad de trabajo " + $useRoot)
+        Write-BuildLog ("working drive " + $useRoot)
     } else {
         $useRoot = $dataRoot
-        Write-BuildLog "AVISO: no pude asignar una letra de unidad. Sigo con la ruta real. Si el compilador falla por la ruta, elige una carpeta corta con -ChangeRoot, por ejemplo D:\Terrasmash."
+        Write-BuildLog "WARNING: could not assign a drive letter. Continuing with the real path. If the compiler fails because of the path, choose a short folder with -ChangeRoot, for example D:\Terrasmash."
     }
 
     $tc = Join-Path $useRoot "toolchain"
@@ -704,16 +704,16 @@ try {
     Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
 
     $winZip = Join-Path $dl "winlibs.zip"
-    Save-GoodZip -Url $script:WinLibsUrl -Dest $winZip -Sha $script:WinLibsSha256 -Size ([int64]$script:WinLibsBytes) -ReuseLog "WinLibs zip reused (hash ok)." -BadPinMessage "el toolchain no coincide con el pin; no sigo."
+    Save-GoodZip -Url $script:WinLibsUrl -Dest $winZip -Sha $script:WinLibsSha256 -Size ([int64]$script:WinLibsBytes) -ReuseLog "WinLibs zip reused (hash ok)." -BadPinMessage "the toolchain does not match the pin; not continuing."
     $winRoot = Join-Path $tc "winlibs"
     $gcc = Find-GccExe $winRoot
     if (-not $gcc) {
-        Write-BuildLog "extrayendo WinLibs"
+        Write-BuildLog "extracting WinLibs"
         Expand-ZipTo -Zip $winZip -Dest $winRoot
         $gcc = Find-GccExe $winRoot
     }
     if (-not $gcc -or -not (Test-Path -LiteralPath $gcc)) {
-        throw "PARADA: no encuentro gcc. El antivirus pudo poner el compilador en cuarentena. Restaura el fichero y excluye la carpeta de datos. No reintento."
+        throw "STOP: gcc not found. Antivirus may have quarantined the compiler. Restore the file and exclude the data folder. Not retrying."
     }
     $bin = Split-Path -Parent $gcc
     $gxx = Join-Path $bin "g++.exe"
@@ -728,19 +728,19 @@ try {
         @("g++.exe", $gxx), @("objcopy.exe", $objcopy), @("objdump.exe", $objdump),
         @("nm.exe", $nm), @("ar.exe", $ar), @("windres.exe", $windres)
     )) {
-        if (-not (Test-Path -LiteralPath $pair[1])) { throw "PARADA: falta $($pair[0]) junto a gcc." }
+        if (-not (Test-Path -LiteralPath $pair[1])) { throw "STOP: $($pair[0]) is missing next to gcc." }
     }
     if (-not (Test-Path -LiteralPath $cmake)) { $cmake = Find-ToolExe $winRoot "cmake.exe" }
     if (-not (Test-Path -LiteralPath $ninja)) { $ninja = Find-ToolExe $winRoot "ninja.exe" }
-    if (-not $cmake -or -not (Test-Path -LiteralPath $cmake)) { throw "PARADA: el toolchain no trae cmake." }
-    if (-not $ninja -or -not (Test-Path -LiteralPath $ninja)) { throw "PARADA: el toolchain no trae ninja." }
+    if (-not $cmake -or -not (Test-Path -LiteralPath $cmake)) { throw "STOP: the toolchain does not include cmake." }
+    if (-not $ninja -or -not (Test-Path -LiteralPath $ninja)) { throw "STOP: the toolchain does not include ninja." }
 
     $ver = Invoke-Native -File $gcc -ArgList @("-v") -AllowFail
     $verText = $ver.Stdout + "`n" + $ver.Stderr
-    if ($verText -notmatch 'gcc version (\d+)\.') { throw "PARADA: el compilador no es GCC." }
-    if ([int]$Matches[1] -lt 12) { throw "PARADA: hace falta GCC 12 o mas nuevo." }
+    if ($verText -notmatch 'gcc version (\d+)\.') { throw "STOP: the compiler is not GCC." }
+    if ([int]$Matches[1] -lt 12) { throw "STOP: GCC 12 or newer is required." }
     if ($verText -notmatch 'Thread model: posix') {
-        throw "PARADA: el compilador no es GCC posix. gcc -v tiene que decir Thread model: posix."
+        throw "STOP: the compiler is not POSIX-threads GCC. gcc -v must say Thread model: posix."
     }
     $gccLine = ""
     foreach ($line in ($verText -split '\r?\n')) {
@@ -749,30 +749,30 @@ try {
     Write-BuildLog $gccLine
     $cmakeVer = Invoke-Native -File $cmake -ArgList @("--version") -AllowFail
     $cmakeText = $cmakeVer.Stdout + "`n" + $cmakeVer.Stderr
-    if ($cmakeText -notmatch 'cmake version (\d+)\.(\d+)') { throw "PARADA: no pude leer la version de cmake." }
+    if ($cmakeText -notmatch 'cmake version (\d+)\.(\d+)') { throw "STOP: could not read the cmake version." }
     $cmaj = [int]$Matches[1]
     $cmin = [int]$Matches[2]
-    if ($cmaj -lt 3 -or ($cmaj -eq 3 -and $cmin -lt 25)) { throw "PARADA: hace falta CMake 3.25 o mas nuevo." }
+    if ($cmaj -lt 3 -or ($cmaj -eq 3 -and $cmin -lt 25)) { throw "STOP: CMake 3.25 or newer is required." }
 
     $pyDir = Join-Path $tc "python"
     $sysPy = Find-SystemPython
     if ($sysPy) {
         $pythonExe = $sysPy.Exe
-        Write-BuildLog ("Python del sistema " + $sysPy.Version + " " + $pythonExe)
+        Write-BuildLog ("System Python " + $sysPy.Version + " " + $pythonExe)
     } else {
-        Write-BuildLog "No hay Python 3.8 de 64 bits en PATH. Bajo el embeddable."
+        Write-BuildLog "No 64-bit Python 3.8 or newer on PATH. Downloading the embeddable one."
         $pyZip = Join-Path $dl "python-embed.zip"
         $pySha = [string]$script:PythonEmbedSha256
-        Save-GoodZip -Url $script:PythonEmbedUrl -Dest $pyZip -Sha $pySha -Size 0 -ReuseLog "Python embed zip reused." -BadPinMessage "el zip de Python no coincide con el pin; no sigo."
+        Save-GoodZip -Url $script:PythonEmbedUrl -Dest $pyZip -Sha $pySha -Size 0 -ReuseLog "Python embed zip reused." -BadPinMessage "the Python zip does not match the pin; not continuing."
         $pythonExe = Join-Path $pyDir "python.exe"
         if (-not (Test-Path -LiteralPath $pythonExe)) {
-            Write-BuildLog "extrayendo Python"
+            Write-BuildLog "extracting Python"
             Expand-ZipTo -Zip $pyZip -Dest $pyDir
         }
         $pyVer = Test-PythonExe $pythonExe
-        if (-not $pyVer) { throw "PARADA: el Python embebido no arranca o no es de 64 bits." }
+        if (-not $pyVer) { throw "STOP: the embedded Python does not start or is not 64-bit." }
         if ($pyVer -ne $script:PythonEmbedVersion) {
-            throw "PARADA: el Python embebido no es $($script:PythonEmbedVersion) (es $pyVer)."
+            throw "STOP: the embedded Python is not $($script:PythonEmbedVersion) (it is $pyVer)."
         }
         Copy-Item -LiteralPath $pythonExe -Destination (Join-Path $pyDir "python3.exe") -Force
         $cmdText = "@echo off`r`n`"%~dp0python.exe`" %*`r`n"
@@ -784,17 +784,17 @@ try {
     $meleeZip = Join-Path $dl "melee-pc.zip"
     $meleeSha = [string]$script:MeleeZipSha256
     $wantTop = "melee-pc-" + $script:MeleeCommit
-    Save-GoodZip -Url $script:MeleeZipUrl -Dest $meleeZip -Sha $meleeSha -Size 0 -ReuseLog "melee-pc zip reused." -BadPinMessage "el archivo no es el commit pineado."
+    Save-GoodZip -Url $script:MeleeZipUrl -Dest $meleeZip -Sha $meleeSha -Size 0 -ReuseLog "melee-pc zip reused." -BadPinMessage "the file is not the pinned commit."
     $tops = @(Get-ZipTopNames $meleeZip)
     if ($tops.Count -ne 1 -or $tops[0] -ne $wantTop) {
         Remove-Item -LiteralPath $meleeZip -Force
-        if ($meleeSha) { throw "PARADA: el archivo no es el commit pineado." }
-        Write-BuildLog "El zip de melee-pc no tiene el commit pineado. Lo descargo otra vez."
-        Save-GoodZip -Url $script:MeleeZipUrl -Dest $meleeZip -Sha $meleeSha -Size 0 -ReuseLog "melee-pc zip reused." -BadPinMessage "el archivo no es el commit pineado."
+        if ($meleeSha) { throw "STOP: the file is not the pinned commit." }
+        Write-BuildLog "The melee-pc zip does not have the pinned commit. Downloading it again."
+        Save-GoodZip -Url $script:MeleeZipUrl -Dest $meleeZip -Sha $meleeSha -Size 0 -ReuseLog "melee-pc zip reused." -BadPinMessage "the file is not the pinned commit."
         $tops = @(Get-ZipTopNames $meleeZip)
         if ($tops.Count -ne 1 -or $tops[0] -ne $wantTop) {
             Remove-Item -LiteralPath $meleeZip -Force
-            throw "PARADA: el archivo no es el commit pineado."
+            throw "STOP: the file is not the pinned commit."
         }
     }
     $melee = Join-Path $build "melee-pc"
@@ -808,12 +808,12 @@ try {
         }
     }
     if (-not $haveTree) {
-        Write-BuildLog "extrayendo melee-pc"
+        Write-BuildLog "extracting melee-pc"
         $unpack = Join-Path $build "melee-unpack"
         Expand-ZipTo -Zip $meleeZip -Dest $unpack
         $inner = Join-Path $unpack $wantTop
         if (-not (Test-Path -LiteralPath $inner)) {
-            throw "PARADA: el archivo no es el commit pineado."
+            throw "STOP: the file is not the pinned commit."
         }
         if (Test-Path -LiteralPath $melee) { Remove-Item -LiteralPath $melee -Recurse -Force }
         Move-Item -LiteralPath $inner -Destination $melee
@@ -829,7 +829,7 @@ try {
     if (-not $fingerOk) {
         if (Test-Path -LiteralPath $melee) { Remove-Item -LiteralPath $melee -Recurse -Force }
         if (Test-Path -LiteralPath $meleeZip) { Remove-Item -LiteralPath $meleeZip -Force }
-        throw "PARADA: el archivo no es el commit pineado."
+        throw "STOP: the file is not the pinned commit."
     }
     $utf8 = New-Object System.Text.UTF8Encoding $false
     [System.IO.File]::WriteAllText($pinOk, $script:MeleeCommit + "`n", $utf8)
@@ -837,7 +837,7 @@ try {
     $mtbPath = Join-Path $RepoRoot "native\src\mtb.h"
     $mtbText = [System.IO.File]::ReadAllText($mtbPath)
     if ($mtbText -notmatch '(?m)^#define MTB_VERSION_MINOR 50u\s*$') {
-        throw "PARADA: native\src\mtb.h no define MTB_VERSION_MINOR 50u."
+        throw "STOP: native\src\mtb.h does not define MTB_VERSION_MINOR 50u."
     }
 
     $dawnSha = Assert-ShaPin $script:AuroraDawnSha256 "Dawn"
@@ -846,7 +846,7 @@ try {
     $abseilSha = ""
     if ($script:AbseilSha256) { $abseilSha = $script:AbseilSha256.Trim().ToLowerInvariant() }
     if ($abseilSha -and ($abseilSha -notmatch '^[0-9a-f]{64}$')) {
-        throw "PARADA: el pin SHA-256 de abseil-cpp no tiene 64 hexadecimales. No sigo."
+        throw "STOP: the SHA-256 pin of abseil-cpp is not 64 hex digits. Not continuing."
     }
     Assert-AuroraVersionPins -Melee $melee
     $extraFp = ""
@@ -871,7 +871,7 @@ try {
     if ($prev.abseil -ne $abseilSha) { $pinChanged = $true }
     if ($prev.extra -ne $extraFp) { $pinChanged = $true }
     if ($pinChanged -and (Test-Path -LiteralPath $buildWin)) {
-        Write-BuildLog "El pin o la letra de unidad cambio. Reconfiguro."
+        Write-BuildLog "The pin or the drive letter changed. Reconfiguring."
         Remove-Item -LiteralPath $buildWin -Recurse -Force
     }
     $stateBody = "commit=$($script:MeleeCommit)`r`nwinlibs=$($script:WinLibsSha256)`r`nminor=$($script:MtbMinor)`r`ndrive=$driveId`r`ndawn=$dawnSha`r`nsdl3=$sdlSha`r`nnod=$nodSha`r`nabseil=$abseilSha`r`nextra=$extraFp`r`n"
@@ -895,12 +895,12 @@ try {
         if ($src.Sha) { $sha = ([string]$src.Sha).Trim().ToLowerInvariant() }
         if (-not $sha) { continue }
         if ($sha -notmatch '^[0-9a-f]{64}$') {
-            throw ("PARADA: el pin SHA-256 de " + $src.Label + " no tiene 64 hexadecimales. No sigo.")
+            throw ("STOP: the SHA-256 pin of " + $src.Label + " is not 64 hex digits. Not continuing.")
         }
         $url = [string]$src.Url
         $slash = $url.LastIndexOf("/")
         if ($slash -lt 0 -or $slash -ge ($url.Length - 1)) {
-            throw ("PARADA: la URL de " + $src.Label + " no tiene nombre de archivo.")
+            throw ("STOP: the URL of " + $src.Label + " has no file name.")
         }
         $leaf = $url.Substring($slash + 1)
         $dest = Join-Path $dl ("aurora\" + [string]$src.Name + "\" + $leaf)
@@ -931,9 +931,9 @@ try {
         Set-AbseilFetchGuard (Join-Path $melee "extern\aurora\extern\CMakeLists.txt") $abseilSha
     }
     Update-AuroraFetchUrls -Melee $melee -Rows @($prepared.ToArray()) -Apply
-    Write-BuildLog ("precompilado Dawn " + $script:AuroraDawnUrl)
-    Write-BuildLog ("precompilado SDL3 " + $script:AuroraSdl3Url)
-    Write-BuildLog ("precompilado nod " + $script:AuroraNodUrl)
+    Write-BuildLog ("prebuilt Dawn " + $script:AuroraDawnUrl)
+    Write-BuildLog ("prebuilt SDL3 " + $script:AuroraSdl3Url)
+    Write-BuildLog ("prebuilt nod " + $script:AuroraNodUrl)
     Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
 
     $ninjaFile = Join-Path $buildWin "build.ninja"
@@ -957,12 +957,12 @@ try {
         if ($cmakeRun.ExitCode -ne 0) {
             if (Test-Path -LiteralPath $buildWin) { Remove-Item -LiteralPath $buildWin -Recurse -Force }
             if ($cmakeBlob -match 'requires GCC') {
-                throw "PARADA: CMake dice que hace falta GCC (requires GCC). El compilador no sirve para este codigo."
+                throw "STOP: CMake says GCC is required (requires GCC). This compiler does not work for this code."
             }
-            throw "PARADA: cmake fallo.`n$(Get-TextTail $cmakeBlob 40)"
+            throw "STOP: cmake failed.`n$(Get-TextTail $cmakeBlob 40)"
         }
     } else {
-        Write-BuildLog "cmake reused (build.ninja ya existe)"
+        Write-BuildLog "cmake reused (build.ninja already exists)"
     }
 
     Test-AuroraArchives -Root $buildWin -FileName "dawn-windows-amd64.tar.gz" -Sha $dawnSha -Label "Dawn" -CacheFile $cacheOf["dawn_prebuilt"]
@@ -975,20 +975,20 @@ try {
         $blob = $ninjaRun.Stdout + "`n" + $ninjaRun.Stderr
         $hint = ""
         if ($blob -match 'Access is denied|Acceso denegado|being used by another process') {
-            $hint = " El antivirus puede tener el compilador abierto. Excluye la carpeta de datos y vuelve a ejecutar el bat."
+            $hint = " Antivirus may have the compiler open. Exclude the data folder and run the bat again."
         }
-        throw "PARADA: ninja fallo.$hint`n$(Get-TextTail $blob 40)"
+        throw "STOP: ninja failed.$hint`n$(Get-TextTail $blob 40)"
     }
     $gameLib = Join-Path $buildWin "libmelee_game.a"
     $mtxLib = Join-Path $buildWin "extern\aurora\libaurora_mtx.a"
-    if (-not (Test-Path -LiteralPath $gameLib)) { throw "PARADA: ninja no dejo libmelee_game.a" }
+    if (-not (Test-Path -LiteralPath $gameLib)) { throw "STOP: ninja did not produce libmelee_game.a" }
     if (-not (Test-Path -LiteralPath $mtxLib)) {
         $foundMtx = @(Get-ChildItem -LiteralPath $buildWin -Recurse -Filter libaurora_mtx.a -File -ErrorAction SilentlyContinue) | Select-Object -First 1
-        if (-not $foundMtx) { throw "PARADA: ninja no dejo libaurora_mtx.a" }
+        if (-not $foundMtx) { throw "STOP: ninja did not produce libaurora_mtx.a" }
         $mtxDir = Split-Path -Parent $mtxLib
         if (-not (Test-Path -LiteralPath $mtxDir)) { New-Item -ItemType Directory -Force -Path $mtxDir | Out-Null }
         Copy-Item -LiteralPath $foundMtx.FullName -Destination $mtxLib -Force
-        Write-BuildLog "libaurora_mtx.a copiada a extern\aurora"
+        Write-BuildLog "libaurora_mtx.a copied to extern\aurora"
     }
 
     Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
@@ -1000,7 +1000,7 @@ try {
     # PowerShell returns every uncaptured value of the function; keep only the result object (the one with StagedDll)
     $result = @($bridgeOut) | Where-Object { $_ -ne $null -and $_.PSObject.Properties['StagedDll'] } | Select-Object -Last 1
     if ($null -eq $result -or -not $result.StagedDll -or -not (Test-Path -LiteralPath $result.StagedDll)) {
-        throw "PARADA: el puente no devolvio la DLL compilada."
+        throw "STOP: the bridge did not return the compiled DLL."
     }
 
     $nativeDir = Join-Path $dataRoot "native"
@@ -1025,10 +1025,10 @@ try {
             try {
                 Move-Item -LiteralPath $bak -Destination $finalDll
             } catch {
-                $restoreNote = " La copia anterior sigue en " + $bak + "."
+                $restoreNote = " The previous copy is still at " + $bak + "."
             }
         }
-        throw ("PARADA: no pude escribir melee_core.dll. Cierra el juego y vuelve a ejecutar el bat." + $restoreNote)
+        throw ("STOP: could not write melee_core.dll. Close the game and run the bat again." + $restoreNote)
     }
     $shaLine = $result.Sha256 + "  melee_core.dll`n"
     [System.IO.File]::WriteAllText((Join-Path $nativeDir "melee_core.sha256"), $shaLine, $utf8)
@@ -1039,7 +1039,7 @@ try {
         "exports " + $result.ExportCount + "`r`n" +
         "bytes " + $result.Bytes + "`r`n" +
         "sha256 " + $result.Sha256 + "`r`n" +
-        "Para desinstalar, borra toolchain, build y native\melee_core.dll (mas melee_core.dll.bak, melee_core.sha256 y melee_core.build.log) dentro de la carpeta de datos. No borres files. No desinstales WSL. No hay entrada en Agregar o quitar programas.`r`n"
+        "To uninstall, delete toolchain, build and native\melee_core.dll (plus melee_core.dll.bak, melee_core.sha256 and melee_core.build.log) inside the data folder. Do not delete files. Do not uninstall WSL. There is no entry in Add or remove programs.`r`n"
     [System.IO.File]::WriteAllText((Join-Path $nativeDir "melee_core.build.log"), $short, $utf8)
     Write-BuildLog "BUILD OK"
     Write-BuildLog ("DLL " + $finalDll)
@@ -1048,9 +1048,9 @@ try {
 } catch {
     $m = [string]$_.Exception.Message
     if (-not $m) { $m = [string]$_ }
-    if ($m -notmatch 'PARADA:') { $m = "PARADA: " + $m }
-    if (-not $script:SubstLetter -and $m -notmatch 'carpeta corta') {
-        $m = $m + "`nSi la ruta es larga o tiene caracteres raros, elige una carpeta corta con -ChangeRoot, por ejemplo D:\Terrasmash."
+    if ($m -notmatch 'STOP:') { $m = "STOP: " + $m }
+    if (-not $script:SubstLetter -and $m -notmatch 'short folder') {
+        $m = $m + "`nIf the path is long or has unusual characters, choose a short folder with -ChangeRoot, for example D:\Terrasmash."
     }
     Write-Host $m
     if ($script:LogPath) {

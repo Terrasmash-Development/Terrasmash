@@ -27,12 +27,12 @@ def fuse_kb(match):
     """Fuse the pinned KNOCKBACK mul-adds. The macro text stays in the clone."""
     logical = " ".join(re.sub(r"\\\n", " ", match).split())
     if not logical.startswith("#define KNOCKBACK("):
-        pinloc._die("PARADA game_fma: ftcoll_kb shape")
+        pinloc._die("STOP game_fma: ftcoll_kb shape")
     found = re.search(
         r"\(\(0\.01F \* \(hit\)->x24 \* \(\(ftd\)->x11C \* "
         r"(?P<inner>.+) \+ \(ftd\)->x120\)\) \+ \(hit\)->x2C\)", logical)
     if found is None:
-        pinloc._die("PARADA game_fma: ftcoll_kb mul-add")
+        pinloc._die("STOP game_fma: ftcoll_kb mul-add")
     fused = ("__builtin_fmaf(0.01F * (hit)->x24, __builtin_fmaf((ftd)->x11C, %s, (ftd)->x120), (hit)->x2C)"
              % found.group("inner"))
     logical = logical[:found.start()] + fused + logical[found.end():]
@@ -43,7 +43,7 @@ def fuse_procmap(match):
     """Insert the wof call. The function head is the clone's, collapsed as the parent did."""
     sig = " ".join(match.split())
     if "Fighter_procMap" not in sig or not sig.endswith("GET_FIGHTER(gobj);"):
-        pinloc._die("PARADA game_fma: ft_procmap shape")
+        pinloc._die("STOP game_fma: ft_procmap shape")
     return (sig + " { extern int mtbx_wof_motion(HSD_GObj*); "
             "if (mtbx_wof_motion(gobj)) { HSD_JObjSetTranslate(gobj->hsd_obj, &fp->cur_pos); return; } }")
 
@@ -58,16 +58,16 @@ def hook_inline(root):
     sig = pinloc.need(root, "hook_sig").raw.strip()
     mark = "float it_802A3C98("
     if not sig.startswith(mark) or not sig.endswith(")"):
-        pinloc._die("PARADA game_fma: hook_sig shape")
+        pinloc._die("STOP game_fma: hook_sig shape")
     params = sig[len(mark):-1]
     raw = pinloc.need(root, "hook_body").raw
     joined = " ".join(ln.strip() for ln in raw.splitlines() if ln.strip())
     found = re.search(r"sqrtf\(([^()]*)\)", joined)
     if found is None:
-        pinloc._die("PARADA game_fma: hook_body has no sqrtf")
+        pinloc._die("STOP game_fma: hook_body has no sqrtf")
     shape = re.fullmatch(r"(\S+) \* \1 \+ (\S+) \* \2 \+ (\S+) \* \3", found.group(1))
     if shape is None:
-        pinloc._die("PARADA game_fma: hook_body product shape")
+        pinloc._die("STOP game_fma: hook_body product shape")
     a, b, c = shape.group(1), shape.group(2), shape.group(3)
     fused = "__builtin_fmaf(%s, %s, __builtin_fmaf(%s, %s, %s * %s))" % (c, c, a, a, b, b)
     joined = joined[:found.start(1)] + fused + joined[found.end(1):]
