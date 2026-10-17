@@ -1,0 +1,25 @@
+# agent:melee-hud -- the Melee HUD options (docs/HUD_CONTROLS.md, its implementation section).
+DisplayName: 2. Advanced - Melee HUD
+
+ShowMeleeHud: {
+	Label: Show Melee's HUD
+	Tooltip: On (default): Melee's own HUD (percent or HP, stocks, series emblem, timer) at the bottom of the 16:9 view.
+}
+
+PanelPlacement: {
+	Label: Panel placement
+	Tooltip:
+		'''
+		Versus (default): Melee's VS placement, four fixed places, each player in its own port's place.
+		By player count: centred by how many play, as Melee's single-player modes do.
+		'''
+}
+
+ConvertedHudFolder: {
+	Label: Converted HUD folder
+	Tooltip:
+		'''
+		Where tools/hud_convert put the HUD pictures made from YOUR OWN IfAll.usd.
+		These files stay outside the mod and are never shared. Without them, plain stand-ins are drawn.
+		'''
+}

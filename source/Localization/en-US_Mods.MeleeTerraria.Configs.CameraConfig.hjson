@@ -1,0 +1,80 @@
+# agent:melee-camera -- the camera options (docs/RENDER_BUGS.md, its implementation section).
+DisplayName: 1. General - Camera
+
+UseMeleeCamera: {
+	Label: Melee camera
+	Tooltip:
+		'''
+		On (default): the screen follows Melee's own camera (its framing, smoothing and zoom), computed by the engine.
+		Off: the screen follows your fighter's feet with Terraria's zoom.
+		'''
+}
+
+UseNativeBossCamera: {
+	Label: Native boss camera
+	Tooltip:
+		'''
+		Off (default). On: an active Terraria boss is also one of the subjects of Melee's combat camera, so the picture makes room for it.
+		Exploring without the arena anchor (key G) nothing changes. With the anchor an active boss is followed whatever this says
+		(see Follow bosses with the arena anchor).
+		'''
+}
+
+ExplorationCamera: {
+	Label: Exploration camera
+	Tooltip:
+		'''
+		The zoom while you explore without an arena anchor (key G).
+		Melee: Melee's zoom, as close as in a match (default).
+		Terraria (zoomed out): Melee's camera movement with Terraria's own zoom, or Melee's zoom when Melee's is farther out.
+		With the arena anchor the camera is always Melee's, zoom included.
+		'''
+}
+
+SmoothScrolling: {
+	Label: Smooth camera scrolling
+	Tooltip:
+		'''
+		On (default): the world scrolls by fractions of a pixel, so your fighter never shakes against the camera.
+		Off: the camera snaps to whole pixels, as Terraria does (the world may step while the camera eases).
+		'''
+}
+
+# agent:g6-camera-viewport -- the aspect of the game area (R02 / R22), boss following with the anchor (U10), the camera-limit KO (N13).
+Aspect: {
+	Label: Aspect ratio
+	Tooltip:
+		'''
+		The shape of the game area. A 4:3 resolution (800x600, 1024x768) always plays 4:3, whatever this says, and is never
+		switched to 16:9, except in Boss Rush, which always plays 16:9 (with bars above and below on a 4:3 screen) so the bosses
+		stay in view.
+		16:9 (default): Melee's widescreen. 4:3: a 4:3 game area, with bars at the sides of a wider screen.
+		Black bars only appear with the arena anchor (key G); exploring in Terrasmash the whole screen is used.
+		The off-screen magnifier rides the edge of what you see, and the HUD uses the game area. With the anchor the camera never
+		shows past the blast zones, and the blast-zone explosions appear at the edge of the picture, like the magnifier.
+		The character select, stage select and results screens are 4:3 only when 4:3 is played; 16:9 otherwise (Boss Rush's too).
+		'''
+}
+
+FollowBossWithAnchor: {
+	Label: Follow bosses with the arena anchor
+	Tooltip:
+		'''
+		On (default): with the arena anchor (key G, the original modes) an active Terraria boss is framed by the camera too.
+		Exploring in Terrasmash without the anchor the camera never follows a boss.
+		'''
+}
+
+CameraLimitKO: {
+	Label: Camera-limit KO (Terrasmash, 2+ players)
+	Tooltip:
+		'''
+		On (default): in Terrasmash with two or more human players, once the camera is at its limit a player who keeps leaving
+		the picture is shown in the off-screen magnifier and KO'd as if by a blast zone, with Melee's blast-zone explosion at the
+		edge of the picture (needs an engine with that explosion). The first to leave goes first, and another player's respawn
+		does not change that; players who left on the very same frame are KO'd together, no port is favoured, except when that
+		would KO everybody still standing: then nobody falls until one of them has been out longer or someone else is back, for
+		at most 2 seconds; after that they fall together (everyone comes back, as always in Terrasmash).
+		Off: nobody is KO'd for leaving the picture.
+		'''
+}

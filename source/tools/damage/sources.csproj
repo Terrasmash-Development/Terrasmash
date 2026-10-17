@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><TML>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TML></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="SpawnSourceTests.cs" />
+    <Compile Include="../../Common/Combat/InteractionPolicy.cs" />
+    <Compile Include="../../Common/Combat/InteractionSpawn.cs" />
+    <Reference Include="tModLoader"><HintPath>$(TML)/tModLoader.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="FNA"><HintPath>$(TML)/Libraries/FNA/1.0.0/FNA.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="ReLogic"><HintPath>$(TML)/Libraries/ReLogic/1.0.0/ReLogic.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

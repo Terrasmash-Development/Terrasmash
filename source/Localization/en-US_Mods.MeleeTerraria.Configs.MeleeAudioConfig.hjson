@@ -1,0 +1,25 @@
+# agent:config-labels -- Mod Configuration > Melee Sound (Common/Audio/MeleeAudioConfig.cs; docs/SOUNDS.md).
+DisplayName: 2. Advanced - Melee Sound
+
+PlayMeleeSounds: {
+	Label: Play Melee Sounds
+	Tooltip:
+		'''
+		On (default): plays the sounds and voices that Melee's engine mixes for your fighter, from audio extracted from your own disc.
+		With an engine DLL that has no sound channel the mod simply stays silent.
+		'''
+}
+
+AudioRoot: {
+	Label: Audio Folder
+	Tooltip: Folder that holds audio\us\smash2.sem and audio\us\*.ssm, extracted from your own disc. It is never part of the mod.
+}
+
+Volume: {
+	Label: Melee Sound Volume
+	Tooltip:
+		'''
+		Melee's sound volume, multiplied by Terraria's own Sound volume setting.
+		At 1 (default) it is normal, 0 is silent and 2 is twice as loud.
+		'''
+}

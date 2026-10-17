@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ResultConvert (agent:match-end), 2026-10-10. Turns the user's OWN Melee files (IfAll.usd, Pl??.dat, Pl??Nr.dat,
+       GmRstM??.dat) into the private folder of the mod's match end (TERRASMASH_OUT): the "GAME!" and
+       "TIME!" signs, frame by frame, and the results screen poses baked for the mod's 3D renderer. Its output is never packed
+       in the mod or published. Only dependency: HSDRaw.dll (MIT, Ploaj/HSDLib), the copy tools/css_convert uses; the
+       software renderer and the PNG writer are tools/css_convert's own files, linked. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable><LangVersion>latest</LangVersion>
+    <NoWarn>CA1416;CS8600;CS8602;CS8604</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <HsdRaw Condition="'$(HsdRaw)' == ''">$(TERRASMASH_HSDRAW)</HsdRaw>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs;PoseBake.cs" />
+    <Compile Include="..\css_convert\HsdRender.cs;..\css_convert\Png.cs" Link="css_convert\%(Filename)%(Extension)" />
+    <Compile Include="..\css_convert\DolLayout.cs" Link="css_convert\DolLayout.cs" />
+  </ItemGroup>
+  <ItemGroup><Reference Include="HSDRaw"><HintPath>$(HsdRaw)</HintPath></Reference></ItemGroup>
+</Project>

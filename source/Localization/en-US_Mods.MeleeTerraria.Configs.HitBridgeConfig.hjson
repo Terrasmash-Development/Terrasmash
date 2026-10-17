@@ -1,0 +1,308 @@
+# agent:config-labels -- Mod Configuration > General - Hit Bridge (Common/Combat/HitBridgeConfig.cs; docs/HIT_BRIDGE.md, I.4). U04: the technical tuning is in HitBridgeAdvancedConfig.hjson.
+
+DisplayName: 1. General - Hit Bridge
+
+Headers: {
+	General: General
+	MeleeHitsTerraria: Melee Hits Terraria
+	ExpertMaster: Expert And Master Worlds
+	ProjectileFlinch: Incoming Hit Reactions
+}
+
+EnableHitBridge: {
+	Label: Enable Hit Bridge
+	Tooltip:
+		'''
+		On (default): while Melee's engine plays your fighter, its attacks hit Terraria enemies.
+		Terraria enemies, projectiles and traps hit your fighter through Melee's own damage, knockback and hitstun.
+		Off: Melee attacks do not hit Terraria enemies, and Terraria hits on the fighter use the older built-in behavior.
+		'''
+}
+
+BlastZonesKONormalEnemies: {
+	Label: Blast zones KO normal enemies (G)
+	Tooltip:
+		'''
+		Off (default). On: while the arena anchor is placed (key G), an ordinary Terraria enemy that was inside the arena and then leaves it through a blast zone while launched by a fighter's hit is KO'd, like a fighter (a normal kill: loot and kill count as usual).
+		An enemy that walks out on its own is never KO'd. An enemy that appears outside the arena is never KO'd for being there: it has to come in first, and only leaving afterwards counts. A teleport does not count as leaving.
+		Bosses, minibosses, boss parts, the Martian Probe, town NPCs, critters and enemies that cannot be hurt are never affected. Single player only. Nothing happens without the anchor.
+		'''
+}
+
+ExperimentalExtraFighterTargeting: {
+	Label: Experimental extra fighter targeting
+	Tooltip: Off by default. When on, in a single-player world, supported Terraria enemies can select, chase and hit local human fighters on ports 2, 3 and 4. Wall of Flesh is not supported. Your real character, its save and Melee health stay in charge. Other mods are not automatically supported.
+}
+
+FighterToNpcDamageScale: {
+	Label: Damage To Enemies
+	Tooltip:
+		'''
+		Multiplies damage as a fraction of each enemy's maximum health. Enemy defense is ignored.
+		1 uses the category hit counts (Advanced - Hit Bridge), 2 doubles damage, and 0 disables damage to enemies.
+		Default 3, maximum 8: a saved value above 8 is read as 8.
+		Applies to every enemy except bosses, minibosses and boss parts, which use the next two options.
+		'''
+}
+
+FighterToBossDamageScale: {
+	Label: Damage To Bosses And Minibosses
+	Tooltip:
+		'''
+		The same multiplier for bosses, minibosses and every segment of them (Eater of Worlds included).
+		Default 3 (x3 damage to bosses), maximum 8: a saved value above 8 is read as 8. Changing it does not change normal enemies or boss parts, and 0 disables damage to bosses and minibosses only.
+		The Martian Probe counts as a normal enemy here, and Moon Lord's head and hands as boss parts.
+		'''
+}
+
+FighterToBossPartDamageScale: {
+	Label: Damage To Boss Parts
+	Tooltip:
+		'''
+		The same multiplier for boss pieces with their own health: Skeletron's hands, Skeletron Prime's arms,
+		The Hungry, Golem's head and fists, Plantera's tentacles, Moon Lord's head and hands,
+		the Martian Saucer's turrets and cannon, and the Flying Dutchman's cannons.
+		Default 2, maximum 8: a saved value above 8 is read as 8. Summoned minions are normal enemies. 0 disables damage to boss parts only.
+		'''
+}
+
+LunarPillarToughness: {
+	Label: Lunar Pillar Toughness
+	Tooltip:
+		'''
+		How many times longer the four Lunar pillars (Solar, Vortex, Nebula, Stardust) take to destroy once their shield is down.
+		Each hit's damage is divided by this, before the usual rounding. 3 (default) deals one third of today's damage; 1 is today's damage.
+		The shield and the kills that lower it do not change. Every other enemy is unchanged.
+		Minimum 1, maximum 8: a saved value outside that range is read as the nearest end.
+		'''
+}
+
+NormalizeBossDamage: {
+	Label: Normalize Damage To Bosses
+	Tooltip:
+		'''
+		On (default): the two options above stay the overall multipliers, and each boss gets its own factor on top of them,
+		from the mod's estimate of how long a fighter needs to beat it (the hits it takes and how often it can be reached).
+		Up to the Wall of Flesh every boss keeps the two options. From Queen Slime on, each boss is brought up to a target length
+		that rises with the progression (the three mechanical bosses share one, in any order): a boss estimated shorter takes less damage.
+		Bosses already longer than their target (the Twins) keep the two options, so they can outlast some later bosses;
+		no boss gets easier. Moon Lord is never normalized: always exactly the two options above. Its parts take the boss's factor. Minibosses, event bosses and normal enemies are not affected.
+		Mod bosses go by their place in the progression (Boss Checklist when it is loaded, a built-in table for Calamity,
+		otherwise their life) and by their kind of fight (ground, flier, worm, pair).
+		Off: exactly the two options above, as before.
+		'''
+}
+
+BossRushLifePerExtraPlayer: {
+	Label: Boss Rush Boss Life Per Extra Player
+	Tooltip:
+		'''
+		Boss Rush only. Each fighter beyond the first (P2, P3, P4) adds this much to every boss's max life:
+		at the default 0.5, one fighter x1, two x1.5, three x2, four x2.5. Its parts and segments follow it. Moon Lord never changes.
+		A hit still takes what it takes with one fighter, so the boss also takes that many times the hits.
+		0 = off. Outside Boss Rush nothing changes.
+		'''
+}
+
+NpcKnockbackScale: {
+	Label: Enemy Knockback
+	Tooltip:
+		'''
+		Multiplies how far a hit pushes an enemy.
+		At 1 (default) it uses Melee's own launch speed, and the enemy's knockback resistance still applies.
+		'''
+}
+
+EnableNpcGrabs: {
+	Label: Grab Enemies
+	Tooltip:
+		'''
+		On (default): your fighter's grab (and the command grabs: Captain Falcon's and Ganondorf's up-B, Bowser's Koopa Klaw)
+		catches a Terraria enemy up to giant Bowser's size; bosses, minibosses, boss parts and worms never.
+		The enemy freezes in your hold, pummels (A) damage it, Melee's own timer at 0 % lets it go (about 1.25 s), and the stick throws it
+		with that throw's own knockback. Throws that shoot at their victim after letting go (Mewtwo's forward throw, Fox's and Falco's
+		back and up throws) keep the enemy on Melee's own flight until the shots are over, so they hit it as in Melee.
+		Needs a melee_core.dll with the grab seam (MTB v2.44); older DLLs ignore this option. CPU fighters never grab enemies.
+		Off: grabs pass through enemies, as before.
+		'''
+}
+
+EnableNpcBodyBlock: {
+	Label: Body Block With Enemies
+	Tooltip:
+		'''
+		On (default): your fighter and the enemies standing on its ground push each other apart the way two Melee fighters do
+		(Melee's own rule and magnitude), so an enemy stays in front of you for combos and grabs instead of overlapping you.
+		Needs the MTB v2.44 melee_core.dll; older DLLs ignore this option. CPU fighters never push enemies.
+		Off: enemies and your fighter overlap freely, as before.
+		'''
+}
+
+
+EnableKirbySwallow: {
+	Label: Kirby Swallows Enemies
+	Tooltip:
+		'''
+		On (default): Kirby's inhale (B) catches up to three enemies no bigger than a person (demons too);
+		bosses, minibosses, boss parts, worms and critters never.
+		B or down swallows them: they disappear without loot, coins or banner credit, but they count for events as a kill would (invasion progress,
+		Frost and Pumpkin Moon points, Old One's Army, Lunar pillar shields, slime rain), and each one heals 25 HP in Stamina, or 10 % otherwise.
+		A spits them out as Melee's star, which hits other enemies.
+		Needs a melee_core.dll with the swallow seam (MTB v2.46); older DLLs ignore this option. CPU fighters never swallow enemies.
+		Off: Kirby's inhale passes through enemies, as before.
+		'''
+}
+
+EnableKirbyCopies: {
+	Label: Kirby Copies Enemies
+	Tooltip:
+		'''
+		On (default): some enemies give Kirby a fighter's power when he swallows them, Melee's own neutral-B of that fighter
+		(sword enemies: Link, Marth or Roy; electric ones: Pikachu or Pichu; fire: Mario; and more, event enemies included). Those also heal.
+		Off: no copies; every swallowed enemy still heals Kirby. Needs MTB v2.46.
+		'''
+}
+
+EnableYoshiSwallow: {
+	Label: Yoshi Swallows Enemies
+	Tooltip:
+		'''
+		On (default): Yoshi's egg lay (B) swallows an enemy (the same sizes as Kirby's) and lays it in an egg that breaks after
+		Melee's time. Yoshi heals once per enemy like a heart: 25 HP in Stamina, or 10 % otherwise.
+		Needs MTB v2.46. CPU fighters never swallow enemies. Off: Yoshi's egg lay passes through enemies, as before.
+		'''
+}
+
+EnableDkBury: {
+	Label: Donkey Kong Buries Enemies
+	Tooltip:
+		'''
+		On (default): Donkey Kong's side-B buries an enemy standing on the ground (never a boss or a miniboss), with Melee's own
+		mound and time (95 frames plus 0.7 per percent), then it hops out. A strong hit digs it out at once.
+		Needs MTB v2.46. CPU fighters never bury enemies. Off: the side-B launches the enemy, as before.
+		'''
+}
+
+ExpertOutgoingDamageScale: {
+	Label: Expert Outgoing Damage Multiplier
+	Tooltip: Multiplies normalized damage once, for normal enemies, bosses and parts. Default 1 keeps HP normalization. Classic is unchanged. Journey smoothly interpolates at difficulty 1/2/3 (Classic/Expert/Master).
+}
+
+MasterOutgoingDamageScale: {
+	Label: Master Outgoing Damage Multiplier
+	Tooltip: Same as Expert, but Master takes precedence (not multiplied together). Default 1. Zero disables outgoing bridge damage at this difficulty.
+}
+
+ExpertIncomingDamageScale: {
+	Label: Expert Incoming Damage Multiplier
+	Tooltip: Provisional default 0.75. Multiplies enemy contact and projectile damage BEFORE the percent curve. Classic, terrain, lava and fighter combat are unchanged. Journey smoothly interpolates at difficulty 1/2/3 (Classic/Expert/Master).
+}
+
+MasterIncomingDamageScale: {
+	Label: Master Incoming Damage Multiplier
+	Tooltip: Provisional default 0.60, before the percent curve. Master takes precedence over Expert. Defaults soften the increase without removing it in measured examples; tune after playing.
+}
+
+EnableProjectileFlinchless: {
+	Label: Three Incoming Hit Reactions
+	Tooltip:
+		'''
+		On with Legacy choices: small non-explosive projectiles deal damage without knockback or hitstun, even from bosses and at high damage.
+		All ordinary enemies use Falco laser knockback. Bosses, minibosses, large projectiles and explosives keep normal knockback.
+		Off: all incoming hits keep the original knockback. Damage, shields and immunity stay the same.
+		Full Melee knockback while an arena anchor is placed is on by default, so ordinary enemies give full Melee knockback (strong launches at high percent) while an arena anchor is placed. Off, they keep the choice below with or without an anchor.
+		'''
+}
+
+FullMeleeKnockbackWithAnchor: {
+	Label: Full Melee knockback while an arena anchor is placed
+	Tooltip:
+		'''
+		On (default): ordinary enemies give the fighter full Melee knockback (strong launches at high percent) while an arena anchor is placed and that stock match is running (not stamina, not a menu).
+		Off: ordinary enemies keep the knockback choice below, with or without an anchor.
+		Bosses, minibosses and projectiles keep their own choices. A saved "Enable knockback when Smash mode (G)" value is ignored.
+		'''
+}
+
+NormalEnemyKnockback: {
+	Label: Normal Enemy Knockback
+	Tooltip: Legacy keeps Light (Falco laser). Choose Light, Normal, High or legacy None. High currently equals Normal (TODO pending a verified Melee preset). The normal type list takes precedence. The anchor option is on by default. With that option off, a placed anchor does not change this choice. Disabling incoming reactions restores Normal.
+}
+
+BossKnockbackReaction: {
+	Label: Boss Knockback On Fighter
+	Tooltip: Legacy keeps Normal. Light uses Falco laser; None keeps damage without flinching. High currently equals Normal (TODO pending a verified Melee preset). Applies to contact, not boss projectiles. Disabling incoming reactions restores Normal.
+}
+
+MinibossKnockback: {
+	Label: Miniboss Knockback On Fighter
+	Tooltip: Legacy keeps Normal. Uses the explicit miniboss type list, including roots; size alone is not a miniboss. High currently equals Normal (TODO pending a verified Melee preset). Disabling incoming reactions restores Normal.
+}
+
+ProjectileKnockback: {
+	Label: Projectile Knockback On Fighter
+	Tooltip: Legacy keeps small vanilla projectiles flinchless and other projectiles Normal. Explicit choices replace that size rule, also for boss projectiles. Strong type overrides win over weak overrides, then this choice. High currently equals Normal (TODO pending a verified Melee preset). Disabling incoming reactions restores Normal.
+}
+
+AnyTerrariaDamageGrantsInvulnerability: {
+	Label: Any Terraria Damage Grants Invulnerability
+	Tooltip:
+		'''
+		On (default): damage from any Terraria source (thorny bushes, spikes, traps, tiles, as well as enemies and projectiles) starts the same invulnerability window, one shared timer. Lava neither starts nor respects this timer; it keeps the native acid timing.
+		Off: only enemy contacts and projectiles do. CPU fighters always keep the original rule.
+		The length of the window is Terraria Hit Invulnerability (frames) in Advanced - Hit Bridge.
+		'''
+}
+
+ShieldBlocksTerrariaDamage: {
+	Label: Shield Blocks All Terraria Damage
+	Tooltip:
+		'''
+		On (default): while your shield is up nothing from Terraria reaches your fighter: enemies, projectiles (vanilla and modded), traps, spikes, lava.
+		With an MTB v2.49 melee_core.dll an enemy's touch or a projectile that your shield blocks costs the shield Melee's shield damage and shield stun,
+		once; then for 1 second no Terraria hit counts, however many enemies attack (spikes and lava are blocked without a cost).
+		It stops when you release the shield, it breaks, or it is on its way down: hits land as usual then.
+		Off: only Melee's own shield rule applies (spikes and lava go through it, a small shield leaves the head and feet open).
+		'''
+}
+
+FastEnemiesHurtOnContact: {
+	Label: Fast Enemies Hurt On Contact
+	Tooltip:
+		'''
+		On (default): a boss or miniboss too fast for its wind-up to be read (a dashing one such as Duke Fishron) hurts as soon as it reaches your fighter, and one that crosses your fighter between two game ticks still counts as touching it. Ordinary enemies are never affected.
+		Off: every enemy runs the full wind-up before it can hurt, as before.
+		'''
+}
+
+EnableReflectors: {
+	Label: Reflect Terraria Projectiles
+	Tooltip:
+		'''
+		On (default): Melee's reflectors send Terraria projectiles back as in Melee: Fox's and Falco's down-B, Mario's cape, Dr. Mario's sheet,
+		Zelda's Nayru's Love, Mewtwo's Confusion, Ness's bat and every fighter's powershield.
+		The projectile turns around and becomes yours: its reflected Melee damage is converted like a fighter hit, using the enemy/boss damage and difficulty scales.
+		Mewtwo's Confusion only turns it around. Bombs, rockets and explosives are never reflected. A projectile stronger than the reflector breaks it, as in Melee.
+		Needs the MTB v2.47 melee_core.dll; older DLLs ignore this option. CPU fighters never reflect Terraria projectiles.
+		'''
+}
+
+EnableAbsorbers: {
+	Label: Absorb Terraria Energy Projectiles
+	Tooltip:
+		'''
+		On (default): Ness's PSI Magnet and Mr. Game & Watch's bucket (down-B) take Terraria's energy projectiles (lasers, magic bolts, fireballs) and the casters' orbs.
+		Ness heals 25 HP in Stamina or 10 % otherwise per absorption, capped by the mode. The bucket fills after three; then down-B pours oil for (sum x 1.5) + 5 %.
+		Arrows, bullets and other physical projectiles still hit. Needs the MTB v2.47 melee_core.dll; older DLLs ignore this option. CPU fighters never absorb them.
+		'''
+}
+
+EnableCounters: {
+	Label: Counters Answer Terraria Hits
+	Tooltip:
+		'''
+		On (default): Marth's and Roy's counter (down-B) and Peach's Toad (neutral-B, from the front) answer an enemy's touch (bosses included) or a projectile, as in Melee.
+		Roy's counter hits for 1.5 x the hit, Marth's for its own damage, the Toad releases its spores. A countered hit is spent and gives no invulnerability.
+		Spikes, lava and other hazards are never countered. Needs the MTB v2.47 melee_core.dll; older DLLs ignore this option. CPU fighters never counter Terraria hits.
+		'''
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- CssConvert (agent:w1-css), 2026-10-09. Turns the user's OWN Melee files (MnSlChr.usd, IfAll.usd, menu01.hps)
+       into the private picture folder the mod's select screen reads (TERRASMASH_OUT). Its output is never
+       packed in the mod or published. Only dependency: HSDRaw.dll (MIT, Ploaj/HSDLib), the same copy
+       tools/model_convert uses; no NuGet package is restored. Pass -p:HsdRaw=<path> to use another copy. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable><LangVersion>latest</LangVersion>
+    <NoWarn>CA1416;CS8600;CS8602;CS8604</NoWarn>
+    <HsdRaw Condition="'$(HsdRaw)' == ''">$(TERRASMASH_HSDRAW)</HsdRaw>
+  </PropertyGroup>
+  <ItemGroup><Reference Include="HSDRaw"><HintPath>$(HsdRaw)</HintPath></Reference></ItemGroup>
+</Project>

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>MeleeBench</AssemblyName>
+    <RootNamespace>MeleeBench</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <!--
+    The bench compiles the MOD'S OWN FILES, not copies of them. Every file listed here
+    is Terraria-free by design; that split is why MeleeMovementCore exists separately
+    from MeleeMovement. A bench that tested a copy would pass while the mod drifted.
+  -->
+  <ItemGroup>
+    <Compile Include="Bench.cs" />
+    <Compile Include="../../Common/Physics/MeleeUnits.cs" />
+    <Compile Include="../../Common/Physics/FighterAttributes.cs" />
+    <Compile Include="../../Common/Physics/MeleeMovementCore.cs" />
+    <Compile Include="../../Common/Combat/KnockbackMath.cs" />
+    <Compile Include="../../Common/Moves/MeleeMove.cs" />
+    <Compile Include="../../Common/Moves/MarioMoves.cs" />
+    <Compile Include="../../Common/Moves/MeleeAction.cs" />
+    <Compile Include="../../Common/Moves/MarioActions.cs" />
+    <Compile Include="../../Common/Combat/MeleeCommon.cs" />
+    <Compile Include="../../Common/Combat/MeleeCommon.g.cs" Condition="Exists('../../Common/Combat/MeleeCommon.g.cs')" />
+    <Compile Include="../../Common/Moves/MarioMoves.g.cs" Condition="Exists('../../Common/Moves/MarioMoves.g.cs')" />
+    <Compile Include="../../Common/Moves/MarioActions.g.cs" Condition="Exists('../../Common/Moves/MarioActions.g.cs')" />
+    <Compile Include="../../Common/Fighters/Mario.g.cs" Condition="Exists('../../Common/Fighters/Mario.g.cs')" />
+    <Compile Include="../../Common/Fighters/MarioClips.g.cs" Condition="Exists('../../Common/Fighters/MarioClips.g.cs')" />
+    <Compile Include="../../Common/Input/MeleePad.cs" />
+    <Compile Include="../../Common/Input/MeleeInputState.cs" />
+    <Compile Include="../../Common/Physics/WaterState.cs" />
+    <Compile Include="../../Common/Fighters/FighterAnim.cs" />
+    <Compile Include="../../Common/Fighters/Fighter.cs" />
+    <Compile Include="../../Common/Fighters/Mario.cs" />
+    <Compile Include="../../Common/Fighters/MarioClips.cs" />
+  </ItemGroup>
+</Project>

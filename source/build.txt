@@ -1,0 +1,7 @@
+displayName = Melee Terraria
+author = Darkame
+version = 0.1.0
+side = Both
+# Boss Rush v2.3 (user answer 123): Boss Checklist is RECOMMENDED, never required. A weak reference loads it before this mod when it is present (its Mod.Call "GetBossInfoDictionary" places mod bosses by their progression); without it the Boss Rush uses its life fallback. No minimum version: the call is guarded, and tModLoader would refuse to load with an older copy installed.
+weakReferences = BossChecklist
+buildIgnore = tools\*, docs\*, workflow\*, *.md, .vs\*, bin\*, obj\*, *.csproj, *.user, .git\*, .gitignore

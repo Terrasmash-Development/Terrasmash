@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn></PropertyGroup>
+<ItemGroup>
+<Compile Include="CssTeamTests.cs"/>
+<Compile Include="CssTestStubs.cs"/>
+<Compile Include="../../Common/UI/Css/CssMenuLabel.cs"/>
+<Compile Include="../../Common/UI/Css/CssSession.cs"/>
+<Compile Include="../../Common/UI/Css/CssGeometry.cs"/>
+<Compile Include="../../Common/UI/Css/CssGrid.cs"/>
+<Compile Include="../../Common/UI/Css/CssCostume.cs"/>
+<Compile Include="../../Common/Fighters/MeleeRoster.cs"/>
+<Compile Include="../../Common/Input/MeleePad.cs"/>
+<Compile Include="../../Common/Input/KeyboardFighter.cs"/>
+<Compile Include="../../Common/Multiplayer/IMeleeMatchSetup.cs"/>
+<Compile Include="../../Common/Terrasmash/TerrasmashModes.cs"/>
+<Compile Include="../../Common/Engine/CpuDummyRules.cs"/>
+<Compile Include="../../Common/Engine/CpuAiGate.cs"/>
+<Compile Include="../../Common/Engine/Native.Modes.cs"/>
+<Compile Include="../../Common/Engine/MeleeCore.cs"/>
+<Compile Include="../../Common/Engine/TileCollision.cs"/>
+<Compile Include="../../Common/Engine/Native.Collision.cs"/>
+<Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+<Compile Include="../../Common/Input/GamepadSample.cs"/>
+<Compile Include="../../Common/Multiplayer/WidescreenMath.cs"/>
+<Compile Include="../../Common/Modes/MatchEnvironment.cs"/>
+</ItemGroup>
+</Project>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- agent:renderer-2: TexAnimExport (docs/ARTICLES_MODELS.md "Ronda 2 del renderer"): the images a fighter article's MatAnim
+       puts on a TObj, named by the hash melee_core.dll publishes (mtb_read_draw_state). Builds the converter's own sources
+       UNCHANGED (linked) plus TexAnimExport.cs. Runs on the user's PC; writes only into the out folder given.
+       Build: dotnet build -o bin   Run: bin/TexAnimExport <files_dir> <empty out_dir>, then copy <out>/<Xx>/tex/fnv/ next to
+       the converted models (<ModelsDir>/<Xx>/tex/fnv/). Needs HSDRaw.dll (the path below, as for the converter). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable>
+    <NoWarn>CA1416;CS8600;CS8602;CS8604</NoWarn>
+    <StartupObject>TexAnimExport</StartupObject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\model_convert\Program.cs" Link="Program.cs" />
+    <Compile Include="..\model_convert\Effects.cs" Link="Effects.cs" />
+    <Compile Include="TexAnimExport.cs" />
+    <Reference Include="HSDRaw"><HintPath>$(TERRASMASH_HSDRAW)</HintPath></Reference>
+  </ItemGroup>
+</Project>

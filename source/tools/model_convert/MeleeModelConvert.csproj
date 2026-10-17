@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MeleeModelConvert: Melee .dat (user's own disc) -> MTBM v1. Only dependency: HSDRaw.dll (MIT).
+       No NuGet package is restored. Pass -p:HsdRaw=<path to HSDRaw.dll> to point at another copy. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable>
+    <NoWarn>CA1416;CS8600;CS8602;CS8604</NoWarn>
+    <HsdRaw Condition="'$(HsdRaw)' == ''">$(TERRASMASH_HSDRAW)</HsdRaw>
+  </PropertyGroup>
+  <ItemGroup><Reference Include="HSDRaw"><HintPath>$(HsdRaw)</HintPath></Reference></ItemGroup>
+</Project>

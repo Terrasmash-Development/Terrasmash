@@ -1,0 +1,12 @@
+# agent:melee-camera -- the values of Camera > Exploration camera (CameraConfig.ExplorationCameraKind).
+Tooltip: ""
+
+Melee: {
+	Label: Melee
+	Tooltip: Melee's camera with Melee's zoom.
+}
+
+Terraria: {
+	Label: Terraria (zoomed out)
+	Tooltip: Melee's camera movement with Terraria's own zoom, or Melee's zoom when Melee's is farther out.
+}

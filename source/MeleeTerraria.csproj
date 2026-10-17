@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- Import tModLoader mod properties -->
+	<Import Project="..\tModLoader.targets" />
+
+	<PropertyGroup>
+		<AssemblyName>MeleeTerraria</AssemblyName>
+		<LangVersion>latest</LangVersion>
+	</PropertyGroup>
+
+	<!--
+		tools/ holds the converter and the headless bench. The bench is its own project
+		that compiles some of the mod's own files, so its obj/ folder carries a second
+		generated AssemblyInfo. Left inside the default glob that collides with the
+		mod's own and the build fails on duplicate assembly attributes.
+	-->
+	<ItemGroup>
+		<Compile Remove="tools/**" />
+		<None Remove="tools/**" />
+		<EmbeddedResource Remove="tools/**" />
+	</ItemGroup>
+
+</Project>

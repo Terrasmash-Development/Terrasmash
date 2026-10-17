@@ -1,0 +1,33 @@
+ProjectileLights: {
+	Label: Projectile lights
+	Tooltip: Host light, in the colour of the effect, for classified beams, fireballs, energy balls and a few special moves (Fire Fox, Kirby's fire dash, Pikachu's lightning), plus a full-bright draw of the beams, balls and Pikachu's Thunder. Off uses the body's world light. Proposed magnitude, not a measured Melee colour.
+}
+
+BombExplosionDust: {
+	Label: Bomb explosion dust
+	Tooltip: Host smoke, torch dust and gore once when a classified bomb explodes. Off skips that burst. Does not change combat or native audio.
+}
+
+BombVanillaExplosionSound: {
+	Label: Vanilla bomb sound
+	Tooltip: Also play Terraria's bomb sound with the dust burst. Off by default, because the original explosion sound already plays.
+}
+
+ProjectileLightScale: {
+	Label: Projectile light scale
+	Tooltip: Multiplier on the proposed projectile and effect light (its brightest channel is the same ceiling as the character light). 0 turns that contribution off.
+}
+
+HeartDropDenominator: {
+	Label: Heart drop chance (1 in N)
+	Tooltip:
+		'''
+		A hostile enemy that dies while a connected player needs healing drops a heart with a 1 in N chance. Default 3 (one in three).
+		2 is every other kill, 100 is rare. The same death never rolls twice, and the roll is not added to Terraria's own 1 in 6 heart roll.
+		'''
+}
+
+EnemyElementalProcs: {
+	Label: Enemy elemental effects on fighters
+	Tooltip: On (default): fire-based and cold-based Terraria enemies and projectiles add the matching Melee elemental effect to the hit on your fighter. Off: their hits are plain hits.
+}

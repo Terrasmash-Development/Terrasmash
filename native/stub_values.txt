@@ -1,0 +1,83 @@
+# Port symbols (pc_*, net_*, aurora_*) that RETURN A VALUE and are missing from the link.
+# A value-returning port symbol may not be a silent zero unless zero is its real value.
+# gen_stubs.sh FAILS on any such symbol not listed here. Two kinds:
+#   zero  zero (false/0/NULL) IS what the real definition returns in stock Melee without
+#         netplay, recording or UCF: a typed-zero stub.
+#   trap  zero is NOT the real value, and the symbol is only called from code the DLL never
+#         runs (online mode, stage select, online HUD, chat, LAN, rank, music, the netplay
+#         side of the sound driver). The stub panics if it is ever reached, which the guard
+#         turns into MTB_E_PANIC: it fails loudly instead of lying.
+# Explicit definitions (not stubs) are in pcvalues.c, pcvalues_mtb.c and mtb_guard.c.
+# The third column is a note for readers. gen_stubs.sh does not emit it, and the
+# generated banner does not cite docs/CONTRACT.md (the parent banner did). A hash
+# difference of stubs.c against that parent is that comment only.
+# name	kind	source
+pc_net_pure_load	zero	net.c:248-251: false when !pc_net_deterministic()
+pc_net_active	zero	net.c:1594: net.active
+pc_net_resim	zero	net.c:2422: choke && (net.resim || net.synctest)
+pc_get_hud_mode	zero	widescreen.c:80: anything but 1 is the original HUD
+pc_is_free_camera_enabled	zero	launcher.cpp:1853-1855
+pc_monotonic_ns	zero	CONTRACT.md: real clock or 0; only read with MELEE_NET_DEBUG (video.c:309-324)
+pc_net_after_tick	zero	net.c:3425-3442; only the scene loop calls it and the DLL does not run that loop
+pc_net_scene_hold	zero	only scene_end_gate (gmscene.c:363) calls it; the DLL does not run the scene loop
+pc_net_sfx_on	zero	net.c:2312: ... && net.active
+pc_net_audio_replay	zero	net.c:2337: !audio_journal_live -> false
+net_sfx_is_handle	zero	net_sfx.c:356: s_issued, nothing issued without netplay
+net_sfx_is_private	zero	net_sfx.c:360: net_sfx_is_handle(h) && ... -> false
+net_sfx_shielded	zero	net_sfx.c:408: !s_resim -> false
+pc_net_audio_deaf	zero	net.c:2374: !net.active -> false
+pc_net_desync	zero	net.c:1943: net.active && ... -> false
+pc_net_quality	zero	net.c:1951: !net.active -> 0
+pc_net_send_reliable	zero	net_reliable.c:134: !net.active -> false
+pc_net_stats	zero	net.c:2273: !net.active -> false
+pc_is_unlock_all_enabled	zero	launcher.cpp:1830: pc_net_rules is false without netplay (net_handshake.c:335), prefs.unlock_all = false (launcher_data.hpp:40)
+pc_is_frozen_stadium_enabled	zero	launcher.cpp:1834: same, prefs.frozen_stadium = false (launcher_data.hpp:42), MELEE_FROZEN_STADIUM unset
+aurora_card_is_present	zero	console layer (gmmain_lib.c:1282): the DLL has no memory card; saves belong to Terraria (CONTRACT.md, Ownership)
+net_sfx_resolve	trap	net_sfx.c:368 returns -1 when unbound; axdriver.c calls it only behind net_sfx_is_handle (false)
+net_sfx_keyoff	trap	net_sfx.c:377 returns -1; axdriver.c:125 behind net_sfx_is_handle (false)
+net_sfx_set	trap	net_sfx.c:386 returns -1; axdriver.c:779/811/844 behind net_sfx_is_handle (false)
+net_sfx_start	trap	net_sfx.c:276 returns a handle; axdriver.c:641 only on the netplay sound path
+pc_music_stream_is_playing	trap	music_stream.cpp:344; music is never started (lbAudioAx_8002785C omitted)
+pc_music_stream_open	trap	music_stream.cpp:267; music is never started
+pc_lan_discovery_unavailable	trap	net_lan.c:1360; only gmonlinemode.c
+pc_lan_full	trap	net_lan.c:1356; only gmonlinemode.c
+pc_lan_is_host	trap	net_lan.c:1442; only gmonlinemode.c
+pc_lan_local_name	trap	net_lan.c:1364 returns a non-NULL name; only gmonlinemode.c
+pc_lan_peers	trap	net_lan.c:1348; only gmonlinemode.c
+pc_lan_seed	trap	net_lan.c:1446; only gmonlinemode.c
+pc_lan_start_frame	trap	net_lan.c:1450; only gmonlinemode.c
+pc_lan_start_match	trap	net_lan.c:1381; only gmonlinemode.c
+pc_lan_state	trap	net_lan.c:1435; only gmonlinemode.c
+pc_net_chat_line	trap	net_chat.c:29 returns a non-NULL array; only ifnet.c/ifnetchat.c
+pc_net_frame	trap	net.c:2269; only gmonlinemode.c
+pc_net_local_player	trap	net.c:1607; only gmonlinemode.c, ifnet.c, mnstagesel.c
+pc_net_match_clipboard_code	trap	net_match.c:399; only gmonlinemode.c
+pc_net_match_contacts	trap	net_match.c:390; only gmonlinemode.c
+pc_net_match_copy_code	trap	net_match.c:412; only gmonlinemode.c
+pc_net_match_identity	trap	net_match.c:839 returns a non-NULL pointer; only gmonlinemode.c
+pc_net_match_local_code	trap	net_match.c:823 returns ""; only gmonlinemode.c
+pc_net_match_opponent_code	trap	net_match.c:836 returns a non-NULL array; only gmonlinemode.c, ifnet.c
+pc_net_match_profile_directory	trap	net_match.c:830 returns ""; only gmonlinemode.c
+pc_net_match_publication	trap	net_match.c:896; only gmonlinemode.c
+pc_net_match_publish_rank	trap	net_match.c:848; only gmonlinemode.c
+pc_net_match_seed	trap	net_match.c:820; only gmonlinemode.c
+pc_net_match_start	trap	net_match.c:605; only gmonlinemode.c
+pc_net_match_start_frame	trap	net_match.c:817; only gmonlinemode.c
+pc_net_match_state	trap	net_match.c:809; only gmonlinemode.c, ifnet.c
+pc_net_peer_status	trap	net.c:1939; gmscene.c:416 only in GM_ONLINE inside the scene loop, gmonlinemode.c, mnstagesel.c
+pc_net_recv_reliable	trap	net_reliable.c:154 returns -1 when empty; only mnstagesel.c
+pc_net_seed	trap	net_handshake.c:169; only mnstagesel.c
+pc_rank_display	trap	net_rank.c:19; only gmonlinemode.c
+pc_rank_session_active	trap	net_rank_session.c:471; only gmonlinemode.c, mnstagesel.c
+pc_rank_session_choose_stage	trap	net_rank_session.c:503; only mnstagesel.c
+pc_rank_session_game	trap	net_rank_session.c:531; only gmonlinemode.c
+pc_rank_session_seconds	trap	net_rank_session.c:528 returns 480/180; only gmonlinemode.c
+pc_rank_session_set_complete	trap	net_rank_session.c:467; only gmonlinemode.c
+pc_rank_session_stage	trap	net_rank_session.c:513; only gmonlinemode.c, mnstagesel.c
+pc_rank_session_stage_available	trap	net_rank_session.c:491; only mnstagesel.c
+pc_rank_session_stage_port	trap	net_rank_session.c:486 returns -1 when inactive; only mnstagesel.c
+pc_rank_session_stage_prompt	trap	net_rank_session.c:516 returns a string; only mnstagesel.c
+pc_rank_session_state	trap	net_rank_session.c:462; only gmonlinemode.c
+pc_rank_session_stocks	trap	net_rank_session.c:525 returns 4/1; only gmonlinemode.c
+pc_rank_store_current	trap	net_rank_store.c:227; only gmonlinemode.c
+pc_rank_store_open	trap	net_rank_store.c:123; only gmonlinemode.c

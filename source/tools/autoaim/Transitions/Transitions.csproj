@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Common/Combat/AutoAimNpcIdentity.cs" Link="AutoAimNpcIdentity.cs" />
+    <Compile Include="../../../Common/Combat/AutoAimSystem.cs" Link="AutoAimSystem.cs" />
+    <Compile Include="../../../Common/Combat/AutoAimTargeting.cs" Link="AutoAimTargeting.cs" />
+    <Compile Include="../../../Common/Combat/InteractionPolicy.cs" Link="InteractionPolicy.cs" />
+    <Compile Include="../../../Common/Combat/AutoAimAssistPlayer.cs" Link="AutoAimAssistPlayer.cs" />
+    <Compile Include="../../../Common/Combat/AutoAimNpcPriority.cs" Link="AutoAimNpcPriority.cs" />
+    <Compile Include="../../../Common/Input/AutoAimButtons.cs" Link="AutoAimButtons.cs" />
+    <Compile Include="../../../Common/Input/AutoAimHold.cs" Link="AutoAimHold.cs" />
+    <Compile Include="../../../Common/Input/GamepadSample.cs" Link="GamepadSample.cs" />
+    <Compile Include="../../../Common/UI/Hud/HudMath.cs" Link="HudMath.cs" />
+    <Compile Include="../Glue/Stubs.cs" Link="Stubs.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Hjson"><HintPath>C:/Program Files (x86)/Steam/steamapps/common/tModLoader/Libraries/hjson/3.0.0/lib/netstandard1.3/Hjson.dll</HintPath></Reference>
+    <AssemblyMetadata Include="EnglishHjson" Value="../../../Localization/en-US_Mods.MeleeTerraria.hjson" />
+  </ItemGroup>
+</Project>

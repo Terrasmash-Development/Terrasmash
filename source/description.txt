@@ -1,0 +1,4 @@
+Melee-style fighting mechanics for Terraria: percent-based damage,
+scaled knockback, hitstun, stocks, and a fighter select screen.
+
+Work in progress. Combat system first, roster later.

@@ -1,0 +1,26 @@
+DisplayName: 1. General - Aim
+
+ShowAutoAimMarker: {
+	Label: Show auto aim marker
+	Tooltip: Show a compact target marker beneath the HUD. Turning this off keeps projectile aiming enabled.
+}
+
+AutoAimToggleButton: {
+	Label: Auto Aim Toggle Button
+	Tooltip: Tap to toggle the target marker; hold for 1 second to toggle this player's Auto Aim Assist Mode. The mode starts on for every port and is saved with your Terraria character, per port. Default: D-pad down. Keyboard: Settings > Controls (O by default).
+}
+
+AutoAimLeftButton: {
+	Label: Auto Aim Previous Target Button
+	Tooltip: Select the next visible enemy to the left. Default: D-pad left. Applies to every local fighter's own controller.
+}
+
+AutoAimRightButton: {
+	Label: Auto Aim Next Target Button
+	Tooltip: Select the next visible enemy to the right. Default: D-pad right. Applies to every local fighter's own controller.
+}
+
+TurnTowardTargetWhenFiring: {
+	Label: Turn Toward Target When Firing
+	Tooltip: Only while your Auto Aim Assist Mode is ON, turn toward the target when a special fires its projectile (charged shots turn on release). Never turns while walking or using normal attacks. Requires engine v2.45 or newer. Off keeps forward-only aiming.
+}

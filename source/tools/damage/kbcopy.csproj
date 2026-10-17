@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><Nullable>disable</Nullable><NoWarn>CS8600;CS8602;CS8604;CS0162;CS0168;CS0219;CS0414;CS0649</NoWarn><TML>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TML></PropertyGroup>
+<ItemGroup>
+<Compile Include="KbCopyTests.cs"/><Compile Include="KbCopyStubs.cs"/>
+<Compile Include="../../Common/Rendering/KirbyCopyModels.cs"/>
+<Compile Include="../../Common/Rendering/MetalLook.cs"/>
+<Compile Include="../../Common/Rendering/SlotFault.cs"/>
+<Compile Include="../../Common/Rendering/MtbmModel.cs"/>
+<Compile Include="../../Common/Rendering/HsdMaterial.cs"/>
+<Compile Include="../../Common/Rendering/KirbyCopyArticles.cs"/>
+<Compile Include="../../Common/Engine/MeleeCore.cs"/>
+<Compile Include="../../Common/Engine/TileCollision.cs"/>
+<Compile Include="../../Common/Engine/Native.Collision.cs"/>
+<Compile Include="../../Common/Engine/Native.Modes.cs"/>
+<Compile Include="../../Common/Engine/Native.KirbyCopy.cs"/>
+<Compile Include="../../Common/Engine/EnginePad.cs"/>
+<Compile Include="../../Common/Input/MeleePad.cs"/>
+<Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+<EmbeddedResource Include="../../tools/damage/fixtures/*.bin" LogicalName="%(Filename)%(Extension)"/>
+<Reference Include="FNA"><HintPath>$(TML)/Libraries/FNA/1.0.0/FNA.dll</HintPath><Private>true</Private></Reference>
+</ItemGroup></Project>

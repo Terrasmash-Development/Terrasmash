@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SssConvert (agent:terrasmash), 2026-10-10. Turns the user's OWN MnSlMap.usd (Melee's stage select screen) into the
+       private picture folder the mod's stage select reads (TERRASMASH_OUT): the background with its frame
+       and "STAGE SELECT", and the ring cursor. The renderer (HsdRender.cs) and the PNG writer are tools/css_convert's,
+       linked as they are. Its output is never packed in the mod or published. Only dependency: HSDRaw.dll (MIT,
+       Ploaj/HSDLib), the same copy tools/css_convert uses; no NuGet package is restored. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable><LangVersion>latest</LangVersion>
+    <NoWarn>CA1416;CS8600;CS8602;CS8604</NoWarn>
+    <HsdRaw Condition="'$(HsdRaw)' == ''">$(TERRASMASH_HSDRAW)</HsdRaw>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Common\Configs\StageDiscArchive.cs" Link="StageDiscArchive.cs" />
+    <Compile Include="..\css_convert\HsdRender.cs" Link="HsdRender.cs" />
+    <Compile Include="..\css_convert\Png.cs" Link="Png.cs" />
+    <Reference Include="HSDRaw"><HintPath>$(HsdRaw)</HintPath></Reference>
+  </ItemGroup>
+</Project>

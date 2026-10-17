@@ -1,0 +1,573 @@
+{
+ "_comment": [
+  "One scripted controller sequence, shared by two runners:",
+  "  tools/melee_trace.py   plays it in REAL Melee through libmelee and records",
+  "                         Melee's own per-frame state as ground truth",
+  "  Common/Debug/LabScript plays the same beats inside the mod and records the",
+  "                         mod's per-frame state",
+  "tools/compare_trace.py then diffs them beat by beat.",
+  "",
+  "This file is the single source for both, generated into C# by tools/gen_script.py,",
+  "because a comparison between two runs that were not given identical inputs proves",
+  "nothing at all.",
+  "",
+  "stickX/stickY are -1..1 with +Y UP (Melee's orientation).",
+  "There is no smash key. Neither runner ever read one: Melee and the mod both derive a smash",
+  "(and a dash) from the stick timers -- the axis crossed out of the deadzone within the move's",
+  "window -- so a beat is a smash because its stick goes past the threshold from a centred stick",
+  "on the beat before, exactly as on a real controller. tools/gen_script.py rejects the key.",
+  "cStickX/cStickY are the C-stick, same range and orientation as the main stick.",
+  "Buttons are Melee's: a = attack, b = special, x = jump, l = shield (analog, full travel), z = grab.",
+  "Every key here must be one both runners apply; gen_script.py fails otherwise.",
+  "Which runner consumes which key, and how, is docs/ORACLE_INPUTS.md.",
+  "The walkramp-* beats are a staircase of stick values. Melee's walk speed turned out not to follow the three-tier interpolation this mod used, so the curve is measured from the game rather than guessed from the attribute names.",
+  "El beat turn usa 0.5 y no 1.0: un salto de 0 a 1.0 cumple la regla de smash input de Melee, asi que los dos runners discrepaban sobre si era un dash o un giro y el beat no medía el giro sino la ambiguedad. A 0.5 queda por debajo del umbral de dash. turn-again encadena un segundo giro sin descanso para ver si el estado se compromete."
+ ],
+ "beats": [
+  {
+   "label": "rest",
+   "frames": 30
+  },
+  {
+   "label": "walkramp-35",
+   "frames": 30,
+   "stickX": 0.35
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkback-35",
+   "frames": 30,
+   "stickX": -0.35
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkramp-44",
+   "frames": 30,
+   "stickX": 0.44
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkback-44",
+   "frames": 30,
+   "stickX": -0.44
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkramp-55",
+   "frames": 30,
+   "stickX": 0.55
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkback-55",
+   "frames": 30,
+   "stickX": -0.55
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkramp-65",
+   "frames": 30,
+   "stickX": 0.65
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkback-65",
+   "frames": 30,
+   "stickX": -0.65
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkramp-75",
+   "frames": 30,
+   "stickX": 0.75
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "walkback-75",
+   "frames": 30,
+   "stickX": -0.75
+  },
+  {
+   "label": "rest",
+   "frames": 8
+  },
+  {
+   "label": "dash-start",
+   "frames": 1,
+   "stickX": 1.0
+  },
+  {
+   "label": "run",
+   "frames": 35,
+   "stickX": 1.0
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "dash-back",
+   "frames": 1,
+   "stickX": -1.0
+  },
+  {
+   "label": "run-back",
+   "frames": 35,
+   "stickX": -1.0
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "turn",
+   "frames": 30,
+   "stickX": 0.5
+  },
+  {
+   "label": "turn-again",
+   "frames": 30,
+   "stickX": -0.5
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "crouch",
+   "frames": 40,
+   "stickY": -1.0
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "shorthop-press",
+   "frames": 1,
+   "x": true
+  },
+  {
+   "label": "shorthop-air",
+   "frames": 60
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "fullhop",
+   "frames": 70,
+   "x": true
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "dj-first",
+   "frames": 25,
+   "x": true
+  },
+  {
+   "label": "dj-release",
+   "frames": 8
+  },
+  {
+   "label": "dj-second",
+   "frames": 70,
+   "x": true
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "ff-jump",
+   "frames": 35,
+   "x": true
+  },
+  {
+   "label": "ff-flick",
+   "frames": 50,
+   "stickY": -1.0
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "jab1",
+   "frames": 3,
+   "a": true
+  },
+  {
+   "label": "jab1-wait",
+   "frames": 20
+  },
+  {
+   "label": "jab2",
+   "frames": 3,
+   "a": true
+  },
+  {
+   "label": "jab2-wait",
+   "frames": 22
+  },
+  {
+   "label": "jab3",
+   "frames": 3,
+   "a": true
+  },
+  {
+   "label": "jab3-wait",
+   "frames": 30
+  },
+  {
+   "label": "ftilt",
+   "frames": 3,
+   "a": true,
+   "stickX": 0.5
+  },
+  {
+   "label": "ftilt-wait",
+   "frames": 40
+  },
+  {
+   "label": "utilt",
+   "frames": 3,
+   "a": true,
+   "stickY": 0.5
+  },
+  {
+   "label": "utilt-wait",
+   "frames": 40
+  },
+  {
+   "label": "dtilt",
+   "frames": 3,
+   "a": true,
+   "stickY": -0.5
+  },
+  {
+   "label": "dtilt-wait",
+   "frames": 40
+  },
+  {
+   "label": "fsmash",
+   "frames": 3,
+   "a": true,
+   "stickX": 1.0
+  },
+  {
+   "label": "fsmash-wait",
+   "frames": 50
+  },
+  {
+   "label": "usmash",
+   "frames": 3,
+   "a": true,
+   "stickY": 1.0
+  },
+  {
+   "label": "usmash-wait",
+   "frames": 50
+  },
+  {
+   "label": "dsmash",
+   "frames": 3,
+   "a": true,
+   "stickY": -1.0
+  },
+  {
+   "label": "dsmash-wait",
+   "frames": 50
+  },
+  {
+   "label": "fsmash-charge",
+   "frames": 45,
+   "stickX": 1.0,
+   "a": true
+  },
+  {
+   "label": "fsmash-release",
+   "frames": 50,
+   "stickX": 1.0
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "dashattack-start",
+   "frames": 1,
+   "stickX": 1.0
+  },
+  {
+   "label": "dashattack-run",
+   "frames": 6,
+   "stickX": 1.0
+  },
+  {
+   "label": "dashattack",
+   "frames": 3,
+   "stickX": 1.0,
+   "a": true
+  },
+  {
+   "label": "dashattack-wait",
+   "frames": 45
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "nair-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "nair",
+   "frames": 3,
+   "a": true
+  },
+  {
+   "label": "nair-wait",
+   "frames": 70
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "fair-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "fair",
+   "frames": 3,
+   "a": true,
+   "stickX": 1.0
+  },
+  {
+   "label": "fair-wait",
+   "frames": 70
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "bair-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "bair",
+   "frames": 3,
+   "a": true,
+   "stickX": -1.0
+  },
+  {
+   "label": "bair-wait",
+   "frames": 70
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "uair-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "uair",
+   "frames": 3,
+   "a": true,
+   "stickY": 1.0
+  },
+  {
+   "label": "uair-wait",
+   "frames": 70
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "dair-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "dair",
+   "frames": 3,
+   "a": true,
+   "stickY": -1.0
+  },
+  {
+   "label": "dair-wait",
+   "frames": 70
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "shield",
+   "frames": 50,
+   "l": true
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "rollF",
+   "frames": 35,
+   "stickX": 1.0,
+   "l": true
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "rollB",
+   "frames": 35,
+   "stickX": -1.0,
+   "l": true
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "spotdodge",
+   "frames": 30,
+   "stickY": -1.0,
+   "l": true
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "wavedash-jump",
+   "frames": 5,
+   "x": true
+  },
+  {
+   "label": "wavedash-dodge",
+   "frames": 35,
+   "stickX": 0.7,
+   "stickY": -0.7,
+   "l": true
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "airdodge-jump",
+   "frames": 10,
+   "x": true
+  },
+  {
+   "label": "airdodge",
+   "frames": 45,
+   "l": true
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "grab",
+   "frames": 20,
+   "z": true
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "neutralb",
+   "frames": 3,
+   "b": true
+  },
+  {
+   "label": "neutralb-wait",
+   "frames": 45
+  },
+  {
+   "label": "sideb",
+   "frames": 3,
+   "stickX": 1.0,
+   "b": true
+  },
+  {
+   "label": "sideb-wait",
+   "frames": 50
+  },
+  {
+   "label": "upb-jump",
+   "frames": 10,
+   "x": true
+  },
+  {
+   "label": "upb",
+   "frames": 3,
+   "stickY": 1.0,
+   "b": true
+  },
+  {
+   "label": "upb-wait",
+   "frames": 60
+  },
+  {
+   "label": "downb",
+   "frames": 3,
+   "stickY": -1.0,
+   "b": true
+  },
+  {
+   "label": "downb-wait",
+   "frames": 80
+  },
+  {
+   "label": "done",
+   "frames": 30
+  }
+ ]
+}

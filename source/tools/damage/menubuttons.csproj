@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="MenuButtonTests.cs" />
+    <Compile Include="../../tools/bossrush/CssStubs.cs" />
+    <Compile Include="../../Common/UI/Css/CssMenu.cs" />
+    <Compile Include="../../Common/UI/Css/CssMenuLabel.cs" />
+    <Compile Include="../../Common/UI/Css/CssGeometry.cs" />
+    <Compile Include="../../Common/UI/Css/FightMusic.cs" />
+    <Compile Include="../../Common/BossRush/BossRushMenu.cs" />
+    <Compile Include="../../Common/BossRush/BossRushRules.cs" />
+    <Compile Include="../../Common/BossRush/BossRushRoster.cs" />
+    <Compile Include="../../Common/BossRush/ModdedBosses.cs" />
+    <Compile Include="../../Common/Terrasmash/TerrasmashModes.cs" />
+    <Compile Include="../../Common/Input/MenuButtonHints.cs" />
+    <Compile Include="../../Common/Terrasmash/StageSelectSession.cs" />
+    <Compile Include="../../Common/Terrasmash/FinalDestinationPlacement.cs" />
+    <Compile Include="../../Common/Terrasmash/FinalDestinationBuild.cs" />
+    <Compile Include="../../Common/BossRush/ArenaFloor.cs" />
+    <Compile Include="../../Common/BossRush/WorldJournal.cs" />
+    <Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs" />
+    <Compile Include="../../Common/Terrasmash/ArenaSpace.cs" />
+    <Compile Include="../../Common/Modes/MatchEnvironment.cs" />
+    <Compile Include="../../Common/Physics/MeleeUnits.cs" />
+    <Compile Include="../../Common/Input/GamepadMapping.cs" />
+    <Compile Include="../../Common/Input/MeleePad.cs" />
+    <Compile Include="../../Common/Input/GamepadSample.cs" />
+  </ItemGroup>
+</Project>

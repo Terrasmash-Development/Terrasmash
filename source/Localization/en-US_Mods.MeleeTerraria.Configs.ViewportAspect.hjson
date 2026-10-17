@@ -1,0 +1,12 @@
+# agent:g6-camera-viewport -- the values of Camera > Aspect ratio (CameraConfig.Aspect, Common/Camera/ViewportContract.cs).
+Tooltip: ""
+
+Widescreen16x9: {
+	Label: 16:9 (default)
+	Tooltip: Melee's widescreen. With the arena anchor a screen that is neither 16:9 nor 4:3 gets black bars; a 4:3 screen always plays 4:3, except in Boss Rush (always 16:9).
+}
+
+Standard4x3: {
+	Label: 4:3
+	Tooltip: A 4:3 game area (a 4:3 screen is always 4:3). With the arena anchor a wider screen gets bars at the sides. Boss Rush always plays 16:9.
+}

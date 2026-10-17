@@ -1,0 +1,392 @@
+{
+ "_comment": [
+  "Link pilot beats (T-fighters-oracle), docs/FIGHTERS_KB.md section 2.4. Same format and same keys as tools/beats.json,",
+  "played by tools/melee_trace.py --beats tools/beats_link.json --character LINK. NOT generated into the mod: beats.json",
+  "stays the single source of the common 116 beats (gen_script.py parity); this file is checked with",
+  "python tools/gen_script.py --check --beats tools/beats_link.json.",
+  "Link starts at x=-60 facing right; the rival sits at x=-80 BEHIND him, so arrows, boomerangs and bombs fly away from it.",
+  "Order: jab x3, full-charge arrow (B 75 f), aerial arrow, boomerang straight / up (stick up-forward through the throw) / aerial,",
+  "bomb pulled and thrown forward, up, down, dropped with Z, pulled in the air, then held until it explodes (self-damage),",
+  "hookshot standing and from a run (both miss), Z in the air (AirCatch) in the open, dair (miss), up-B on the ground and in the air.",
+  "LAST, because a miss can cost a stock: the tether. Walk right until Link stops at FD's right edge (walking does not go over",
+  "it), tilt-turn to face the stage, back-hop off, drift out, fall, Z toward the ledge. If it does not hook on this first try,",
+  "the beat is tuned in the DLL bench (KB 2.4), not here by guesswork."
+ ],
+ "beats": [
+  {
+   "label": "rest",
+   "frames": 30
+  },
+  {
+   "label": "jab1",
+   "frames": 3,
+   "a": true
+  },
+  {
+   "label": "jab1-wait",
+   "frames": 20
+  },
+  {
+   "label": "jab2",
+   "frames": 3,
+   "a": true
+  },
+  {
+   "label": "jab2-wait",
+   "frames": 22
+  },
+  {
+   "label": "jab3",
+   "frames": 3,
+   "a": true
+  },
+  {
+   "label": "jab3-wait",
+   "frames": 40
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "arrow-charge",
+   "frames": 75,
+   "b": true
+  },
+  {
+   "label": "arrow-release",
+   "frames": 50
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "arrow-air-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "arrow-air",
+   "frames": 3,
+   "b": true
+  },
+  {
+   "label": "arrow-air-wait",
+   "frames": 70
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "boomerang",
+   "frames": 3,
+   "stickX": 1.0,
+   "b": true
+  },
+  {
+   "label": "boomerang-wait",
+   "frames": 90
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "boomerang-up",
+   "frames": 3,
+   "stickX": 1.0,
+   "stickY": 0.6,
+   "b": true
+  },
+  {
+   "label": "boomerang-up-aim",
+   "frames": 20,
+   "stickX": 0.6,
+   "stickY": 0.6
+  },
+  {
+   "label": "boomerang-up-wait",
+   "frames": 80
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "boomerang-air-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "boomerang-air",
+   "frames": 3,
+   "stickX": 1.0,
+   "b": true
+  },
+  {
+   "label": "boomerang-air-wait",
+   "frames": 80
+  },
+  {
+   "label": "rest",
+   "frames": 25
+  },
+  {
+   "label": "bomb-pull",
+   "frames": 3,
+   "stickY": -1.0,
+   "b": true
+  },
+  {
+   "label": "bomb-pull-wait",
+   "frames": 40
+  },
+  {
+   "label": "bomb-throw-fwd",
+   "frames": 3,
+   "stickX": 1.0,
+   "a": true
+  },
+  {
+   "label": "bomb-throw-fwd-wait",
+   "frames": 60
+  },
+  {
+   "label": "bomb-pull",
+   "frames": 3,
+   "stickY": -1.0,
+   "b": true
+  },
+  {
+   "label": "bomb-pull-wait",
+   "frames": 40
+  },
+  {
+   "label": "bomb-throw-up",
+   "frames": 3,
+   "stickY": 1.0,
+   "a": true
+  },
+  {
+   "label": "bomb-throw-up-wait",
+   "frames": 90
+  },
+  {
+   "label": "bomb-pull",
+   "frames": 3,
+   "stickY": -1.0,
+   "b": true
+  },
+  {
+   "label": "bomb-pull-wait",
+   "frames": 40
+  },
+  {
+   "label": "bomb-throw-down",
+   "frames": 3,
+   "stickY": -1.0,
+   "a": true
+  },
+  {
+   "label": "bomb-throw-down-wait",
+   "frames": 60
+  },
+  {
+   "label": "bomb-pull",
+   "frames": 3,
+   "stickY": -1.0,
+   "b": true
+  },
+  {
+   "label": "bomb-pull-wait",
+   "frames": 40
+  },
+  {
+   "label": "bomb-drop-z",
+   "frames": 3,
+   "z": true
+  },
+  {
+   "label": "bomb-drop-z-wait",
+   "frames": 60
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "bomb-air-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "bomb-air",
+   "frames": 3,
+   "stickY": -1.0,
+   "b": true
+  },
+  {
+   "label": "bomb-air-wait",
+   "frames": 70
+  },
+  {
+   "label": "bomb-hold",
+   "frames": 360
+  },
+  {
+   "label": "rest",
+   "frames": 30
+  },
+  {
+   "label": "hookshot-stand",
+   "frames": 3,
+   "z": true
+  },
+  {
+   "label": "hookshot-stand-wait",
+   "frames": 70
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "hookshot-run-start",
+   "frames": 1,
+   "stickX": 1.0
+  },
+  {
+   "label": "hookshot-run",
+   "frames": 10,
+   "stickX": 1.0
+  },
+  {
+   "label": "hookshot-run-z",
+   "frames": 3,
+   "stickX": 1.0,
+   "z": true
+  },
+  {
+   "label": "hookshot-run-wait",
+   "frames": 80
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "aircatch-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "aircatch",
+   "frames": 3,
+   "z": true
+  },
+  {
+   "label": "aircatch-wait",
+   "frames": 60
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "dair-jump",
+   "frames": 12,
+   "x": true
+  },
+  {
+   "label": "dair",
+   "frames": 3,
+   "a": true,
+   "stickY": -1.0
+  },
+  {
+   "label": "dair-wait",
+   "frames": 70
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "upb-ground",
+   "frames": 3,
+   "stickY": 1.0,
+   "b": true
+  },
+  {
+   "label": "upb-ground-wait",
+   "frames": 90
+  },
+  {
+   "label": "rest",
+   "frames": 20
+  },
+  {
+   "label": "upb-air-jump",
+   "frames": 10,
+   "x": true
+  },
+  {
+   "label": "upb-air",
+   "frames": 3,
+   "stickY": 1.0,
+   "b": true
+  },
+  {
+   "label": "upb-air-wait",
+   "frames": 100
+  },
+  {
+   "label": "rest",
+   "frames": 30
+  },
+  {
+   "label": "tether-walk",
+   "frames": 250,
+   "stickX": 0.6
+  },
+  {
+   "label": "tether-turn",
+   "frames": 6,
+   "stickX": -0.5
+  },
+  {
+   "label": "rest",
+   "frames": 15
+  },
+  {
+   "label": "tether-hop",
+   "frames": 2,
+   "x": true,
+   "stickX": 1.0
+  },
+  {
+   "label": "tether-drift",
+   "frames": 12,
+   "stickX": 1.0
+  },
+  {
+   "label": "tether-fall",
+   "frames": 20
+  },
+  {
+   "label": "tether-z",
+   "frames": 3,
+   "z": true
+  },
+  {
+   "label": "tether-wait",
+   "frames": 150
+  },
+  {
+   "label": "done",
+   "frames": 30
+  }
+ ]
+}

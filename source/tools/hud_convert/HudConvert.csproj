@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- HudConvert (agent:melee-hud), 2026-10-10. Turns the user's OWN IfAll.usd into the private picture folder the mod's Melee
+       HUD reads (TERRASMASH_OUT). Its output is never packed in the mod or published. Dependencies: HSDRaw.dll (TERRASMASH_HSDRAW or -p:HsdRaw)
+       (MIT, Ploaj/HSDLib, the copy tools/css_convert uses) and tools/css_convert's HsdRender.cs / Png.cs (linked, not copied). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable><LangVersion>latest</LangVersion>
+    <NoWarn>CA1416;CS8600;CS8602;CS8604</NoWarn>
+    <HsdRaw Condition="'$(HsdRaw)' == ''">$(TERRASMASH_HSDRAW)</HsdRaw>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="HSDRaw"><HintPath>$(HsdRaw)</HintPath></Reference>
+    <Compile Include="..\css_convert\HsdRender.cs;..\css_convert\Png.cs" Link="css\%(Filename)%(Extension)" />
+    <Compile Include="..\css_convert\DolLayout.cs" Link="css\DolLayout.cs" />
+  </ItemGroup>
+</Project>

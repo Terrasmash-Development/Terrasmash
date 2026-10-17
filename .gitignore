@@ -1,0 +1,12 @@
+tools/melee_core.dll
+*.tmod
+source/Assets/Sounds/
+source/Assets/Fighters/
+source/Assets/HUD/
+source/tools/damage/fixtures/*.bin
+reports/
+bin/
+obj/
+.vs/
+*.user
+*.g.cs

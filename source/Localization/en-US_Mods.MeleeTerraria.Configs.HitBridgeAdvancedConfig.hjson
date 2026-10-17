@@ -1,0 +1,151 @@
+# agent:u04-config-layout -- Mod Configuration > Advanced - Hit Bridge (Common/Combat/HitBridgeAdvancedConfig.cs). These options used to be on the Hit Bridge page; their labels and tooltips are unchanged.
+
+DisplayName: 2. Advanced - Hit Bridge
+
+Headers: {
+	CategoryHits: Hit Counts To Defeat Enemies
+	EnemyKnockback: Enemy Knockback And Hitstun
+	TerrariaHitsMelee: Terraria Hits Melee
+	ReactionOverrides: Incoming Reaction Overrides
+}
+
+ReferenceMoveDamage: {
+	Label: Typical Melee Move Damage
+	Tooltip: Reference damage for the category hit counts. Default 10 is derived from the 26 fighters' hitbox data.
+}
+
+NormalEnemyHits: {
+	Label: Normal Enemy Hit Count
+	Tooltip: Hits of a typical move to defeat a normal enemy. Default 2.5; weaker and stronger moves keep their Melee damage ratios.
+}
+
+LargeEnemyHits: {
+	Label: Large Enemy And Miniboss Hit Count
+	Tooltip: Hits of a typical move to defeat a large enemy or event miniboss. Default 20.
+}
+
+BossEnemyHits: {
+	Label: Boss Hit Count
+	Tooltip: Hits of a typical move to defeat a boss. Default 100 is a provisional balance value.
+}
+
+NpcReferencePercent: {
+	Label: Enemy Reference Percent
+	Tooltip: Substitute percent before the hit for enemies. Default 50; the move's own Melee damage is then added.
+}
+
+NpcWeightScale: {
+	Label: Enemy Weight Scale
+	Tooltip: Multiplies size-derived weight, clamped to 60-200. A 32 by 48 pixel enemy has weight 100 at scale 1.
+}
+
+BossKnockback: {
+	Label: Knock Back Bosses
+	Tooltip:
+		'''
+		Off by default: bosses take the damage but are not pushed.
+		On: they receive the small boss launch scale below; immune bosses stay immune. Boss AI is never paused.
+		'''
+}
+
+NpcBossKnockbackScale: {
+	Label: Boss Launch Scale
+	Tooltip: Additional boss speed multiplier when Knock Back Bosses is enabled. Default 0.05, maximum 0.1; resistance still applies.
+}
+
+NpcHitstunScale: {
+	Label: Enemy Hitstun Scale
+	Tooltip: Briefly suspends enemy AI after a launch. Default half of Melee hitstun, capped at 30 ticks. Zero disables it; bosses are excluded.
+}
+
+EnableContactFeedback: {
+	Label: Attacker Feedback On Enemy Hits
+	Tooltip:
+		'''
+		On (default): when a Melee attack hits a Terraria enemy, the engine runs the attacker's own on-hit logic:
+		hitlag (the short freeze on contact) and the move's hit reaction, such as Link's down-air bounce.
+		Needs a melee_core.dll with the contact seam (MTB v2.42); older DLLs ignore this option. CPU fighters never get it.
+		'''
+}
+
+CurveMaxPercent: {
+	Label: Max Percent Per Hit
+	Tooltip:
+		'''
+		The most percent a Terraria hit can add to your fighter, approached as the hit's damage grows.
+		With the defaults a slime hit gives about 3.7%, a dart trap 12.5% and a 150 damage boss hit about 19.7%.
+		'''
+}
+
+CurveTau: {
+	Label: Half-Max Damage
+	Tooltip: The Terraria damage that gives half of the maximum percent. A higher value makes weak hits add less percent.
+}
+
+CurveMinPercent: {
+	Label: Min Percent Per Hit
+	Tooltip: The smallest percent that any Terraria hit that does damage can add, so even a tiny hit counts.
+}
+
+NpcHitInvulnerabilityFrames: {
+	Label: Terraria Hit Invulnerability (frames)
+	Tooltip:
+		'''
+		After a Terraria hit lands on your fighter (an enemy or boss contact, a projectile, and, with Any Terraria Damage Grants Invulnerability in General - Hit Bridge, spikes, thorny bushes, traps and lava) you are immune to those for this long, and the model blinks.
+		One shared timer: a hit during it is ignored, never stacked. Default 120 frames is two seconds; 0 disables it. Attacks between Melee fighters keep their own rules.
+		'''
+}
+
+IncomingAngle: {
+	Label: Hit Angle
+	Tooltip: The knockback angle, in degrees, of a Terraria hit on your fighter. 361 (default) is Melee's special Sakurai angle.
+}
+
+IncomingKnockbackGrowth: {
+	Label: Knockback Growth
+	Tooltip: Melee's KBG for a Terraria hit: how strongly its knockback grows as your fighter's percent rises.
+}
+
+IncomingBaseKnockback: {
+	Label: Base Knockback
+	Tooltip: Melee's BKB for a Terraria hit: the knockback it gives even when your fighter is at 0%.
+}
+
+SpikeWindowFrames: {
+	Label: Spike Hit Interval (frames)
+	Tooltip:
+		'''
+		Spikes and other harmful tiles can hit your fighter at most once every this many frames while you touch them.
+		60 frames is one second.
+		'''
+}
+
+LavaAsHit: {
+	Label: Lava Hurts Fighter
+	Tooltip: On by default: lava hits your fighter like Melee's Brinstar acid (14% fire damage straight up, through the shield, not while intangible, again only after 30 frames in it). Terraria's lava damage and On Fire! never apply. Off: lava does nothing to your fighter.
+}
+
+WeakProjectileMaxSize: {
+	Label: Weak Projectile Max Size (pixels)
+	Tooltip: A projectile hit counts as weak only when its max(width, height) x Scale is at most this many pixels. Default 30.
+}
+
+WeakProjectileTypes: {
+	Label: Always Weak Projectile Types
+	Tooltip: Per-type override list — these projectile types are always flinchless, whatever the thresholds above. Vanilla or modded type IDs.
+}
+
+StrongProjectileTypes: {
+	Label: Always Strong Projectile Types
+	Tooltip: Per-type override list — these projectile types skip the flinchless rule; they use normal knockback. Vanilla or modded type IDs.
+}
+
+LightIncomingNpcTypes: {
+	Label: Light Reaction NPC Types
+	Tooltip: Compatibility list: ordinary enemies already use light reactions by default. Bosses and the normal override list take precedence.
+}
+
+NormalIncomingNpcTypes: {
+	Label: Normal Reaction NPC Types
+	Tooltip: NPC type IDs that keep normal knockback. Overrides the light list. Weak projectiles still have no knockback.
+}

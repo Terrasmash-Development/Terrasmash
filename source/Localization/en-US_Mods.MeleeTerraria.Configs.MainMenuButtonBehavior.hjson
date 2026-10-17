@@ -1,0 +1,12 @@
+# g77: the values of General - Controls > Main menu button behavior (ControlsConfig.MainMenuButton).
+Tooltip: ""
+
+FastAnchor: {
+	Label: Fast anchor
+	Tooltip: G and Select place or remove the arena anchor at once, with no question.
+}
+
+MainMenu: {
+	Label: Main menu
+	Tooltip: G and a tap of Select ask, then Yes opens the Terrasmash Main Menu and ends the fight. This is the default.
+}

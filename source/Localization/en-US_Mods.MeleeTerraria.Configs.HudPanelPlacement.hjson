@@ -1,0 +1,12 @@
+# agent:melee-hud -- the values of Melee HUD > Panel placement (HudConfig.HudPanelPlacement).
+Tooltip: ""
+
+Versus: {
+	Label: Versus (Melee)
+	Tooltip: Four fixed places, each player in its own port's place.
+}
+
+ByPlayerCount: {
+	Label: By player count
+	Tooltip: Centred by how many play.
+}

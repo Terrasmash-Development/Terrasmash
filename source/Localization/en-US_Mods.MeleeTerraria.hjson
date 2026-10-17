@@ -1,0 +1,405 @@
+BossRush: {
+	# Boss Rush v2: shown on the Boss Rush screen whenever other mods' bosses are listed (the "Mod bosses" section).
+	ModsWarning: "ATTENTION: some mods might not work properly with boss rush"
+	# Boss Rush v2.3: under the warning when Boss Checklist (a recommended, optional dependency) is not loaded; the mod bosses then go by life.
+	BossChecklistTip: "Tip: enable Boss Checklist so mod bosses follow their progression"
+}
+
+Keybinds: {
+	MeleeUICursor.DisplayName: Toggle Melee UI Cursor
+	# Default Y, rebindable in Settings > Controls. The saved profile is not rewritten; Reset to default applies Y. K stays C-stick down.
+	ToggleFighterSelect.DisplayName: Open fighter select
+	MeleeAttack.DisplayName: Melee Attack
+	MeleeSpecial.DisplayName: Melee Special
+	MeleeJump.DisplayName: Melee Jump
+	MeleeShield.DisplayName: Melee Shield
+	MeleeGrab.DisplayName: Melee Grab
+	MeleeTilt.DisplayName: Melee Tilt
+	MeleeCStickUp.DisplayName: Melee C Stick Up
+	MeleeCStickDown.DisplayName: Melee C Stick Down
+	MeleeCStickLeft.DisplayName: Melee C Stick Left
+	MeleeCStickRight.DisplayName: Melee C Stick Right
+}
+
+# ans-aim R3 -- the chat line when a port's Auto Aim Assist Mode is toggled (hold the aim toggle button for one second); {0} is the port number.
+AutoAimAssist: {
+	ModeOn: "P{0} Auto Aim Assist Mode: ON"
+	ModeOff: "P{0} Auto Aim Assist Mode: OFF"
+}
+
+Configs: {
+	EngineConfig: {
+		DisplayName: 2. Advanced - Engine Config
+
+		UseMeleeEngine: {
+			Label: Use Melee Engine
+			Tooltip:
+				'''
+				On (default): Melee's own engine (melee_core.dll) drives your fighter, drawn as Melee's 3D model.
+				Off: you play as the normal Terraria player and the mod's engine code stays idle.
+				'''
+		}
+
+		EngineDllPath: {
+			Label: Engine Dll Path
+			Tooltip:
+				'''
+				Full path to melee_core.dll, the Melee engine you built from your own copy of the game. It is never part of the mod.
+				Changing it needs a restart, because a native DLL stays loaded until you quit.
+				'''
+		}
+
+		MeleeFilesDir: {
+			Label: Melee Files Dir
+			Tooltip:
+				'''
+				Folder with the Melee game files extracted from your own disc (LbRb.dat, PlCo.dat, PlMr*.dat and so on).
+				The engine reads them when it starts, and none of them is part of the mod.
+				'''
+		}
+
+		RenderMode: {
+			Label: Render Mode
+			Tooltip: ""
+		}
+
+		ModelsDir: {
+			Label: Models Dir
+			Tooltip:
+				'''
+				Folder with the 3D fighter models converted from your own disc: one subfolder per fighter, plus the effects.
+				They are never part of the mod; without them the fighter is drawn as the normal Terraria player.
+				'''
+		}
+
+		PixelScale: {
+			Label: Pixel Scale
+			Tooltip:
+				'''
+				Pixel filter for the 3D fighter, from 0 to 8. 0 draws it smooth.
+				N draws it at 1/N size and scales it up with hard pixels, so a higher number gives bigger pixels.
+				'''
+		}
+
+		Lighting: {
+			Label: Lighting
+			Tooltip:
+				'''
+				How the 3D fighter is lit: Melee's fixed lights, Terraria's own light, or Terraria's light with a minimum brightness.
+				It only changes how the fighter is drawn, never how it plays.
+				'''
+		}
+
+		MinBrightness: {
+			Label: Min Brightness
+			Tooltip: Mixed lighting only: the least light the fighter ever gets, from 0 (it can go fully dark) to 1 (always fully lit).
+		}
+
+		DirectControllerInput: {
+			Label: Direct Controller Input
+			Tooltip:
+				'''
+				On (default): the Melee fighter reads your controller directly, with the layout chosen in General - Controls.
+				Terraria's own gamepad actions are off while you play.
+				Off: the old path, using Terraria's processed sticks and the Melee keybinds from Settings > Controls.
+				'''
+		}
+
+		LogControllerInput: {
+			Label: Log Controller Input
+			Tooltip:
+				'''
+				For troubleshooting: writes a line to client.log each time the fighter's controller input changes.
+				At most 10 lines per second; off by default.
+				'''
+		}
+
+		CustomXboxA: {
+			Label: Custom Xbox A
+			Tooltip: Custom layout only: the GameCube button that the Xbox A button presses. None means it does nothing.
+		}
+
+		CustomXboxB: {
+			Label: Custom Xbox B
+			Tooltip: Custom layout only: the GameCube button that the Xbox B button presses. None means it does nothing.
+		}
+
+		CustomXboxX: {
+			Label: Custom Xbox X
+			Tooltip: Custom layout only: the GameCube button that the Xbox X button presses. None means it does nothing.
+		}
+
+		CustomXboxY: {
+			Label: Custom Xbox Y
+			Tooltip: Custom layout only: the GameCube button that the Xbox Y button presses. None means it does nothing.
+		}
+
+		CustomLeftBumper: {
+			Label: Custom Left Bumper (LB)
+			Tooltip: Custom layout only: the GameCube button that the left bumper presses. None means it does nothing.
+		}
+
+		CustomRightBumper: {
+			Label: Custom Right Bumper (RB)
+			Tooltip: Custom layout only: the GameCube button that the right bumper presses. None means it does nothing.
+		}
+
+		CustomLeftTriggerFull: {
+			Label: Custom Left Trigger Click (LT)
+			Tooltip:
+				'''
+				Custom layout only: the GameCube button pressed when the left trigger goes down to the end (95% of its travel).
+				The trigger always works as the analog L as well.
+				'''
+		}
+
+		CustomRightTriggerFull: {
+			Label: Custom Right Trigger Click (RT)
+			Tooltip:
+				'''
+				Custom layout only: the GameCube button pressed when the right trigger goes down to the end (95% of its travel).
+				The trigger always works as the analog R as well.
+				'''
+		}
+
+		CustomLeftStickClick: {
+			Label: Custom Left Stick Click (L3)
+			Tooltip: Custom layout only: the GameCube button that clicking the left stick presses. None means it does nothing.
+		}
+
+		CustomRightStickClick: {
+			Label: Custom Right Stick Click (R3)
+			Tooltip: Custom layout only: the GameCube button that clicking the right stick presses. None means it does nothing.
+		}
+
+		CustomBack: {
+			Label: Custom Back Button
+			Tooltip: Custom layout only: the GameCube button that the Xbox Back button presses. None means it does nothing.
+		}
+
+		CustomStart: {
+			Label: Custom Start Button
+			Tooltip: Custom layout only: the GameCube button that the Xbox Start button presses. None means it does nothing.
+		}
+
+		AutoWidescreen16x9: {
+			Label: Auto Widescreen 16:9
+			Tooltip:
+				'''
+				On (default): when you enter a world the game switches to a 16:9 resolution, as Melee uses, and puts yours back when you leave.
+				Your saved resolution is never changed; if nothing can be switched, Melee is drawn in a centered 16:9 area.
+				A 4:3 resolution, or Camera > Aspect ratio 4:3, is never switched: 4:3 is played instead.
+				'''
+		}
+	}
+
+	RenderModeKind: {
+		Tooltip: ""
+
+		Sprites: {
+			Label: Sprites
+			Tooltip: ""
+		}
+
+		Model3D: {
+			Label: Model3 D
+			Tooltip: ""
+		}
+	}
+
+	LightingKind: {
+		Tooltip: ""
+
+		Melee: {
+			Label: Melee
+			Tooltip: Melee's fixed lights, from the upper left. The world's light never shows on the fighter.
+		}
+
+		Terraria: {
+			Label: Terraria
+			Tooltip: Terraria's light around the fighter: dark in caves, tinted by torches and lit from their side.
+		}
+
+		Mixed: {
+			Label: Mixed
+			Tooltip: Terraria's light, but never below Min Brightness, so the fighter does not disappear in the dark.
+		}
+	}
+
+	ControllerPreset: {
+		Tooltip: ""
+
+		NintendoSwitch: {
+			Label: Nintendo (default)
+			Tooltip:
+				'''
+				Buttons by position, as on a Nintendo pad. This is the default.
+				Xbox B (right) attacks and selects in menus (Melee A). Xbox A (bottom) is the special and goes back (Melee B).
+				Xbox Y (top) and Xbox X (left) jump; on the character screen they change color (Melee X and Y).
+				LB and RB grab (Z). LT and RT shield (L and R); on stage select they zoom.
+				Start pauses in a fight and readies or starts in menus. Back (Select / View) places the anchor, with G.
+				Saving this page applies it at once. You do not need to restart the game or leave the world. The keyboard does not change.
+				'''
+		}
+
+		GameCubeDolphin: {
+			Label: GameCube/Dolphin layout
+			Tooltip:
+				'''
+				Buttons by position as on a GameCube pad.
+				Xbox A attacks and selects (A), Xbox X is the special and goes back (B), Xbox B and Y jump (X and Y), RB grabs (Z), LT and RT shield, LB is free.
+				Saving this page applies it at once. You do not need to restart the game or leave the world. The keyboard does not change.
+				'''
+		}
+
+		Custom: {
+			Label: Custom
+			Tooltip:
+				'''
+				Every Xbox button is set by hand on Advanced - Engine Config (Custom Xbox A and the other Custom options).
+				Saving this page applies it at once. You do not need to restart the game or leave the world. The keyboard does not change.
+				'''
+		}
+
+		Xbox: {
+			Label: Xbox
+			Tooltip:
+				'''
+				Buttons by the letter printed on them.
+				Xbox A (bottom) attacks and selects in menus (Melee A). Xbox B (right) is the special and goes back (Melee B).
+				Xbox X (left) and Xbox Y (top) jump; on the character screen they change color (Melee X and Y).
+				LB and RB grab (Z). LT and RT shield (L and R); on stage select they zoom.
+				Start pauses in a fight and readies or starts in menus. Back (Select / View) places the anchor, with G.
+				Saving this page applies it at once. You do not need to restart the game or leave the world. The keyboard does not change.
+				'''
+		}
+	}
+
+	GameCubeButton: {
+		Tooltip: ""
+
+		None: {
+			Label: None
+			Tooltip: Nothing: the Xbox button does nothing.
+		}
+
+		A: {
+			Label: A
+			Tooltip: GameCube A: attack.
+		}
+
+		B: {
+			Label: B
+			Tooltip: GameCube B: special move.
+		}
+
+		X: {
+			Label: X
+			Tooltip: GameCube X: jump.
+		}
+
+		Y: {
+			Label: Y
+			Tooltip: GameCube Y: jump.
+		}
+
+		Z: {
+			Label: Z
+			Tooltip: GameCube Z: grab.
+		}
+
+		L: {
+			Label: L
+			Tooltip: GameCube L: shield.
+		}
+
+		R: {
+			Label: R
+			Tooltip: GameCube R: shield.
+		}
+
+		Start: {
+			Label: Start
+			Tooltip: GameCube Start: pause.
+		}
+	}
+
+	GamepadButtons: {
+		Tooltip: ""
+
+		None: {
+			Label: None
+			Tooltip: ""
+		}
+
+		DPadUp: {
+			Label: D Pad Up
+			Tooltip: ""
+		}
+
+		DPadDown: {
+			Label: D Pad Down
+			Tooltip: ""
+		}
+
+		DPadLeft: {
+			Label: D Pad Left
+			Tooltip: ""
+		}
+
+		DPadRight: {
+			Label: D Pad Right
+			Tooltip: ""
+		}
+
+		Start: {
+			Label: Start
+			Tooltip: ""
+		}
+
+		Back: {
+			Label: Back
+			Tooltip: ""
+		}
+
+		B: {
+			Label: B
+			Tooltip: ""
+		}
+
+		LeftStick: {
+			Label: Left Stick
+			Tooltip: ""
+		}
+
+		RightStick: {
+			Label: Right Stick
+			Tooltip: ""
+		}
+
+		LeftShoulder: {
+			Label: Left Shoulder
+			Tooltip: ""
+		}
+
+		RightShoulder: {
+			Label: Right Shoulder
+			Tooltip: ""
+		}
+
+		A: {
+			Label: A
+			Tooltip: ""
+		}
+
+		X: {
+			Label: X
+			Tooltip: ""
+		}
+
+		Y: {
+			Label: Y
+			Tooltip: ""
+		}
+	}
+}

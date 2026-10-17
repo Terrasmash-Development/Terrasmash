@@ -1,0 +1,52 @@
+# agent:w1-modes -- the damage-mode options (docs/DAMAGE_MODES.md section 13). Every change applies at the next fighter creation.
+DisplayName: 2. Advanced - Damage Modes
+
+PercentKO: {
+	Label: Percent KO (no arena anchor)
+	Tooltip:
+		'''
+		Off (default): without an arena anchor you play Melee's stamina mode (HP, KO at 0).
+		On: percent with a KO at the threshold below (not in Melee; needs an engine build with mtb_respawn_percent).
+		'''
+}
+
+PercentKOThreshold: {
+	Label: Percent KO threshold
+	Tooltip: The percent that ends a life when Percent KO is on.
+}
+
+StaminaHp: {
+	Label: Stamina HP
+	Tooltip: Starting HP in stamina mode. Melee uses 150; other values are an extension of the mod.
+}
+
+Stocks: {
+	Label: Arena stocks
+	Tooltip: Stocks of a match with the arena anchor (key G).
+}
+
+TimeLimitSeconds: {
+	Label: Arena time limit (seconds)
+	Tooltip: 0 = no timer. Stored in the arena match rules.
+}
+
+AnchorKeyFallback: {
+	Label: Use G when the arena key has no key
+	Tooltip:
+		'''
+		On (default): if "Place arena anchor" has no key in Settings > Controls, the G key places the arena anchor.
+		The Fast anchor key follows the same rule: with no key saved, Insert is read from the keyboard.
+		Off: no key at all until you assign one (the arena is still on the select screen).
+		A key you remove in Settings > Controls while playing is respected at once; this switch is what lasts across restarts.
+		'''
+}
+
+BossRushLifeTolerancePercent: {
+	Label: Boss Rush: lives counted as equal with mod bosses (%)
+	Tooltip:
+		'''
+		25 (default). In a Boss Rush, Terraria's bosses keep their order (King Slime first) and a mod boss joins where its progression says (Boss Checklist's registration when that mod is loaded, or the bestiary order).
+		A mod boss without a known progression goes by life instead: before the first Terraria boss with at least its life; when the two lives are within this percent of each other, a coin says who goes first and the other fights right after.
+		Nobody chosen is ever left out.
+		'''
+}

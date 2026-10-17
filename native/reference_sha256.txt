@@ -1,0 +1,30 @@
+# reference_sha256.txt -- filled by the coordinator, not by these scripts.
+#
+# Each data line is:  <script.py>:<output-name>  <sha256-hex>
+# The digest is SHA-256 of the UTF-8 text the script writes (on WSL that is
+# the file bytes, because the scripts write LF).
+#
+# Record it from the PARENT scripts, commit
+# 0e0cb617c80afa8c9dc75b4e45c007068bd71463, not from HEAD. After the pin
+# change, HEAD is already the new scripts. Hashing those and copying the
+# result makes --verify print OK against itself. Do not copy NEWSHA lines
+# into this file.
+# melee-pc must be checked out at e83383539a4fd06e9bd8b28c270b3d1ecc7d3be3
+# (the same root build.sh uses: MELEE_PC_ROOT). The tree must be clean:
+# --record-pins refuses a dirty file. Do this BEFORE trusting --verify.
+#
+#   git show 0e0cb617c80afa8c9dc75b4e45c007068bd71463:native/game_fma.py > /tmp/old/game_fma.py
+#   (and the other *_src.py / *_fma.py the same way; do not use HEAD)
+#   python3 -I /tmp/old/game_fma.py "$MELEE_PC_ROOT" /tmp/old-out/game_fma
+#   sha256sum /tmp/old-out/game_fma/*.c
+#
+# Then record pins and compare, scripts in build.sh order:
+#   python3 -I pinloc.py --record-pins "$MELEE_PC_ROOT"
+#   python3 -I game_fma.py --verify "$MELEE_PC_ROOT" /tmp/new-out/game_fma
+#
+# slippi_src.py also hashes mtb_slippi_mask.h. Same env tags as the old run.
+#
+# Run the scripts in the same order as build.sh so slippi and camera see the
+# same neighbour directories. Same MELEE_PC_ROOT, same env tags, same machine.
+# A missing key prints MISSING and NEWSHA and the script exits 2.
+# A different digest prints MISMATCH and exits 1.

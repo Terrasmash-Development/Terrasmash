@@ -1,0 +1,286 @@
+# Terrasmash — Super Smash Bros. Melee's engine inside Terraria
+
+**Terrasmash** (mod name in tModLoader: *Melee Terraria*) is an unofficial, free tModLoader mod that runs the
+decompiled engine of *Super Smash Bros. Melee* inside Terraria. You play as a real Melee fighter — Melee's own
+physics, attacks, hitboxes, knockback and percent — and fight Terraria's enemies and bosses, or your friends,
+in your Terraria world.
+
+> 🇪🇸 [Leer en español](README.es.md)
+
+---
+
+> [!IMPORTANT]
+> ## You must own a legitimate copy of the game
+> To play, you need **your own legitimate copy of *Super Smash Bros. Melee*** for the Nintendo GameCube
+> (**NTSC-U, version 1.02**) and you must **dump the disc yourself** from hardware you own.
+>
+> - This project **does not include, share or link to** any disc image, ROM, ISO or game file — and never will.
+> - **Do not ask** for them in issues, discussions or chats, and do not post links to them. Such posts will be removed.
+> - No support is given to anyone using a copy they do not legitimately own. We do not condone piracy.
+>
+> You also need *Terraria* and *tModLoader* (Steam).
+
+> [!WARNING]
+> ## Play in a separate world — not your main world
+> **We strongly recommend playing Terrasmash in a new or copied world, or on a custom map made for it — never in
+> the world where your real progress is.** Terrasmash mode leaves the world clock alone. Stock, Time, Stamina and
+> Boss Rush, once the arena anchor is placed, can build and remove arenas, move your spawn point, pause the clock,
+> despawn hostile enemies inside the arena and, in Boss Rush, summon bosses. Arena tiles are written back when the
+> fight ends, on *Save & Exit*, or on the next load after a crash — but a power cut during a save, or flags that
+> belong to another mod, can still leave changes behind.
+> See [Why a separate world?](#why-a-separate-world) below. **Back up your worlds.**
+
+---
+
+## Status
+
+**Early-access beta** (mod version 0.1.0, *beta v2*). One Terraria session on one PC, with up to four local players
+on their own controllers. Expect bugs. Online play does not work yet.
+
+## How it works
+
+- Melee's game code (from the community decompilation, built with [melee-pc](https://github.com/999sian/melee-pc))
+  runs as a native library, `melee_core.dll`, loaded by the mod. Each Terraria tick runs one Melee frame
+  (both games run at 60 fps).
+- Your Terraria character becomes a Melee fighter (all **26** Melee fighters), drawn with Melee's 3D model and
+  controlled with Melee's rules: percent, knockback, hitstun, shields, grabs, recovery, stocks or stamina.
+- Your attacks hit Terraria enemies and bosses through a **hit bridge**; their attacks hurt your fighter.
+- The engine and all game data come from **your own disc**, on your own PC: the mod never contains Nintendo's code,
+  models, sounds or music. You build `melee_core.dll` yourself (see [Installation](#installation)).
+- When you enter a world, Melee's character select screen opens. Pick your fighter, the mode and the rules.
+
+## Game modes
+
+| Mode | Where | Rules |
+|---|---|---|
+| **Terrasmash** | Your open Terraria world | An endless battle in your world. 150 HP, no stocks, no time limit, no match end: when a fighter is KO'd they come back at once next to the world spawn (never Terraria's death screen). With two or more players, leaving the shared camera view can also KO a fighter (on by default). Optional: KO by percent, infinite air jumps. |
+| **Melee — Stock** | Arena (anchor) | Classic Smash: *N* stocks (default 4), KO by flying past the blast zones. |
+| **Melee — Time** | Arena (anchor) | Score KOs until the clock ends (default 2 minutes). The same stock count still applies (default 4): losing every stock also puts that fighter out. |
+| **Special Melee — Stamina** | Arena (anchor) | 150 HP, one life: the match ends when one fighter is left. |
+| **Special Melee — Boss Rush** | Arena (anchor) | Bosses you pick, from King Slime through the Moon Lord, plus mod bosses (the Wall of Flesh and event bosses are not in the list). Stock or Stamina rules, 1–9 lives (default 3; by default all lives come back after each boss), rounds with *Ready… GO!*, your choice of Smash songs, a results screen at the end. |
+
+- **Stages:** the Terrasmash Main Menu's stage select offers **Big Battlefield** (Smash Ultimate's 8-player layout: a
+  longer deck with six pass-through platforms; this mod still has four players), **Final Destination**, built in empty
+  sky, or **the terrain under your feet**. Zoom the map with the right stick, move one tile at a time with the D-pad and
+  pick the **time of day** (day / night) with Xbox **X**. While a boss fight is on, a blinking red warning over the map
+  says so and no stage can be placed until it ends. The fast anchor never builds a stage (see below).
+- **CPUs:** in Stock, Time and Stamina, CPU players use **Melee's own AI**, with a **level slider (1–9)** in the
+  character select, just like Melee. Terrasmash and Boss Rush have no CPU players.
+- **Teams:** team battle is available in every mode; Boss Rush is always everyone against the bosses.
+- **Results:** Stock, Time, Stamina and Boss Rush end with *GAME!* / *TIME!*, a victory pose and Melee's results
+  panels. Terrasmash never ends.
+- **Custom Rules:** stocks, time limit, friendly fire and more.
+
+## The arena anchor (G / Select / Insert)
+
+| Input | What it does |
+|---|---|
+| **Insert** (keyboard, rebindable: *Fast anchor*) | Always places or removes the arena anchor at once (**fast anchor**). |
+| **Hold Select** for half a second (controller) | Always places or removes the arena anchor at once (fast anchor). |
+| **Tap Select** or press **G** | Does what *Main menu button behavior* says (below). |
+
+- **Fast anchor:** a Stock fight starts at once, **right where your character is standing**, together with the other
+  participants: Final Destination's blast zones, camera limits and respawn points are centred on that spot and the other
+  fighters appear on its spawn points. No tiles are built.
+- **Main menu button behavior** (*Options → 1. General – Controls*): **Main menu** (default) — G / Select ask
+  *"Are you sure you want to go back to main menu?"*; **Yes** opens the Terrasmash Main Menu (Terrasmash, Melee, Special
+  Melee, Custom Rules), where you pick the mode and **choose the stage (map) again**. **Fast anchor** — G / Select place or
+  remove the anchor at once, like Insert.
+- With no controller connected and *Enable keyboard controls for Melee fighter* turned off, an on-screen notice tells you
+  how to control your fighter.
+- Placing the anchor again removes it. When an arena is removed, every tile is written back exactly as it was and your
+  spawn point is restored. Arenas are also removed before the world is saved on *Save & Exit*.
+- The *Terrasmash Main Menu* button of Terraria's pause menu leads to the same question.
+
+## Aim assist
+
+Characters that throw projectiles (Mario's fireball, Fox's and Falco's lasers, Link's arrows and boomerang, Samus's
+missiles and charge shot, Pikachu's jolts, Ness's PK Fire, Sheik's needles, Peach's turnips, Kirby's copies of them, and
+more) can fire **toward a marked target**.
+
+| Controller (D-pad) | Keyboard | Action |
+|---|---|---|
+| **Down** (tap) | **O** | Mark the best enemy on screen / release the mark |
+| **Left / Right** | **U / P** | Move the mark to the next enemy to the left / right |
+| **Down** (hold 1 s) | **O** (hold 1 s, keyboard player) | Turn **Auto Aim Assist Mode** on/off for that player |
+
+- **Aim Assist Mode:** you choose the target with the D-pad; your projectiles fly toward it when launched.
+- **Auto Aim Assist Mode — ON by default:** the mod picks the best enemy on screen for you and keeps it until it dies or
+  leaves the screen. Hold D-pad Down for one second to switch it off (per player; remembered with your character). It never
+  switches itself off: only you turn it on or off.
+- *Turn toward target when firing* (on by default) makes your fighter face the target when a special move fires — only
+  while that player's Auto Aim Assist Mode is on. Hiding the marker does not disable aiming. Options: *1. General – Aim*.
+
+## Controls
+
+**Controller (recommended, up to 4):** left stick move, right stick C-stick, LT/RT shield (L/R), Start pause, Select =
+main menu / arena anchor (see above). Default face-button layout is Nintendo/Switch style: Xbox **B** = A (attack), Xbox
+**A** = B (special), **X/Y** jump, **LB/RB** grab (Z). Switch between the Nintendo and Xbox layouts in
+*Options → 1. General – Controls*; menu button hints follow the layout you pick.
+
+**Keyboard:** the keyboard does **not** move your fighter unless you turn on *Enable keyboard controls for Melee fighter*
+(*1. General – Controls*, off by default). The other keys (menus, anchor, aim, fighter select) always work.
+Default binds, all rebindable in Terraria's Controls:
+
+| Action | Key | Action | Key |
+|---|---|---|---|
+| Attack (A) | X | C-stick up / down / left / right | I / K / J / L |
+| Special (B) | Z | Open fighter select | Y |
+| Jump | Space | Place arena anchor / main menu | G |
+| Shield | Left Ctrl | Fast anchor | Insert |
+| Grab | Tab | Aim: mark / left / right | O / U / P |
+| Tilt (half stick) | Left Shift | Melee UI cursor | F8 |
+| | | Boss Rush: next round | N |
+
+The chat stays quiet during play: only errors and problems are written there.
+
+## Options
+
+*1. General:* Aim · Camera · Character Select Screen · **Cheats** (infinite air jumps) · **Controls** (controller layout,
+main menu button behavior, keyboard controls for the fighter) · Hit Bridge · **Volume** (one global volume for every Smash
+song, 0.7 by default; stage songs are levelled to the menu song's loudness).
+*2. Advanced:* Assets (paths to your files) · Damage Modes · Engine Config · Hit Bridge · Match End · Melee HUD
+(can be hidden) · Melee Sound · Terrasmash.
+
+## Why a separate world?
+
+While its modes run, the mod really changes the world:
+
+- **Arenas are real tiles.** Final Destination / Big Battlefield are built in empty sky; Boss Rush adds a long floor for
+  ground bosses. They are removed and every cell is restored when the fight ends, on *Save & Exit*, or on the next load
+  after a crash.
+- **Your spawn point** is recorded and restored; you may be teleported back to it when an arena is removed.
+- **Arena modes pause the world:** the clock stops, enemy spawns and invasions are held, boss/event items are blocked and
+  hostile enemies inside the arena are despawned.
+- **Boss Rush** summons bosses, forces midnight and shows vanilla bosses their home biome for each AI call (some mod
+  bosses read a biome the mod cannot fake, so they can enrage or leave). Loot, banners,
+  bestiary entries and progression flags (Hardmode, defeated bosses…) are blocked and restored — but flags private to
+  other mods (e.g. Calamity's) are not all covered.
+- The camera may switch your resolution to 16:9 while you play (your setting is restored on exit).
+
+A fresh world, a copy of a world, or a custom map is the safe way to play.
+
+## Requirements
+
+- Windows, 64-bit. *Terraria* + *tModLoader* (built for tModLoader 2026.08).
+- **Your own legitimate *Super Smash Bros. Melee* disc (NTSC-U 1.02, game ID GALE01)**, dumped by you.
+- A gamepad is recommended (keyboard works).
+- Optional: [Boss Checklist](https://steamcommunity.com/sharedfiles/filedetails/?id=2669644269) so mod bosses follow their
+  progression order in Boss Rush. Other content mods (e.g. Calamity) work in Boss Rush but some may misbehave.
+
+## Installation
+
+1. Install Terraria and tModLoader. Create a **new world** for Terrasmash.
+2. Dump **your own** Melee disc (NTSC-U 1.02) with your own hardware, as an uncompressed ISO.
+3. Run **`Setup-Terrasmash.bat`** (below).
+4. Enable **Melee Terraria** in tModLoader's Mods menu and enter your Terrasmash world: Melee's character select opens.
+
+`melee_core.dll` is **never** distributed by this project, in any form — each player builds their own.
+
+## Build it yourself
+
+`Setup-Terrasmash.bat` prepares a private copy on your PC: the native engine, your own disc, the converted pictures, and the tModLoader mod. Nothing from the game is downloaded, and this repository does not contain a disc image, game audio, or `melee_core.dll`.
+
+Run it from the folder you cloned, in a normal command prompt:
+
+```
+Setup-Terrasmash.bat
+```
+
+That asks once where the generated files should live, then runs the other two scripts. You can also run the pieces yourself: `Build-MeleeCore.bat` builds only the native DLL, and `Build-Terrasmash.bat` packs only the mod.
+
+### Requirements
+
+- Windows, 64-bit. No administrator account.
+- Terraria and tModLoader from Steam, on the 2026.08 line (the mod is built with `TML_2026_08`). The script finds the Steam library from the registry and `libraryfolders.vdf`, including a library on another drive. It does not download tModLoader.
+- The .NET 8 SDK. `dotnet build` needs an SDK. The `dotnet` folder inside tModLoader is the runtime used to pack the mod, not an SDK.
+- Python 3.8 or newer, available as `py -3` or `python`. Used to read your disc image. The script does not download Python.
+- Your own legitimate *Super Smash Bros. Melee* disc, NTSC-U 1.02. The image must be an uncompressed ISO or GCM whose header says `GALE01` and whose version byte is `0x02`, and the file must be 1,459,978,240 bytes. Compressed images (`.rvz`, `.ciso`, `.gcz`, `.wia`, `.wbfs`, `.nkit`) are refused. There is no download link.
+- `HSDRaw.dll` from [HSDLib](https://github.com/Ploaj/HSDLib) (Ploaj, MIT), if you want the character-select screen, HUD, stage select, results, and models. Pass `-HsdRaw` with its path, or copy it to `<data>\toolchain\HSDRaw.dll`. Pose art also needs HSDLib's `HSDRawViewer\Scripts\command_fighter.yml` and `command_controls.yml` next to that library. Without them the result signs are still converted and the poses are skipped.
+
+### Data folder
+
+The first run asks where to put the DLL, the extracted disc, and the converted files. Press Enter to keep the default, which is a `Terrasmash` folder under your tModLoader save directory (`Documents\My Games\Terraria\tModLoader\Terrasmash`). Type a path, or type `browse` (or `*`) to open a folder window. Cancelling the window asks you to type the path; press Enter on that question to keep the default.
+
+The choice is saved in `Terrasmash.root.txt` in that same tModLoader save directory (one line, the absolute path). Later runs reuse it. Pass `-ChangeRoot` to be asked again. Pass `-Root <path>` when you do not want a question (a build script, for example).
+
+These subfolders are created for you: `native` (the DLL), `files` (the extracted disc), `css`, `hud`, `models\mtbm`, `results`, `audio_us`, `sss`, `toolchain`, and `build`. A path you already saved in the mod's asset options wins over these folders. If the pictures do not show up, point those options at the subfolders above.
+
+The script refuses a folder that is tModLoader's `Mods` folder or anything inside `ModSources`, checks that it can write there, and stops if the drive has less than 4 GiB free.
+
+### What the scripts do
+
+1. The disc step checks the header (`GALE01`, version byte `0x02`). It does not compare a hash list. It extracts a flat file tree into `<data>\files` with `source\tools\extract_iso.py`, including `main.dol`. English sound banks go to `<data>\audio_us\audio\us`.
+2. `Build-MeleeCore.bat -Root <data>` builds `native\melee_core.dll`. It needs `<data>\files\main.dol` from step 1 (a few math tables are verified against your own executable). It runs on plain Windows: no WSL, no Git and no compiler installed; it downloads its own pinned, hash-checked toolchain into the data folder. A DLL that is already there is left as it is.
+3. The converters write CSS, HUD, stage select, results, and models under the data folder. Each converter is built under `<data>\build\converters`. Each one is skipped when its output is already there for this same disc. `source\tools\GENERATE.md`, when it exists, is the list of table generators. This script does not invent command lines for tools that are not in the repository.
+4. `Build-Terrasmash.bat` copies `source\` to `<data>\build\MeleeTerraria` (that folder name is the internal mod name) and packs `MeleeTerraria.tmod` into your tModLoader `Mods` folder, using tModLoader's own `BuildMod` target. Close tModLoader first, including a server. The script never edits `enabled.json`. After it finishes, open tModLoader, go to Mods, and enable **Melee Terraria**.
+
+A second run skips a step that is already done. `-Rebuild` runs all four steps again.
+
+### Time and disk
+
+There is no measured duration for a clean machine. The first native compile is the long step. Reading the disc moves about 1.46 GB, and the converted pictures and models add more. Later runs skip finished steps and are much shorter.
+
+Allow several gigabytes on the data drive. Setup stops below 4 GiB free (4,294,967,296 bytes). That floor is a default until a clean machine is measured: the disc image alone is 1,459,978,240 bytes, and the extract needs about the same amount again. The native build downloads its compiler into the data folder (see `Build-MeleeCore.bat`); those downloads are not counted here.
+
+### Troubleshooting
+
+- **"No encontre Steam" or tModLoader was not found.** Install tModLoader from Steam and start it once. The script looks for `tModLoader.dll`, `dotnet\dotnet.exe`, and `tMLMod.targets`.
+- **tModLoader is running.** Close the game and any `-server` process, then run the script again. It will not pack the mod while the game is open.
+- **The .tmod is read-only.** The script does not clear that flag and does not overwrite the file. Clear the flag yourself if you mean to replace the installed mod.
+- **The header is not GALE01, or the version byte is not 0x02.** That image is not NTSC-U 1.02. The script will not convert a compressed image; produce an uncompressed ISO or GCM from your own disc.
+- **The size is not 1,459,978,240 bytes.** The default is to stop. If you are sure the file is your own uncompressed dump, run again with `-AllowOddSize`.
+- **Python is missing.** Install Python 3.8 or newer. Disc extraction cannot continue without it. If Python disappears after a successful extract, the English audio and the Python generators are skipped. Picture conversion is skipped when `HSDRaw.dll` or the .NET SDK is missing. The mod is still packed (exit code 3).
+- **The extract is short.** If `extract_iso.py` prints `corto`, a file was shorter than the disc header said. Setup does not write the extract stamp and stops. Check the image and run again.
+- **HSDRaw.dll or the .NET 8 SDK is missing.** The native DLL (when step 1 ran) and the mod can still be produced. The pictures and models are not. Put `HSDRaw.dll` in `<data>\toolchain\` or pass `-HsdRaw`, install the .NET 8 SDK, and run setup again. Exit code 3 means the mod is ready and a conversion is not.
+- **Build-MeleeCore.bat is missing.** Setup cannot build the DLL. Do not treat that as success.
+- **The mod does not appear enabled.** `enabled.json` is left untouched on purpose. Enable **Melee Terraria** in the Mods menu. The internal name is `MeleeTerraria`.
+- **Antivirus or a path with spaces.** The scripts use the full path. If a scanner locks `melee_core.dll` or the `.tmod`, allow the data folder and run the script again.
+
+Exit codes from setup: 0 finished, 3 the mod was packed but a conversion or a generator was skipped or failed, 1 a required step failed (no tModLoader, bad disc, native build failed, or the mod failed to pack).
+
+### Switches
+
+`Setup-Terrasmash.bat` accepts `-Root <path>`, `-ChangeRoot`, `-Iso <image>`, `-HsdRaw <HSDRaw.dll>`, `-Rebuild`, `-AllowOddSize`, `-SkipDll`, `-SkipDisc`, `-SkipConvert`, and `-SkipMod`.
+
+`Build-Terrasmash.bat` accepts `-Rebuild`, `-SkipIfCurrent` (setup passes this unless you used `-Rebuild`), `-DataRoot <folder>` (setup passes the chosen data folder; the compile copy is `<data>\build\MeleeTerraria`), and `-Source <folder>` when the mod sources are not the `source` folder next to the script.
+
+## Credits
+
+- **Terrasmash / Melee Terraria** — by **Darkame**.
+- **[doldecomp/melee](https://github.com/doldecomp/melee)** — the community decompilation of Super Smash Bros. Melee.
+- **[melee-pc](https://github.com/999sian/melee-pc)** — the native PC port this mod builds on (port code GPL-3.0-or-later).
+- **[aurora](https://github.com/encounter/aurora)** (Luke Street, MIT) — GameCube API layer used by melee-pc.
+- **[musl](https://musl.libc.org/)** (MIT) — math functions in melee-pc.
+- **[Project Slippi](https://github.com/project-slippi)** — Slippi ASM codes (GPL-3.0) transcribed for the engine; Slippi
+  Dolphin used as a reference.
+- **[HSDLib / HSDRaw](https://github.com/Ploaj/HSDLib)** (Ploaj, MIT) — reading Melee's `.dat` files in the converters.
+- **[hps_decode](https://github.com/DarylPinto/hps_decode)** (Daryl Pinto, MIT) — the `.hps` music format documentation.
+- **[libmelee](https://github.com/altf4/libmelee)** (LGPL-3.0) — development trace tools.
+- **[tModLoader](https://github.com/tModLoader/tModLoader)** (MIT) and **[FNA](https://github.com/FNA-XNA/FNA)** (Ms-PL) — the modding platform.
+- **[Boss Checklist](https://github.com/JavidPack/BossChecklist)** by JavidPack — optional boss ordering.
+- **SmashWiki** — reference for Melee's data and sound names.
+- Build tools: GCC / MinGW-w64 (WinLibs), CMake, Ninja, Python, Git.
+- Developed with the help of AI coding assistants (Claude, Grok, ChatGPT/Codex, Kimi) and the *Universal Modder* toolkit.
+
+Full list, licenses and required notices: **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)**.
+
+## License
+
+The code written for this project is licensed under the **GNU General Public License v3.0 or later**
+([COPYING](COPYING)). That license covers **only** our own code. It does not apply to *Super Smash Bros. Melee* or its
+decompiled code, which are not included here and are not relicensed. See [LICENSING.md](LICENSING.md).
+
+This project is offered free. The GPL itself allows charging for copies and we add no further restriction to it, but
+we ask you **not to sell the mod or put it behind a paywall** — the tModLoader community also forbids monetizing mods.
+
+## Legal
+
+Terrasmash is an unofficial fan project. It is not made, endorsed or supported by Nintendo, HAL Laboratory, Re-Logic,
+the tModLoader team, Project Slippi or the authors of melee-pc.
+
+*Super Smash Bros.*, *Melee*, *Kirby* and the character and stage names are trademarks of Nintendo and/or HAL
+Laboratory. *Terraria* is a trademark of Re-Logic. Names are used only to describe what the mod is compatible with.
+
+This repository contains no part of *Super Smash Bros. Melee*: no disc image, no extracted game files, no music, no
+models and no compiled copy of the Melee engine. This README is not legal advice.

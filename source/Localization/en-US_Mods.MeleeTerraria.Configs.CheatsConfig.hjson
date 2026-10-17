@@ -1,0 +1,12 @@
+# g73: Infinite Air Jumps left Character Select Screen (Common/UI/Css/CssConfig.cs). The refill reads this page.
+DisplayName: 1. General - Cheats
+
+InfiniteAirJumps: {
+	Label: Infinite Air Jumps
+	Tooltip:
+		'''
+		Off by default. In Terrasmash mode, human fighters can keep jumping in the air, including Kirby and Jigglypuff.
+		CPU fighters never receive this option. It keeps at least one air jump available; it does not restore up-B or air dodge.
+		This option needs an engine build with mtb_set_air_jump_refill (v2.43); without that export it has no effect.
+		'''
+}

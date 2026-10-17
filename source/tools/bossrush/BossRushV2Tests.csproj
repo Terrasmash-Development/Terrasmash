@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>BossRushV2Tests</AssemblyName>
+    <!-- the mutant runs (mutants.ps1) point this at a mutated copy of the BossRush folder -->
+    <BossRushDir Condition="'$(BossRushDir)' == ''">__BOSSRUSH_SOURCE__/Common/BossRush</BossRushDir>
+    <StaminaFile Condition="'$(StaminaFile)' == ''">__BOSSRUSH_SOURCE__/Common/Terrasmash/TerrasmashModes.cs</StaminaFile>
+    <ReaderFile Condition="'$(ReaderFile)' == ''">__BOSSRUSH_SOURCE__/Common/Terrasmash/FloorCellReader.cs</ReaderFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="CssStubs.cs" />
+    <!-- br-worms-loot: worms / ground bosses, spawn points, escape audit, no loot or world flags from a run -->
+    <Compile Include="BossSpawnTests.cs" />
+    <Compile Include="BossEnvironmentTests.cs" />
+    <Compile Include="$(BossRushDir)/BossEnvironment.cs" />
+    <Compile Include="$(BossRushDir)/BossSpawn.cs" />
+    <Compile Include="$(BossRushDir)/BossEscapeAudit.cs" />
+    <Compile Include="$(BossRushDir)/RunSideEffects.cs" />
+    <!-- task ans-bossrush: the mod's own Terraria-free files, compiled as they are in the worktree (never copied) -->
+    <Compile Include="$(BossRushDir)/BossRushRoster.cs" />
+    <Compile Include="$(BossRushDir)/BossRushRules.cs" />
+    <Compile Include="$(BossRushDir)/BossFleeRules.cs" />
+    <Compile Include="$(BossRushDir)/ArenaFloor.cs" />
+    <Compile Include="$(BossRushDir)/ModdedBosses.cs" />
+    <Compile Include="$(BossRushDir)/EncounterDirector.cs" />
+    <Compile Include="$(BossRushDir)/BossRushMenu.cs" />
+    <Compile Include="$(BossRushDir)/BossRushMenuPainter.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/CssGeometry.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Input/MenuButtonHints.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Input/GamepadMapping.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Input/MeleePad.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Input/GamepadSample.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/CssMenu.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/CssMenuLabel.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/FightMusic.cs" />
+    <!-- br-music-font: the .hps stream's pass to the loop point (Terraria-free) -->
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/HpsStream.cs" />
+    <Compile Include="$(StaminaFile)" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Terrasmash/FinalDestinationPlacement.cs" />
+    <!-- hotfix-bossrush (item 5): Final Destination's exact build / removal, its life in a world and the orphan sweep -->
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Terrasmash/FinalDestinationBuild.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Terrasmash/FinalDestinationShape.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Terrasmash/ArenaSpace.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Physics/MeleeUnits.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Modes/MatchEnvironment.cs" />
+    <!-- v2.1: the engine's modes P/Invoke layer (never called here: EngineStubs says no DLL is loaded) and the kept life, for MatchLife.WithStocksAdded (Stock mode regain) -->
+    <Compile Include="EngineStubs.cs" />
+    <Compile Include="TerrariaStubs.cs" />
+    <!-- R2: the journal sequence and the REAL tile reader of the floor (against the stub Tile) -->
+    <Compile Include="$(BossRushDir)/WorldJournal.cs" />
+    <Compile Include="$(ReaderFile)" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Engine/Native.Modes.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Modes/MatchLife.cs" />
+    <!-- br-rounds-results: the rounds / results tests, and the results' Terraria-free files they drive (the flow, the standings, the Boss Rush summary) -->
+    <Compile Include="RoundsResultsTests.cs" />
+    <Compile Include="RoundsDetectionTests.cs" />
+    <Compile Include="$(BossRushDir)/DamageLedger.cs" />
+    <Compile Include="$(BossRushDir)/NextRoundKey.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Engine/CpuDummyRules.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Results/BossRushSummary.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Results/MatchEndRules.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Results/ResultsFlow.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Results/TeamStandings.cs" />
+  </ItemGroup>
+</Project>

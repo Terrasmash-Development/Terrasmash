@@ -1,0 +1,38 @@
+DisplayName: 1. General - Controls
+
+ControllerLayout: {
+	Label: Controller layout
+	Tooltip:
+		'''
+		Nintendo (default) or Xbox. The fight, every menu and the on-screen hints use this one choice.
+		Saving this page applies it at once. You do not need to restart the game or leave the world.
+		The keyboard does not change (X attacks, Z is the special, Space jumps, Q and E change color).
+		Sticks, the D-pad and the analog triggers always work the same way. One layout for every controller.
+
+		Nintendo: Xbox B (right) attacks and selects, Xbox A (bottom) is the special and goes back, Xbox Y (top) and Xbox X (left) jump and change color, LB and RB grab, LT and RT shield, Start pauses or readies, Back (Select) follows Main menu button behavior; hold it to place the anchor.
+
+		Xbox: Xbox A (bottom) attacks and selects, Xbox B (right) is the special and goes back, Xbox X (left) and Xbox Y (top) jump and change color, LB and RB grab, LT and RT shield, Start pauses or readies, Back (Select) follows Main menu button behavior; hold it to place the anchor.
+
+		GameCube/Dolphin stays in this list. Custom uses the Custom buttons on Advanced - Engine Config.
+		'''
+}
+
+MainMenuButton: {
+	Label: Main menu button behavior
+	Tooltip:
+		'''
+		G and Select follow this choice.
+		The Fast anchor key, and holding Select, always place or remove the arena.
+		'''
+}
+
+KeyboardMeleeFighter: {
+	Label: Enable keyboard controls for Melee fighter
+	Tooltip:
+		'''
+		Off (default): the keyboard does not move the Melee fighter. A controller still does.
+		Connect a controller, or turn this on, if port 1 has no controller.
+		Character select stays on the keyboard and the mouse. Inventory, chat, menus, F8, G, the Fast anchor key, Y, N and the aim keys stay too.
+		On: the fighter reads the keyboard as before (X attacks, Z is the special, Space jumps).
+		'''
+}

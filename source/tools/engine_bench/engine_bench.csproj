@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>EngineBench</AssemblyName>
+    <RootNamespace>EngineBench</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!--
+    Step 5 of docs/ENGINE_PLAN.md, headless. It compiles the MOD'S OWN FILES (linked, never copied):
+    the binding, the tile -> MapLine converter, the A8 pad quantiser, the session lifecycle and the
+    action -> sheet table, plus the Terraria-free files they need (the same set tools/bench uses).
+    A bench that tested copies would pass while the mod drifted. EngineDriver.cs and EngineConfig.cs
+    are the Terraria side and are NOT compiled here.
+    The mod's csproj removes tools/** from its own build, and build.txt keeps tools\* out of the .tmod.
+  -->
+  <ItemGroup>
+    <Compile Include="EngineBench.cs" />
+    <!-- integration (wave 1): EngineSession.Spawn calls MeleeModes.BeforeCreateFighters (DAMAGE_MODES.md H1); the real
+         MeleeModes is Terraria-side, so the bench links this no-op (the bench measures the engine without the modes). -->
+    <Compile Include="ModesShim.cs" />
+    <!-- phase B: EngineSession.Spawn also calls MeleeCameraSystem.BeforeCreateFighters (RENDER_BUGS.md C1); Terraria-side, so a no-op here. -->
+    <Compile Include="CameraShim.cs" />
+    <Compile Include="../../Common/Engine/MeleeCore.cs" Link="Mod/Engine/MeleeCore.cs" />
+    <Compile Include="../../Common/Engine/TileCollision.cs" Link="Mod/Engine/TileCollision.cs" />
+    <Compile Include="../../Common/Engine/EnginePad.cs" Link="Mod/Engine/EnginePad.cs" />
+    <Compile Include="../../Common/Engine/Native.Collision.cs" Link="Mod/Engine/Native.Collision.cs" />
+    <Compile Include="../../Common/Engine/EngineSession.cs" Link="Mod/Engine/EngineSession.cs" />
+    <Compile Include="../../Common/Engine/EngineActionClips.cs" Link="Mod/Engine/EngineActionClips.cs" />
+    <Compile Include="../../Common/Input/MeleePad.cs" Link="Mod/Input/MeleePad.cs" />
+    <Compile Include="../../Common/Input/MeleeInputState.cs" Link="Mod/Input/MeleeInputState.cs" />
+    <Compile Include="../../Common/Physics/MeleeUnits.cs" Link="Mod/Physics/MeleeUnits.cs" />
+    <Compile Include="../../Common/Physics/FighterAttributes.cs" Link="Mod/Physics/FighterAttributes.cs" />
+    <Compile Include="../../Common/Physics/MeleeMovementCore.cs" Link="Mod/Physics/MeleeMovementCore.cs" />
+    <Compile Include="../../Common/Physics/WaterState.cs" Link="Mod/Physics/WaterState.cs" />
+    <Compile Include="../../Common/Combat/KnockbackMath.cs" Link="Mod/Combat/KnockbackMath.cs" />
+    <Compile Include="../../Common/Combat/MeleeCommon.cs" Link="Mod/Combat/MeleeCommon.cs" />
+    <Compile Include="../../Common/Combat/MeleeCommon.g.cs" Condition="Exists('../../Common/Combat/MeleeCommon.g.cs')" />
+    <Compile Include="../../Common/Moves/MarioMoves.g.cs" Condition="Exists('../../Common/Moves/MarioMoves.g.cs')" />
+    <Compile Include="../../Common/Moves/MarioActions.g.cs" Condition="Exists('../../Common/Moves/MarioActions.g.cs')" />
+    <Compile Include="../../Common/Fighters/Mario.g.cs" Condition="Exists('../../Common/Fighters/Mario.g.cs')" />
+    <Compile Include="../../Common/Fighters/MarioClips.g.cs" Condition="Exists('../../Common/Fighters/MarioClips.g.cs')" />
+    <Compile Include="../../Common/Moves/MeleeMove.cs" Link="Mod/Moves/MeleeMove.cs" />
+    <Compile Include="../../Common/Moves/MarioMoves.cs" Link="Mod/Moves/MarioMoves.cs" />
+    <Compile Include="../../Common/Moves/MeleeAction.cs" Link="Mod/Moves/MeleeAction.cs" />
+    <Compile Include="../../Common/Moves/MarioActions.cs" Link="Mod/Moves/MarioActions.cs" />
+    <Compile Include="../../Common/Fighters/FighterAnim.cs" Link="Mod/Fighters/FighterAnim.cs" />
+    <Compile Include="../../Common/Fighters/Fighter.cs" Link="Mod/Fighters/Fighter.cs" />
+    <Compile Include="../../Common/Fighters/Mario.cs" Link="Mod/Fighters/Mario.cs" />
+    <Compile Include="../../Common/Fighters/MarioClips.cs" Link="Mod/Fighters/MarioClips.cs" />
+  </ItemGroup>
+</Project>

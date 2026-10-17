@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../Common/Combat/AutoAimTargeting.cs" Link="AutoAimTargeting.cs" />
+    <Compile Include="../../Common/Input/AutoAimButtons.cs" Link="AutoAimButtons.cs" />
+    <Compile Include="../../Common/Input/AutoAimHold.cs" Link="AutoAimHold.cs" />
+    <Compile Include="../../Common/Input/GamepadSample.cs" Link="GamepadSample.cs" />
+    <Compile Include="../../Common/Input/GamepadMapping.cs" Link="GamepadMapping.cs" />
+    <Compile Include="../../Common/Input/MeleePad.cs" Link="MeleePad.cs" />
+  </ItemGroup>
+</Project>

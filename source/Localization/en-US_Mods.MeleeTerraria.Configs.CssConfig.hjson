@@ -1,0 +1,95 @@
+# agent:config-labels -- Mod Configuration > Character Select Screen (Common/UI/Css/CssConfig.cs; docs/CSS_MATCH_START.md).
+DisplayName: 1. General - Character Select Screen
+
+ShowSelectScreenOnWorldEntry: {
+	Label: Show Select Screen On World Entry
+	Tooltip:
+		'''
+		On (default): Melee's character select screen opens every time you enter a world.
+		It needs Engine Config > Use Melee Engine and single player; with either off it does not open by itself.
+		'''
+}
+
+MenuMusic: {
+	Label: Menu Music
+	Tooltip: On (default): the select screen plays Melee's menu song, read from your own disc files (see Converted Files Folder).
+}
+
+MenuMusicVolume: {
+	Label: Menu Music Volume
+	Tooltip: The menu song's volume, on top of Terraria's music volume. 1 (default) is full and 0 is silent.
+}
+
+MatchStartCountdown: {
+	Label: Match Start Countdown
+	Tooltip:
+		'''
+		On (default): after the select screen, Melee's "Ready" and "GO!" countdown plays while the fighters wait for GO.
+		Off: the match starts at once.
+		'''
+}
+
+Headers: {
+	FightMusic: Fight Music
+	FileLocations: Advanced - File Locations
+}
+
+SmashMusicInFights: {
+	Label: Smash Music In Fights
+	Tooltip:
+		'''
+		Off (default): matches play Terraria's music, as always.
+		On: Melee matches (Stock, Time) and Special Melee (Stamina) started from the Melee menu play a Smash song read from your own disc files (Engine Config > Melee Files Dir). Terrasmash mode keeps Terraria's music.
+		Terraria's boss music still plays while a boss is near.
+		Easier: Melee menu (/meleecss) > Custom Rules, where the Smash and Terraria songs are listed separately.
+		A song that is missing or damaged falls back to Terraria's music (said once in the chat and in client.log).
+		'''
+}
+
+SmashFightSong: {
+	Label: Smash Fight Song
+	Tooltip:
+		'''
+		The Melee song of fights: its .hps file name (for example izumi.hps for Fountain of Dreams).
+		Default: sp_end.hps, Final Destination. Empty: Random, a new pick for each match. Pick it by name in the Melee menu > Custom Rules > Smash Song.
+		Boss Rush has its own songs: Boss Rush > Boss Rush Rules > Smash Songs.
+		'''
+}
+
+TerrariaFightSong: {
+	Label: Terraria Fight Song
+	Tooltip:
+		'''
+		The Terraria song of fights, by its music number. 0 (default): Automatic, Terraria picks its music as always.
+		Pick it by name in the Melee menu > Custom Rules > Terraria Song.
+		'''
+}
+
+FightMusicVolume: {
+	Label: Smash Fight Music Volume
+	Tooltip: The Melee fight song's volume, on top of Terraria's music volume. 1 (default) is full and 0 is silent.
+}
+
+ConvertedFilesFolder: {
+	Label: Converted Files Folder
+	Tooltip:
+		'''
+		Folder with the select screen's pictures and song, converted from your own disc. It is never part of the mod.
+		If the song is not there, it is read from Engine Config > Melee Files Dir.
+		'''
+}
+
+MenuSongFile: {
+	Label: Menu Song File
+	Tooltip: The file name of the menu song inside the folder above. Melee's own select screen song is menu01.hps (default).
+}
+
+MinimalPlayerIndicators: {
+ Label: Minimal player indicators
+ Tooltip: Draw only Melee's own arrow above fighters, without the P1/P2/P3/P4/CP text. Off by default.
+}
+
+Volume: {
+ Label: Melee Sound Volume
+ Tooltip: Volume of Melee's native sound effects and voices, multiplied by Terraria's sound volume. The Menu Music Volume and Fight Music Volume options above control songs.
+}

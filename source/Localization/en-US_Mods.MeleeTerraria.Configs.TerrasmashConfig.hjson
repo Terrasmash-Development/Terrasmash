@@ -1,0 +1,34 @@
+# agent:terrasmash -- Mod Configuration > Terrasmash (Common/Terrasmash/StageSelectSystem.cs; docs/TERRASMASH_MODES.md).
+DisplayName: 2. Advanced - Terrasmash
+
+StageSelectFolder: {
+	Label: Stage Select Pictures Folder
+	Tooltip:
+		'''
+		Where tools/sss_convert put Melee's stage select screen pictures (background, "STAGE SELECT", the ring cursor),
+		converted from your own disc files. Outside the mod on purpose: they are never packed or published.
+		If the folder is missing the screen draws its own stand-ins.
+		'''
+}
+
+CreateFinalDestinationByDefault: {
+	Label: Create Final Destination By Default
+	Tooltip:
+		'''
+		On (default): on the stage select, a stage is built at the ring: Big Battlefield or Final Destination (the option
+		below). A stage is built only where its whole blast-zone box is empty (no tile, wall or liquid), never over anything,
+		and it is removed when the match ends. Off: the arena uses the terrain under the anchor.
+		'''
+}
+
+BigBattlefieldByDefault: {
+	Label: Big Battlefield By Default
+	Tooltip:
+		'''
+		On (default): the stage select starts on Big Battlefield, Smash Ultimate's 8-player stage: a longer main stage
+		with ledges at its two ends and six pass-through platforms (3 low, 2 middle, 1 top). Off: it starts on Final
+		Destination. The button the stage select's on-screen hint names for STAGE / TERRAIN (or FINAL DESTINATION
+		ON / OFF) cycles Big Battlefield, Final Destination and the terrain either way. On the keyboard, F does.
+		The physical Xbox X button, or V on the keyboard, sets TIME OF DAY to day or night. Boss Rush stays midnight.
+		'''
+}

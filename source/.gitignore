@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+tools/bench/bin/
+tools/bench/obj/
+.vs/
+__pycache__/
+*.pyc
+
+# Derived from the user's own Melee disc. Never commit or publish these
+# (Universal Modder safety.md: no extracted assets in the repo). The mod must
+# regenerate them with the converters in tools/.
+Assets/Fighters/
+Assets/HUD/
+Assets/Sounds/
+
+# Regenerated from the player's disc by tools/gen_*.py (see tools/GENERATE.md).
+*.g.cs
+
+# Private pose fixtures for tools/damage. The suite skips when they are absent.
+tools/damage/fixtures/*.bin

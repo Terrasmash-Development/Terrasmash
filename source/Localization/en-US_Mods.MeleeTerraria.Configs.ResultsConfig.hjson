@@ -1,0 +1,22 @@
+# agent:match-end -- Mod Configuration > Match End (Common/UI/Results/ResultsConfig.cs; docs/TERRASMASH_MODES.md).
+DisplayName: 2. Advanced - Match End
+
+ConvertedResultsFolder: {
+	Label: Converted Results Folder
+	Tooltip:
+		'''
+		Where tools/result_convert put the match end's pictures ("GAME!", "TIME!") and the results screen's poses,
+		converted from your own disc files. Outside the mod on purpose: they are never packed or published.
+		Without them the screen draws its own stand-ins and no 3D pose.
+		'''
+}
+
+VictoryFanfare: {
+	Label: Victory Fanfare
+	Tooltip: On: the results screen plays the winner's victory fanfare from your disc (Engine Config's Melee Files Dir).
+}
+
+FanfareVolume: {
+	Label: Fanfare Volume
+	Tooltip: The fanfare's volume, on top of Terraria's music volume.
+}

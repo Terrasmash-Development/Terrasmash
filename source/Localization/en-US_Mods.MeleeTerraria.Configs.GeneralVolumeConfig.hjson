@@ -1,0 +1,8 @@
+DisplayName: 1. General - Volume
+Headers: {
+ Volume: Volume
+}
+SmashSongsVolume: {
+ Label: Smash songs volume
+ Tooltip: Global volume for all Smash songs: menus, fights, Boss Rush and victory music. The default is 0.7. Applies immediately and to following songs. Multiplied by Terraria music volume and existing per-mode volume settings. 0 is silent; 1 is full volume. A saved value is kept. Save to keep it after restarting.
+}

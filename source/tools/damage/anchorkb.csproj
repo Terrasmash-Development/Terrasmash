@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget></PropertyGroup>
+<ItemGroup>
+<Compile Include="AnchorKbTests.cs"/>
+<Compile Include="SwallowStubs.cs"/>
+<Compile Include="../../Common/Combat/IncomingKnockbackPolicy.cs"/>
+<Compile Include="../../Common/Combat/SmashKnockbackPolicy.cs"/>
+<Compile Include="../../Common/Combat/NpcEventCreditPolicy.cs"/>
+<Compile Include="../../Common/Combat/HitBridgeLogic.cs"/>
+<Compile Include="../../Common/Combat/KnockbackMath.cs"/>
+<Compile Include="../../Common/Combat/MeleeCommon.cs"/>
+<Compile Include="../../Common/Combat/MeleeCommon.g.cs" Condition="Exists('../../Common/Combat/MeleeCommon.g.cs')"/>
+<Compile Include="../../Common/Engine/MeleeCore.cs"/>
+<Compile Include="../../Common/Engine/TileCollision.cs"/>
+<Compile Include="../../Common/Engine/Native.Collision.cs"/>
+<Compile Include="../../Common/Engine/Native.HitBridge.cs"/>
+<Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+</ItemGroup>
+</Project>

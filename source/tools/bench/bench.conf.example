@@ -1,0 +1,13 @@
+# bench.conf -- copy to bench.conf (next to the scripts) to change the defaults. Sourced by common.sh; the environment wins.
+# A Windows path or an MSYS path both work. No game data lives in this folder: these only say where the user's files are.
+
+# MELEE_FILES='<extracted-files>'          # GrNLa.dat, PlCo.dat, Pl*.dat ...
+# MELEE_TRUTH_DIR='<truth-dir>'            # <NAME>.slp + <NAME>.meta.json of the 27 recordings
+# MELEE_SLP_D726='<slippi-replay>.slp'
+# MELEE_SLP_D914='<slippi-replay>.slp'
+# MELEE_REF_DLL='<melee_core.dll>'         # reference DLL, read only
+# MELEE_BENCH_WORK='%TEMP%\melee-bench'
+# MELEE_BENCH_JOBS=14
+# MTB_H_DIR='/c/path/to/a/folder/with/mtb.h'
+# MELEE_WSL_DISTRO=Ubuntu-24.04
+# MELEE_MINGW_CC=x86_64-w64-mingw32-gcc

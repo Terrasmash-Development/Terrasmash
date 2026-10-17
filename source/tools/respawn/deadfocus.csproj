@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- camera-dead-focus: the engine harness of the task (no game). Driver.cs / CameraTrace.cs are native-v249's V249Test harness (linked, not
+       copied); DeadFocus.cs is this task's. Links the mod's real Terraria-free wrappers and CameraSubjectPolicy read-only from this worktree. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Deterministic>true</Deterministic>
+    <RootNamespace>V249Test</RootNamespace>
+    <AssemblyName>DeadFocus</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DeadFocus.cs" />
+    <Compile Include="../../../native-patch/harness/V249Test/Driver.cs" Link="V249/Driver.cs" />
+    <Compile Include="../../../native-patch/harness/V249Test/CameraTrace.cs" Link="V249/CameraTrace.cs" />
+    <Compile Include="../../Common/Engine/MeleeCore.cs" Link="Mod/Engine/MeleeCore.cs" />
+    <Compile Include="../../Common/Engine/TileCollision.cs" Link="Mod/Engine/TileCollision.cs" />
+    <Compile Include="../../Common/Engine/Native.Collision.cs" Link="Mod/Engine/Native.Collision.cs" />
+    <Compile Include="../../Common/Physics/MeleeUnits.cs" Link="Mod/Physics/MeleeUnits.cs" />
+    <Compile Include="../../Common/Engine/Native.Deflect.cs" Link="Mod/Engine/Native.Deflect.cs" />
+    <Compile Include="../../Common/Engine/Native.GrabSeam.cs" Link="Mod/Engine/Native.GrabSeam.cs" />
+    <Compile Include="../../Common/Engine/Native.HitBridge.cs" Link="Mod/Engine/Native.HitBridge.cs" />
+    <Compile Include="../../Common/Camera/MeleeCameraNative.cs" Link="Mod/Camera/MeleeCameraNative.cs" />
+    <Compile Include="../../Common/Camera/CameraSubjectPolicy.cs" Link="Mod/Camera/CameraSubjectPolicy.cs" />
+    <Compile Include="../../Common/Camera/StageCameraFile.cs" Link="Mod/Camera/StageCameraFile.cs" />
+    <Compile Include="../../Common/Modes/StageFile.cs" Link="Mod/Modes/StageFile.cs" />
+    <Compile Include="../../Common/Engine/Native.Modes.cs" Link="Mod/Engine/Native.Modes.cs" />
+    <Compile Include="../../Common/Engine/Native.Teams.cs" Link="Mod/Engine/Native.Teams.cs" />
+    <Compile Include="../../Common/Engine/EnginePad.cs" Link="Mod/Engine/EnginePad.cs" />
+    <Compile Include="../../Common/Input/MeleePad.cs" Link="Mod/Input/MeleePad.cs" />
+  <Compile Include="../../Common/Camera/NativeHostView.cs"/><Compile Include="../../Common/Camera/MeleeCameraMath.cs"/></ItemGroup>
+</Project>

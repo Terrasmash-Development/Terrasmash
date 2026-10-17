@@ -1,0 +1,38 @@
+DisplayName: 2. Advanced - Assets
+
+EngineDllPath: {
+ Label: Engine DLL path
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
+MeleeFilesDir: {
+ Label: Melee files directory
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
+ModelsDir: {
+ Label: Models directory
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
+ConvertedFilesFolder: {
+ Label: CSS converted folder
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
+MenuSongFile: {
+ Label: Menu song file
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
+ConvertedHudFolder: {
+ Label: Converted HUD folder
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
+ConvertedResultsFolder: {
+ Label: Converted results folder
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
+AudioRoot: {
+ Label: Audio folder
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
+StageSelectFolder: {
+ Label: Stage select pictures folder
+ Tooltip: Location of your own Melee assets. Outside the mod; changing the engine DLL requires restarting the game.
+}
