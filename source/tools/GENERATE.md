@@ -57,7 +57,7 @@ used as Guard visuals.
 Not a disc table. `tools/gen_libmelee_names.py` asks the installed libmelee (`pip install melee`, the same package `tools/melee_trace.py` documents) for `melee.Action(id).name`, ids 0..397, and writes null where the enum has no name. The C# fallback does not read this file. If it is missing, the lab trace says `UNKNOWN_ANIMATION` and logs once.
 
 ```
-python tools/gen_libmelee_names.py --out Common/Debug/EngineTrace.Names.g.cs
+python tools/gen_libmelee_names.py --out Common/Debug/EngineTrace.Names.g.cs <developer only: needs pip install melee>
 ```
 
 Class `EngineTraceNames`, field `LibmeleeNames`.

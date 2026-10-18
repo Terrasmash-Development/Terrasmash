@@ -100,6 +100,19 @@ function Invoke-PythonText {
     return (@($lines | ForEach-Object { [string]$_ }) -join "`n")
 }
 
+function Invoke-ChildScript {
+    param([string[]]$Arguments)
+    # Run a child PowerShell and echo every line it prints (stdout and stderr), so its own error
+    # message is always visible here; return its exit code.
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & powershell.exe @Arguments 2>&1 | ForEach-Object { Write-Host ([string]$_) }
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $prev }
+    return $code
+}
+
 function Get-CmdSafePath {
     param([string]$Path)
     # cmd.exe treats a backslash before the closing quote as an escape. A drive root is
@@ -356,8 +369,8 @@ function Invoke-Setup {
         $bmScript = Join-Path $script:RepoRoot 'scripts\native\Build-MeleeCore.ps1'
         $bmArgs = @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', $bmScript, '-Root', $rootForCmd)
         if ($Rebuild) { $bmArgs += '-Rebuild' }
-        & powershell.exe @bmArgs
-        if ($LASTEXITCODE -ne 0) { throw "Build-MeleeCore.bat exited with code $LASTEXITCODE (its log is in $data\build and $data\native)" }
+        $bmCode = Invoke-ChildScript $bmArgs
+        if ($bmCode -ne 0) { throw "Build-MeleeCore.bat exited with code $bmCode (its log is in $data\build\logs\build.log)" }
         if (-not (Test-Path -LiteralPath $dll)) { throw "Build-MeleeCore.bat finished but $dll is missing" }
     }
 
@@ -542,8 +555,8 @@ function Invoke-Setup {
         $btArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $btScript)
         if ($Rebuild) { $btArgs += '-Rebuild' } else { $btArgs += '-SkipIfCurrent' }
         $btArgs += @('-DataRoot', $rootForCmd)
-        & powershell.exe @btArgs
-        if ($LASTEXITCODE -ne 0) { throw "Build-Terrasmash.bat exited with code $LASTEXITCODE" }
+        $btCode = Invoke-ChildScript $btArgs
+        if ($btCode -ne 0) { throw "Build-Terrasmash.bat exited with code $btCode (see the lines above)" }
     }
 
     Write-Step ''

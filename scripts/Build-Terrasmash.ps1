@@ -241,7 +241,8 @@ function Invoke-BuildTerrasmash {
         $env:PATH = $dotnetDir + ';' + $env:PATH
         Write-Step "Building with $sdk and tModLoader's BuildMod target."
         Write-Step 'The tModLoader dotnet goes first in PATH so that BuildMod packages with that runtime.'
-        & $sdk build $project -c Debug --nologo -v m
+        # Out-Host: show the build output; it must not become part of this function's return value.
+        & $sdk build $project -c Debug --nologo -v m | Out-Host
         $code = $LASTEXITCODE
     } finally {
         $env:PATH = $oldPath
@@ -256,12 +257,15 @@ function Invoke-BuildTerrasmash {
     Write-Step ''
     Write-Step "Done: $tmod"
     Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria (the internal name is MeleeTerraria).'
-    Write-Step 'Este script no modifica enabled.json.'
+    Write-Step 'This script does not modify enabled.json.'
     return 0
 }
 
 try {
-    $exitCode = Invoke-BuildTerrasmash
+    # Keep only the numeric result: any stray output of the function must not decide the exit code.
+    $result = @(Invoke-BuildTerrasmash)
+    $exitCode = 0
+    if ($result.Count -gt 0 -and $result[-1] -is [int]) { $exitCode = $result[-1] }
     exit $exitCode
 } catch {
     Write-Host ("ERROR: " + $_.Exception.Message)
