@@ -37,6 +37,12 @@ in your Terraria world.
 **Early-access beta** (mod version 0.1.0, *beta v2*). One Terraria session on one PC, with up to four local players
 on their own controllers. Expect bugs. Online play does not work yet.
 
+## Known bugs
+
+- **Bowser's running animation** is glitched.
+- **Clothes and hair with physics** can sometimes move erratically.
+- **Nana** (the Ice Climbers' partner) disappears in Terrasmash mode if she goes off screen.
+
 ## How it works
 
 - Melee's game code (from the community decompilation, built with [melee-pc](https://github.com/999sian/melee-pc))

@@ -37,6 +37,12 @@ contra tus amigos, en tu mundo de Terraria.
 **Beta de acceso anticipado** (versión del mod 0.1.0, *beta v2*). Una sesión de Terraria en un PC, con hasta cuatro
 jugadores locales, cada uno con su mando. Habrá errores. El juego en línea todavía no funciona.
 
+## Errores conocidos
+
+- **La animación de Bowser al correr** está bugeada.
+- **La ropa y el pelo con físicas** a veces se mueven de forma errática.
+- **Nana** (la compañera de los Ice Climbers) desaparece en el modo Terrasmash si sale de la pantalla.
+
 ## Cómo funciona
 
 - El código de Melee (de la decompilación de la comunidad, compilado con [melee-pc](https://github.com/999sian/melee-pc))
