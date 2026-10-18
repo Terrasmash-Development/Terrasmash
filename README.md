@@ -49,6 +49,15 @@ on their own controllers. Expect bugs. Online play does not work yet.
   models, sounds or music. You build `melee_core.dll` yourself (see [Installation](#installation)).
 - When you enter a world, Melee's character select screen opens. Pick your fighter, the mode and the rules.
 
+> [!IMPORTANT]
+> **ATTENTION — the mouse cursor:** while you play as a Melee fighter, the Melee engine takes the mouse cursor.
+> Press **F8** (*Melee UI cursor*, rebindable in Terraria's Controls) to get the cursor back for menus, the inventory
+> or the map, and press it again to return control to your fighter.
+
+> [!TIP]
+> **Recommended for Terrasmash mode:** use a cheat mod such as *Cheat Sheet* or *HERO's Mod* to spawn enemies and
+> bosses wherever you want to fight.
+
 ## Game modes
 
 | Mode | Where | Rules |
@@ -283,4 +292,4 @@ the tModLoader team, Project Slippi or the authors of melee-pc.
 Laboratory. *Terraria* is a trademark of Re-Logic. Names are used only to describe what the mod is compatible with.
 
 This repository contains no part of *Super Smash Bros. Melee*: no disc image, no extracted game files, no music, no
-models and no compiled copy of the Melee engine. This README is not legal advice.
+models and no compiled copy of the Melee engine.

@@ -49,6 +49,15 @@ jugadores locales, cada uno con su mando. Habrá errores. El juego en línea tod
   modelos, sonidos ni música de Nintendo. Tú compilas `melee_core.dll` (ver [Instalación](#instalación)).
 - Al entrar a un mundo se abre la pantalla de selección de personajes de Melee: eliges luchador, modo y reglas.
 
+> [!IMPORTANT]
+> **ATENCIÓN — el cursor del ratón:** mientras juegas como luchador de Melee, el motor de Melee se queda con el cursor.
+> Pulsa **F8** (*Melee UI cursor*, reasignable en los Controles de Terraria) para recuperar el cursor en menús, inventario
+> o mapa, y vuelve a pulsarla para devolverle el control a tu luchador.
+
+> [!TIP]
+> **Recomendado para el modo Terrasmash:** usa un mod de trucos como *Cheat Sheet* o *HERO's Mod* para hacer aparecer
+> enemigos y jefes donde quieras pelear.
+
 ## Modos de juego
 
 | Modo | Dónde | Reglas |
@@ -286,4 +295,4 @@ Re-Logic, el equipo de tModLoader, Project Slippi ni los autores de melee-pc.
 *Terraria* es una marca de Re-Logic. Los nombres se usan solo para describir con qué es compatible el mod.
 
 Este repositorio no contiene ninguna parte de *Super Smash Bros. Melee*: ni imagen de disco, ni archivos extraídos, ni
-música, ni modelos, ni una copia compilada del motor de Melee. Este README no es asesoría legal.
+música, ni modelos, ni una copia compilada del motor de Melee.
