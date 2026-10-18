@@ -207,7 +207,8 @@ function Build-Converter {
     # Forward slashes: a trailing backslash would escape the quote that PowerShell adds.
     $outProp = ($outDir -replace '\\', '/')
     $objProp = ($objDir -replace '\\', '/') + '/'
-    & $Sdk build $Csproj -c Release "-p:HsdRaw=$Hsd" -o $outProp "-p:BaseIntermediateOutputPath=$objProp" "-p:IntermediateOutputPath=$objProp" "-p:MSBuildProjectExtensionsPath=$objProp" --nologo -v m
+    # Out-Host: show dotnet's output without it becoming part of this function's return value.
+    & $Sdk build $Csproj -c Release "-p:HsdRaw=$Hsd" -o $outProp "-p:BaseIntermediateOutputPath=$objProp" "-p:IntermediateOutputPath=$objProp" "-p:MSBuildProjectExtensionsPath=$objProp" --nologo -v m | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $Csproj" }
     $dll = Join-Path $outDir "$name.dll"
     if (-not (Test-Path -LiteralPath $dll)) { throw "Not found after build: $dll" }
@@ -241,7 +242,15 @@ function Invoke-GenerateMd {
         }
         if ($cmd -match '[<>]') { continue }
         Write-Step "GENERATE.md: $cmd"
-        & cmd.exe /c $cmd
+        # PowerShell 5.1 re-quotes a native argument that holds quotes and spaces, so cmd.exe would
+        # see \" and split paths like "Documents\My Games". Run the line from a small .cmd file instead.
+        $genDir = Join-Path $script:DataRootForTemp 'build'
+        if (-not (Test-Path -LiteralPath $genDir)) { New-Item -ItemType Directory -Force -Path $genDir | Out-Null }
+        $genCmd = Join-Path $genDir 'generate_step.cmd'
+        # GENERATE.md lines with relative paths are written from source\ (tools/..., Common/...).
+        $srcDir = Join-Path $script:RepoRoot 'source'
+        [System.IO.File]::WriteAllText($genCmd, "@echo off`r`ncd /d `"$srcDir`"`r`n" + $cmd + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        & cmd.exe /d /c $genCmd
         if ($LASTEXITCODE -ne 0) { throw "GENERATE.md exited with code $LASTEXITCODE ($cmd)" }
         $ran = $true
     }
@@ -272,6 +281,7 @@ function Invoke-Setup {
     $imagePath = $script:Iso
     Write-Step 'Terrasmash: player setup'
     $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot
+    $script:DataRootForTemp = $data
     $files = Join-Path $data 'files'
     $dll = Join-Path $data 'native\melee_core.dll'
 
@@ -341,12 +351,13 @@ function Invoke-Setup {
         }
         Write-Step "Calling Build-MeleeCore.bat -Root (the folder is already chosen)."
         $rootForCmd = Get-CmdSafePath $data
-        if ($Rebuild) {
-            & cmd.exe /c "call `"$bat`" -Root `"$rootForCmd`" -Rebuild"
-        } else {
-            & cmd.exe /c "call `"$bat`" -Root `"$rootForCmd`""
-        }
-        if ($LASTEXITCODE -ne 0) { throw "Build-MeleeCore.bat exited with code $LASTEXITCODE" }
+        # Run the PowerShell script behind the .bat directly. A "cmd.exe /c call ""..."" -Root ""..."""
+        # line breaks on paths with spaces (Documents\My Games) under PowerShell 5.1's argument quoting.
+        $bmScript = Join-Path $script:RepoRoot 'scripts\native\Build-MeleeCore.ps1'
+        $bmArgs = @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', $bmScript, '-Root', $rootForCmd)
+        if ($Rebuild) { $bmArgs += '-Rebuild' }
+        & powershell.exe @bmArgs
+        if ($LASTEXITCODE -ne 0) { throw "Build-MeleeCore.bat exited with code $LASTEXITCODE (its log is in $data\build and $data\native)" }
         if (-not (Test-Path -LiteralPath $dll)) { throw "Build-MeleeCore.bat finished but $dll is missing" }
     }
 
@@ -524,13 +535,14 @@ function Invoke-Setup {
     if ($SkipMod) {
         Write-Step 'Step skipped (-SkipMod).'
     } else {
-        $buildBat = Join-Path $script:RepoRoot 'Build-Terrasmash.bat'
+        # Call the script behind Build-Terrasmash.bat directly: cmd.exe /c "call ""..."" ..." breaks on
+        # paths with spaces (Documents\My Games) under PowerShell 5.1's argument quoting.
+        $btScript = Join-Path $script:RepoRoot 'scripts\Build-Terrasmash.ps1'
         $rootForCmd = Get-CmdSafePath $data
-        if ($Rebuild) {
-            & cmd.exe /c "call `"$buildBat`" -Rebuild -DataRoot `"$rootForCmd`""
-        } else {
-            & cmd.exe /c "call `"$buildBat`" -SkipIfCurrent -DataRoot `"$rootForCmd`""
-        }
+        $btArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $btScript)
+        if ($Rebuild) { $btArgs += '-Rebuild' } else { $btArgs += '-SkipIfCurrent' }
+        $btArgs += @('-DataRoot', $rootForCmd)
+        & powershell.exe @btArgs
         if ($LASTEXITCODE -ne 0) { throw "Build-Terrasmash.bat exited with code $LASTEXITCODE" }
     }
 

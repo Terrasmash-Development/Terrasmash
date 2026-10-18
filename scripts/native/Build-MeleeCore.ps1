@@ -687,13 +687,37 @@ try {
     Write-BuildLog $dataRoot
     Write-BuildLog ("commit " + $script:MeleeCommit)
 
-    $letter = Mount-DataDrive -Target $dataRoot
+    # MinGW's linker splits its own install path at spaces (ld: cannot find <path up to the first space>), so the toolchain
+    # and the build must live under a path WITHOUT spaces. The DLL still goes to <data>\native.
+    $workRoot = $dataRoot
+    if ($dataRoot -match '\s') {
+        $workRoot = $null
+        if ($env:LOCALAPPDATA) {
+            $cand = Join-Path $env:LOCALAPPDATA "Terrasmash\work"
+            if ($cand -notmatch '\s') { $workRoot = $cand }
+        }
+        if (-not $workRoot) {
+            try {
+                $fso = New-Object -ComObject Scripting.FileSystemObject
+                $sp = $fso.GetFolder($dataRoot).ShortPath
+                if ($sp -and $sp -notmatch '\s') { $workRoot = $sp }
+            } catch { $workRoot = $null }
+        }
+        if (-not $workRoot) {
+            throw "STOP: the compiler cannot work from a folder whose path has spaces ($dataRoot) and no space-free work folder was found. Run again with -ChangeRoot and choose a folder without spaces, for example D:\Terrasmash."
+        }
+        Ensure-TerrasmashWritable -Path $workRoot -Subdirs @("toolchain", "build") -MinFreeBytes $script:MinFreeBytes
+        Write-BuildLog ("The data folder has spaces; the compiler and the build use " + $workRoot)
+        Write-Host ("The data folder has spaces; the compiler and the build use " + $workRoot)
+    }
+
+    $letter = Mount-DataDrive -Target $workRoot
     if ($letter) {
         $script:SubstLetter = $letter
         $useRoot = $letter + ":"
         Write-BuildLog ("working drive " + $useRoot)
     } else {
-        $useRoot = $dataRoot
+        $useRoot = $workRoot
         Write-BuildLog "WARNING: could not assign a drive letter. Continuing with the real path. If the compiler fails because of the path, choose a short folder with -ChangeRoot, for example D:\Terrasmash."
     }
 
@@ -996,6 +1020,13 @@ try {
     Copy-BridgeSource -Repo $RepoRoot -Dest $bridge
     $bdir = Join-Path $build "b"
     Write-BuildLog "=== bridge"
+    # The extracted disc lives in the DATA folder, which is not the work folder when the data path has spaces.
+    if ([string]::IsNullOrWhiteSpace($env:MELEE_DOL)) {
+        foreach ($rel in @("files\main.dol", "files\sys\main.dol")) {
+            $cand = Join-Path $dataRoot $rel
+            if (Test-Path -LiteralPath $cand) { $env:MELEE_DOL = $cand; break }
+        }
+    }
     $bridgeOut = Invoke-MeleeBridge -MeleeRoot $melee -Bridge $bridge -BuildDir $bdir -Python $pythonExe -Cc $gcc -Cxx $gxx -Objcopy $objcopy -Objdump $objdump -Nm $nm -Ar $ar -ExportsPath (Join-Path $bridge "EXPORTS_v250.txt") -GccVersion $gccLine
     # PowerShell returns every uncaptured value of the function; keep only the result object (the one with StagedDll)
     $result = @($bridgeOut) | Where-Object { $_ -ne $null -and $_.PSObject.Properties['StagedDll'] } | Select-Object -Last 1
