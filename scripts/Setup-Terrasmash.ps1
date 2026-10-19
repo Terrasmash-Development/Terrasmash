@@ -79,7 +79,8 @@ function Find-Python {
 
 function Invoke-Python {
     param($Python, [string[]]$Arguments)
-    & $Python.File @($Python.Pre + @('-I') + $Arguments)
+    # Out-Host: show the tool's output (it must not become part of a caller's return value).
+    & $Python.File @($Python.Pre + @('-I') + $Arguments) | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Python exited with code $LASTEXITCODE" }
 }
 
@@ -207,7 +208,10 @@ function Find-HsdScripts {
 
 function Invoke-Tool {
     param([string]$DotNet, [string]$Dll, [string[]]$Arguments)
-    & $DotNet $Dll @Arguments
+    # The converters target .NET 8; Major lets them run on a newer runtime when only .NET 9/10 is installed.
+    $env:DOTNET_ROLL_FORWARD = 'Major'
+    # Out-Host: show the converter's own output and errors (they were swallowed before).
+    & $DotNet $Dll @Arguments | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "$([System.IO.Path]::GetFileName($Dll)) exited with code $LASTEXITCODE" }
 }
 
