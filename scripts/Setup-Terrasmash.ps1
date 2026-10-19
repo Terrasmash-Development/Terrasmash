@@ -4,7 +4,7 @@
 #   1. Disc image (GALE01, version byte 0x02) -> <data>\files   via source\tools\extract_iso.py
 #      main.dol is included. The DLL build reads <data>\files\main.dol.
 #   2. Build-MeleeCore.bat          -> <data>\native\melee_core.dll
-#   3. Converters and generators    -> css, hud, models\mtbm, results, audio_us, sss
+#   3. Converters and generators    -> css, hud, models, results, audio_us, sss
 #   4. Build-Terrasmash.bat         -> Mods\MeleeTerraria.tmod
 # Asks for the data folder once, then passes -Root to Build-MeleeCore.bat.
 
@@ -292,6 +292,25 @@ function Get-ConverterStampValue {
     return $ExtractToken
 }
 
+# This version certifies only the automatic layout, not exhaustive asset integrity.
+function Get-ModelLayoutStampValue {
+    param([string]$ExtractToken)
+    return ('models-layout-v2|' + (Get-ConverterStampValue $ExtractToken))
+}
+
+function Test-ModelLayoutOutputs {
+    param([string]$Models)
+    return ((Test-Path -LiteralPath (Join-Path $Models 'Mr\PlMrNr.mtbm') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $Models 'effects\EfCoData\effects.json') -PathType Leaf))
+}
+
+function Test-ModelLayoutCurrent {
+    param([string]$DataRoot, [string]$Models, [string]$ExtractToken)
+    if ($script:Rebuild) { return $false }
+    if (-not (Test-ModelLayoutOutputs $Models)) { return $false }
+    return (Read-Stamp $DataRoot 'models.txt') -eq (Get-ModelLayoutStampValue $ExtractToken)
+}
+
 function Invoke-Setup {
     # $imagePath is a copy of the -Iso argument. Do not assign to $Iso in this function:
     # PowerShell would then treat every $Iso read as that local.
@@ -456,9 +475,9 @@ function Invoke-Setup {
                 }
             }
 
-            $models = Join-Path $data 'models\mtbm'
+            $models = Join-Path $data 'models'
             $modelMarker = Join-Path $models 'Mr\PlMrNr.mtbm'
-            if (Test-ConverterCurrent $data 'models.txt' $modelMarker $extractToken) {
+            if (Test-ModelLayoutCurrent $data $models $extractToken) {
                 Write-Step "Models already present: $modelMarker"
             } else {
                 try {
@@ -466,10 +485,13 @@ function Invoke-Setup {
                     $modelProj = Join-Path $tools 'model_convert\MeleeModelConvert.csproj'
                     $modelDll = Build-Converter $sdk $modelProj $hsd $data
                     Invoke-Tool $runner $modelDll @($files, $models)
-                    Invoke-Tool $runner $modelDll @('--effects', $files, $models)
+                    Invoke-Tool $runner $modelDll @('--effects', $files, (Join-Path $models 'effects'))
                     Invoke-Tool $runner $modelDll @('--common', $files, $models)
                     Invoke-Tool $runner $modelDll @('--kirby-copies', $files, $models)
-                    Write-Stamp $data 'models.txt' (Get-ConverterStampValue $extractToken)
+                    if (-not (Test-ModelLayoutOutputs $models)) {
+                        throw 'Model layout markers are missing (body or common effects). Conversion is incomplete; no layout stamp written.'
+                    }
+                    Write-Stamp $data 'models.txt' (Get-ModelLayoutStampValue $extractToken)
                 } catch {
                     Write-Step ("ERROR in models: " + $_.Exception.Message)
                     $script:Partial = $true
@@ -511,7 +533,7 @@ function Invoke-Setup {
             source  = (Join-Path $script:RepoRoot 'source')
             css     = (Join-Path $data 'css')
             hud     = (Join-Path $data 'hud')
-            models  = (Join-Path $data 'models\mtbm')
+            models  = (Join-Path $data 'models')
             results = (Join-Path $data 'results')
             audio   = (Join-Path $data 'audio_us')
             sss     = (Join-Path $data 'sss')
