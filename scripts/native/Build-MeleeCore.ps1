@@ -4,7 +4,8 @@
 param(
     [string]$Root = "",
     [switch]$ChangeRoot,
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$Rebuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -213,6 +214,66 @@ function Expand-ZipTo {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Recurse -Force }
     [System.IO.Compression.ZipFile]::ExtractToDirectory($Zip, $Dest)
+}
+
+# An extraction is only trusted when the last thing its run wrote is there: a marker with the pinned SHA-256
+# of the archive. A cut extraction (Ctrl+C, closed window, antivirus blocking a file) or a changed pin has no
+# matching marker and is extracted again. gcc.exe is among the first files of the WinLibs zip, long before
+# the headers, so "gcc.exe exists" says nothing about a complete tree.
+$script:ExtractMarker = ".terrasmash-extracted"
+
+function Test-ExtractedOk {
+    param([string]$Dest, [string]$Id)
+    $marker = Join-Path $Dest $script:ExtractMarker
+    if (-not (Test-Path -LiteralPath $marker)) { return $false }
+    return (([System.IO.File]::ReadAllText($marker)).Trim() -eq $Id)
+}
+
+function Ensure-Extracted {
+    param([string]$Zip, [string]$Dest, [string]$Id, [string]$Label)
+    if (Test-ExtractedOk $Dest $Id) { return }
+    if (Test-Path -LiteralPath $Dest) {
+        Write-BuildLog ($Label + " is not fully extracted (an earlier run was cut off, or the pinned version changed). Extracting it again.")
+    } else {
+        Write-BuildLog ("extracting " + $Label)
+    }
+    Expand-ZipTo -Zip $Zip -Dest $Dest
+    $utf8m = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText((Join-Path $Dest $script:ExtractMarker), $Id + "`n", $utf8m)
+}
+
+# build.ninja is written near the end of the CMake configure; a cut run can leave it half-written.
+# The marker is written only after cmake exited with 0.
+function Test-ConfigureDone {
+    param([string]$BuildDir)
+    return ((Test-Path -LiteralPath (Join-Path $BuildDir "build.ninja")) -and (Test-Path -LiteralPath (Join-Path $BuildDir ".terrasmash-configured")))
+}
+
+function Remove-NativeBuild {
+    # -Rebuild: compile everything again from the sources and the compiler that are already extracted
+    # (the upstream build and the bridge build go). The DLL that is there stays until the new one replaces it.
+    # -Clean (Everything): start the native build over: also the extracted melee-pc tree, the extracted
+    # compiler and the DLL with its files. The downloads (zips and Aurora archives) stay, and so does
+    # everything of Setup (stamps, converters, converted files) and the player's own HSDRaw.dll.
+    param([string]$WorkRoot, [string]$DataRoot, [switch]$Everything)
+    $targets = New-Object System.Collections.Generic.List[string]
+    foreach ($rel in @("build\b", "build\bridge-src", "build\melee-pc\build-win")) { $targets.Add((Join-Path $WorkRoot $rel)) }
+    if ($Everything) {
+        foreach ($rel in @("build\melee-pc", "build\melee-unpack", "build\melee-windows-native.cmake",
+                "toolchain\winlibs", "toolchain\python", "toolchain\pins.state")) {
+            $targets.Add((Join-Path $WorkRoot $rel))
+        }
+    }
+    foreach ($t in $targets) {
+        if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Recurse -Force }
+    }
+    if ($Everything) {
+        $nativeReal = Join-Path $DataRoot "native"
+        foreach ($name in @("melee_core.dll", "melee_core.dll.bak", "melee_core.dll.tmp", "melee_core.sha256", "melee_core.build.log", "melee_core.build-id")) {
+            $f = Join-Path $nativeReal $name
+            if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
+        }
+    }
 }
 
 function Find-GccExe {
@@ -673,17 +734,6 @@ try {
     Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
     Save-TerrasmashPointer -Path $dataRoot
 
-    if ($Clean) {
-        Write-Host "Cleaning build and the DLL. The downloaded toolchain stays."
-        $buildReal = Join-Path $dataRoot "build"
-        if (Test-Path -LiteralPath $buildReal) { Remove-Item -LiteralPath $buildReal -Recurse -Force }
-        $nativeReal = Join-Path $dataRoot "native"
-        foreach ($name in @("melee_core.dll", "melee_core.dll.bak", "melee_core.dll.tmp", "melee_core.sha256", "melee_core.build.log", "melee_core.build-id")) {
-            $p = Join-Path $nativeReal $name
-            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
-        }
-    }
-
     # Taken before anything is built: it describes the sources this run builds from.
     $buildId = Get-TerrasmashNativeFingerprint -RepoRoot $RepoRoot
 
@@ -718,6 +768,25 @@ try {
         Write-Host ("The data folder has spaces; the compiler and the build use " + $workRoot)
     }
 
+    if ($Clean) {
+        Write-BuildLog "Cleaning: the DLL, the native build and the extracted compiler. Downloads, Setup's own files and HSDRaw.dll stay."
+        Remove-NativeBuild -WorkRoot $workRoot -DataRoot $dataRoot -Everything
+    } elseif ($Rebuild) {
+        Write-BuildLog "Rebuild: compiling everything again. The extracted compiler and sources and the downloads are reused; the current DLL stays until the new one is ready."
+        Remove-NativeBuild -WorkRoot $workRoot -DataRoot $dataRoot
+    }
+
+    # The bridge checks some tables against the player's own main.dol (Setup extracts it in step 1).
+    # Say so now, not after the downloads and the compile.
+    $dolFound = $false
+    if (-not [string]::IsNullOrWhiteSpace($env:MELEE_DOL) -and (Test-Path -LiteralPath $env:MELEE_DOL)) { $dolFound = $true }
+    foreach ($rel in @("files\main.dol", "files\sys\main.dol")) {
+        if (Test-Path -LiteralPath (Join-Path $dataRoot $rel)) { $dolFound = $true }
+    }
+    if (-not $dolFound) {
+        throw ("STOP: main.dol was not found in " + (Join-Path $dataRoot "files") + ". This build checks some tables against the executable of your own disc, so the disc has to be extracted first. Run Setup-Terrasmash.bat (it extracts the disc, then builds), or set MELEE_DOL to the path of main.dol.")
+    }
+
     $letter = Mount-DataDrive -Target $workRoot
     if ($letter) {
         $script:SubstLetter = $letter
@@ -737,12 +806,8 @@ try {
     $winZip = Join-Path $dl "winlibs.zip"
     Save-GoodZip -Url $script:WinLibsUrl -Dest $winZip -Sha $script:WinLibsSha256 -Size ([int64]$script:WinLibsBytes) -ReuseLog "WinLibs zip reused (hash ok)." -BadPinMessage "the toolchain does not match the pin; not continuing."
     $winRoot = Join-Path $tc "winlibs"
+    Ensure-Extracted -Zip $winZip -Dest $winRoot -Id (Assert-ShaPin $script:WinLibsSha256 "WinLibs") -Label "WinLibs"
     $gcc = Find-GccExe $winRoot
-    if (-not $gcc) {
-        Write-BuildLog "extracting WinLibs"
-        Expand-ZipTo -Zip $winZip -Dest $winRoot
-        $gcc = Find-GccExe $winRoot
-    }
     if (-not $gcc -or -not (Test-Path -LiteralPath $gcc)) {
         throw "STOP: gcc not found. Antivirus may have quarantined the compiler. Restore the file and exclude the data folder. Not retrying."
     }
@@ -796,10 +861,7 @@ try {
         $pySha = [string]$script:PythonEmbedSha256
         Save-GoodZip -Url $script:PythonEmbedUrl -Dest $pyZip -Sha $pySha -Size 0 -ReuseLog "Python embed zip reused." -BadPinMessage "the Python zip does not match the pin; not continuing."
         $pythonExe = Join-Path $pyDir "python.exe"
-        if (-not (Test-Path -LiteralPath $pythonExe)) {
-            Write-BuildLog "extracting Python"
-            Expand-ZipTo -Zip $pyZip -Dest $pyDir
-        }
+        Ensure-Extracted -Zip $pyZip -Dest $pyDir -Id (Assert-ShaPin $pySha "Python") -Label "Python"
         $pyVer = Test-PythonExe $pythonExe
         if (-not $pyVer) { throw "STOP: the embedded Python does not start or is not 64-bit." }
         if ($pyVer -ne $script:PythonEmbedVersion) {
@@ -968,7 +1030,8 @@ try {
     Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
 
     $ninjaFile = Join-Path $buildWin "build.ninja"
-    if (-not (Test-Path -LiteralPath $ninjaFile)) {
+    if (-not (Test-ConfigureDone $buildWin)) {
+        if (Test-Path -LiteralPath $ninjaFile) { Write-BuildLog "The CMake configure of an earlier run was not confirmed complete. Configuring again." }
         Write-BuildLog "=== cmake"
         $cmakeArgs = @(
             "-S", (Convert-FwdPath $melee),
@@ -992,8 +1055,9 @@ try {
             }
             throw "STOP: cmake failed.`n$(Get-TextTail $cmakeBlob 40)"
         }
+        [System.IO.File]::WriteAllText((Join-Path $buildWin ".terrasmash-configured"), $script:MeleeCommit + "`n", $utf8)
     } else {
-        Write-BuildLog "cmake reused (build.ninja already exists)"
+        Write-BuildLog "cmake reused (the configure of an earlier run finished)"
     }
 
     Test-AuroraArchives -Root $buildWin -FileName "dawn-windows-amd64.tar.gz" -Sha $dawnSha -Label "Dawn" -CacheFile $cacheOf["dawn_prebuilt"]

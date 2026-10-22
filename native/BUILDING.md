@@ -22,14 +22,23 @@ Desde una consola, en la raíz del repo:
 Build-MeleeCore.bat
 Build-MeleeCore.bat -Root D:\Terrasmash
 Build-MeleeCore.bat -ChangeRoot
+Build-MeleeCore.bat -Rebuild
 Build-MeleeCore.bat -Clean
 ```
 
 `-Root` elige la carpeta y no pregunta. Si la ruta tiene espacios, va entre
-comillas. `-ChangeRoot` vuelve a preguntar. `-Clean` borra `build\` y la DLL
-(más `melee_core.dll.bak`, `melee_core.dll.tmp`, el log y el sha256) y deja
-el toolchain ya descargado. No se detiene ahí: sigue con el configure y la
-compilación.
+comillas. `-ChangeRoot` vuelve a preguntar. `-Rebuild` compila todo otra vez
+con el compilador y las fuentes que ya están extraídos: borra la compilación de
+melee-pc (`build-win`) y la del puente, y la DLL actual se queda hasta que la
+nueva está lista. `-Clean` empieza la parte nativa de cero: borra además el
+árbol de melee-pc, el compilador extraído (`toolchain\winlibs` y
+`toolchain\python`), `toolchain\pins.state` y la DLL con sus ficheros
+(`melee_core.dll.bak`, `.tmp`, el log, el sha256 y `melee_core.build-id`). Se
+quedan las descargas (`toolchain\downloads`), `HSDRaw.dll` y todo lo que escribe
+Setup (`build\stamps`, los conversores y los ficheros convertidos). Ni
+`-Rebuild` ni `-Clean` se detienen ahí: siguen con el configure y la
+compilación. Estas carpetas se borran donde viven el compilador y la
+compilación, que no es la carpeta de datos si su ruta tiene espacios (arriba).
 
 Con argumentos, el bat solo hace pausa si terminó con error. Un script que lo
 llame puede poner `TERRASMASH_NO_PAUSE=1` para que nunca espere.
@@ -121,7 +130,20 @@ definitivo solo aparece cuando el tamaño pineado (si el pin trae uno) y el
 SHA-256 cuadran. Si el fichero completo no cuadra, se borra el parcial y se
 para. Un corte de red no borra el parcial.
 
-`-Clean` no borra `toolchain\` ni `files\`.
+Un compilador (o el Python de reserva) ya extraído solo se reutiliza si la
+extracción terminó: lo último que se escribe es `.terrasmash-extracted`, con el
+SHA-256 del zip fijado. Sin ese fichero, o con otro hash, se extrae otra vez
+(gcc.exe está entre los primeros archivos del zip y las cabeceras entre los
+últimos, así que "hay un gcc.exe" no dice nada). Con el configure de CMake
+pasa lo mismo: `build-win\.terrasmash-configured` se escribe cuando `cmake`
+terminó con 0; sin él, `cmake` se ejecuta otra vez aunque exista `build.ninja`.
+
+`-Clean` no borra `toolchain\downloads` ni `files\`.
+
+La DLL guarda `native\melee_core.build-id`: un SHA-256 de `native\`,
+`scripts\native\` y los pines (con las variables de entorno que los cambian).
+Setup lo compara con el de su copia del repo y vuelve a ejecutar este bat si
+no coincide.
 
 Actualizar es volver a ejecutar el bat. Si el commit, el hash de WinLibs, el
 minor 50 y los tres SHA de Aurora (Dawn, SDL3 y nod) no cambiaron, `ninja`
