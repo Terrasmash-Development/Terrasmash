@@ -217,11 +217,39 @@ function Get-TerrasmashRootInline {
     return $chosen
 }
 
+function Get-TerrasmashTreeBytes {
+    # Bytes in the files under a folder (0 when it does not exist). Junctions and symlinks are not followed.
+    # Keep identical to the one in common\TerrasmashRoot.ps1.
+    param([string]$Path)
+    $total = [int64]0
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not [System.IO.Directory]::Exists($Path)) { return $total }
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($Path)
+    while ($stack.Count -gt 0) {
+        $dir = [string]$stack.Pop()
+        try {
+            foreach ($file in [System.IO.Directory]::GetFiles($dir)) {
+                try { $total += (New-Object System.IO.FileInfo $file).Length } catch { }
+            }
+            foreach ($sub in [System.IO.Directory]::GetDirectories($dir)) {
+                $attr = [System.IO.File]::GetAttributes($sub)
+                if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                $stack.Push($sub)
+            }
+        } catch { }
+    }
+    return $total
+}
+
 function Ensure-TerrasmashWritable {
+    # Creates the folders, proves it can write in each, and (when MinFreeBytes is not 0) checks the free space
+    # of the drive once: MinFreeBytes minus ExistingBytes (what is already on the disk and would not be written
+    # again), but never less than an eighth of MinFreeBytes.
     param(
         [Parameter(Mandatory)][string]$Path,
         [string[]]$Subdirs,
-        [int64]$MinFreeBytes
+        [int64]$MinFreeBytes,
+        [int64]$ExistingBytes = 0
     )
     if (-not (Test-Path -LiteralPath $Path)) {
         New-Item -ItemType Directory -Force -Path $Path | Out-Null
@@ -246,10 +274,14 @@ function Ensure-TerrasmashWritable {
     } catch {
         throw "STOP: could not measure the free space in that folder. Choose a local drive with -ChangeRoot."
     }
-    if ($free -lt $MinFreeBytes) {
-        $needGb = "{0:N1}" -f ($MinFreeBytes / 1GB)
-        $haveGb = "{0:N1}" -f ($free / 1GB)
-        throw "STOP: not enough free space. About $needGb GB is needed and there are $haveGb GB. That figure was not measured on a clean build; it is a margin. Free some space or choose another drive with -ChangeRoot."
+    if ($MinFreeBytes -gt 0) {
+        $need = [Math]::Max($MinFreeBytes - $ExistingBytes, [int64]($MinFreeBytes / 8))
+        if ($free -lt $need) {
+            $needGb = "{0:N1}" -f ($need / 1GB)
+            $haveGb = "{0:N1}" -f ($free / 1GB)
+            $driveName = [System.IO.Path]::GetPathRoot([System.IO.Path]::GetFullPath($Path))
+            throw "STOP: not enough free space on ${driveName}: $haveGb GiB free and about $needGb GiB are needed there (what is already in the folder counts). The figure is a margin, not a measurement. Free some space, or choose a folder on another drive with -ChangeRoot. TERRASMASH_MIN_FREE_BYTES changes the limit."
+        }
     }
 }
 

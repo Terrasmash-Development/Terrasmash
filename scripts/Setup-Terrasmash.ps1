@@ -26,6 +26,8 @@ $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'common\TerrasmashRoot.ps1')
 . (Join-Path $PSScriptRoot 'common\TModLoaderInstall.ps1')
 . (Join-Path $PSScriptRoot 'native\pins.ps1')
+# One free-space floor for both: the one of the native step (it needs the most), checked once in Resolve-TerrasmashRoot.
+$script:TerrasmashMinFreeBytes = [int64]$script:MinFreeBytes
 
 $script:RawDiscBytes = 1459978240
 $script:Partial = $false

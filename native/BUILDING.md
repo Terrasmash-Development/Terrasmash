@@ -171,9 +171,14 @@ anterior a `melee_core.dll`. Si no puede, el `STOP` incluye la ruta de
 Los mensajes de parada empiezan por `STOP:`.
 
 - No hay red: vuelve a ejecutar el bat. Un zip que ya pasó el hash se reutiliza.
-- Poco espacio: el script pide unos 8 GB libres en el disco de la carpeta de
-  datos. Esa cifra no está medida en una build limpia; es un margen. Se puede
-  cambiar con la variable de entorno `TERRASMASH_MIN_FREE_BYTES` (bytes).
+- Poco espacio: la comprobación se hace una sola vez, al empezar y antes de
+  descargar nada, y es la misma que hace Setup: unos 8 GiB libres en el disco de
+  la carpeta de datos, restando lo que esa carpeta ya contiene. Esa cifra no está
+  medida en una build limpia; es un margen (el compilador con sus descargas y la
+  compilación ocupan unos 1,7 GB medidos; el disco extraído, 1,46 GB). Si el
+  compilador y la compilación están en otro disco (ruta con espacios), se piden
+  además 3 GiB libres en ese disco. Se puede cambiar con la variable de entorno
+  `TERRASMASH_MIN_FREE_BYTES` (bytes).
 - El antivirus pone `gcc.exe` en cuarentena o lo deja abierto: restaura el
   fichero, excluye la carpeta de datos y vuelve a ejecutar. El script no
   reintenta un hash distinto ni un fichero en cuarentena.

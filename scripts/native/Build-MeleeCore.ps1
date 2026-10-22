@@ -731,7 +731,8 @@ try {
     if ($asciiProblem) {
         throw ("STOP: " + $asciiProblem + ". Run again with -Root <folder> or with -ChangeRoot.")
     }
-    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
+    # Only the write probe here; the free space is checked once, below, after -Clean/-Rebuild.
+    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes 0
     Save-TerrasmashPointer -Path $dataRoot
 
     # Taken before anything is built: it describes the sources this run builds from.
@@ -763,7 +764,7 @@ try {
         if (-not $workRoot) {
             throw "STOP: the compiler cannot work from a folder whose path has spaces ($dataRoot) and no space-free work folder was found. Run again with -ChangeRoot and choose a folder without spaces, for example D:\Terrasmash."
         }
-        Ensure-TerrasmashWritable -Path $workRoot -Subdirs @("toolchain", "build") -MinFreeBytes $script:MinFreeBytes
+        Ensure-TerrasmashWritable -Path $workRoot -Subdirs @("toolchain", "build") -MinFreeBytes 0
         Write-BuildLog ("The data folder has spaces; the compiler and the build use " + $workRoot)
         Write-Host ("The data folder has spaces; the compiler and the build use " + $workRoot)
     }
@@ -774,6 +775,19 @@ try {
     } elseif ($Rebuild) {
         Write-BuildLog "Rebuild: compiling everything again. The extracted compiler and sources and the downloads are reused; the current DLL stays until the new one is ready."
         Remove-NativeBuild -WorkRoot $workRoot -DataRoot $dataRoot
+    }
+
+    # The one free-space check of this run, before the first download. The data folder counts what it holds;
+    # the work folder (compiler and build) is on the same drive unless the data path has spaces.
+    $dataBytes = Get-TerrasmashTreeBytes $dataRoot
+    $workBytes = [int64]0
+    if ($workRoot -ne $dataRoot) { $workBytes = Get-TerrasmashTreeBytes $workRoot }
+    $sameDrive = [System.IO.Path]::GetPathRoot($workRoot).Equals([System.IO.Path]::GetPathRoot($dataRoot), [System.StringComparison]::OrdinalIgnoreCase)
+    $existingOnDataDrive = $dataBytes
+    if ($sameDrive) { $existingOnDataDrive += $workBytes }
+    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes -ExistingBytes $existingOnDataDrive
+    if ($workRoot -ne $dataRoot -and -not $sameDrive) {
+        Ensure-TerrasmashWritable -Path $workRoot -Subdirs @("toolchain", "build") -MinFreeBytes $script:NativeMinFreeBytes -ExistingBytes $workBytes
     }
 
     # The bridge checks some tables against the player's own main.dol (Setup extracts it in step 1).
@@ -801,7 +815,6 @@ try {
     $build = Join-Path $useRoot "build"
     $dl = Join-Path $tc "downloads"
     if (-not (Test-Path -LiteralPath $dl)) { New-Item -ItemType Directory -Force -Path $dl | Out-Null }
-    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
 
     $winZip = Join-Path $dl "winlibs.zip"
     Save-GoodZip -Url $script:WinLibsUrl -Dest $winZip -Sha $script:WinLibsSha256 -Size ([int64]$script:WinLibsBytes) -ReuseLog "WinLibs zip reused (hash ok)." -BadPinMessage "the toolchain does not match the pin; not continuing."
@@ -1027,7 +1040,6 @@ try {
     Write-BuildLog ("prebuilt Dawn " + $script:AuroraDawnUrl)
     Write-BuildLog ("prebuilt SDL3 " + $script:AuroraSdl3Url)
     Write-BuildLog ("prebuilt nod " + $script:AuroraNodUrl)
-    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
 
     $ninjaFile = Join-Path $buildWin "build.ninja"
     if (-not (Test-ConfigureDone $buildWin)) {
@@ -1086,7 +1098,6 @@ try {
         Write-BuildLog "libaurora_mtx.a copied to extern\aurora"
     }
 
-    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
     $bridge = Join-Path $build "bridge-src"
     Copy-BridgeSource -Repo $RepoRoot -Dest $bridge
     $bdir = Join-Path $build "b"

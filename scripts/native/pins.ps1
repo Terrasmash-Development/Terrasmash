@@ -20,10 +20,14 @@ $script:PythonEmbedVersion = "3.12.7"
 $script:PythonEmbedUrl = "https://www.python.org/ftp/python/$($script:PythonEmbedVersion)/python-$($script:PythonEmbedVersion)-embed-amd64.zip"
 $script:PythonEmbedSha256 = "0d57bb6cb078b74d23dbfe91f77d6780d45bed328911609f1f7ee2ba1606bf44"
 
-# g43: the measured free-space floor is unknown until a clean VM build.
-# Default applied here: 8 GiB on the volume that holds the player data root.
+# The one free-space floor of the whole install (Setup and this script), checked once before anything is
+# downloaded: 8 GiB on the drive of the player data root. The compiler, its downloads and the build take
+# about 1.7 GB (measured); the disc extract 1.46 GB; the converted files are not measured, so this is a
+# margin. What the data folder already holds is subtracted. NativeMinFreeBytes is the part for the compiler
+# and the build when they live on another drive than the data folder (a data path with spaces).
 # Override with TERRASMASH_MIN_FREE_BYTES (integer bytes).
 $script:MinFreeBytes = 8GB
+$script:NativeMinFreeBytes = 3GB
 $script:MtbMinor = 50
 
 # Windows x64, commit e833835, auto provider. melee-windows-native.cmake sets
@@ -51,7 +55,10 @@ if ($env:TERRASMASH_DAWN_SHA256) { $script:AuroraDawnSha256 = $env:TERRASMASH_DA
 if ($env:TERRASMASH_SDL3_SHA256) { $script:AuroraSdl3Sha256 = $env:TERRASMASH_SDL3_SHA256.Trim() }
 if ($env:TERRASMASH_NOD_SHA256) { $script:AuroraNodSha256 = $env:TERRASMASH_NOD_SHA256.Trim() }
 if ($env:TERRASMASH_ABSEIL_SHA256) { $script:AbseilSha256 = $env:TERRASMASH_ABSEIL_SHA256.Trim() }
-if ($env:TERRASMASH_MIN_FREE_BYTES) { $script:MinFreeBytes = [int64]$env:TERRASMASH_MIN_FREE_BYTES }
+if ($env:TERRASMASH_MIN_FREE_BYTES) {
+    $script:MinFreeBytes = [int64]$env:TERRASMASH_MIN_FREE_BYTES
+    if ($script:NativeMinFreeBytes -gt $script:MinFreeBytes) { $script:NativeMinFreeBytes = $script:MinFreeBytes }
+}
 
 # What decides the content of melee_core.dll: the native sources, these build scripts and the pins above
 # (with any environment override). Build-MeleeCore stores it next to the DLL when it finishes, and Setup

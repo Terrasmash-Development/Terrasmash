@@ -6,9 +6,12 @@
 # A direct run prints one line on the success stream: the absolute root. Messages go to the host.
 # Rules match the publish contract: pointer file, Enter = default, -Root, -ChangeRoot.
 
-$script:TerrasmashMinFreeBytes = 4294967296
-# 4 GiB. The raw disc image is 1459978240 bytes and the extract is the same order of size;
-# converter pictures sit on top. A measured minimum from a clean machine is not in the design notes yet.
+# The one free-space floor of the whole install, checked once, before anything is written: 8 GiB, which
+# covers the disc extract (1459978240 bytes), the converted pictures and models, and the compiler with its
+# downloads and build (about 1.7 GB measured). It is a margin, not a measurement of a clean machine.
+# Setup replaces it with $script:MinFreeBytes of scripts\native\pins.ps1, so TERRASMASH_MIN_FREE_BYTES
+# changes it everywhere; what the data folder already holds is subtracted (see Test-TerrasmashFreeSpace).
+$script:TerrasmashMinFreeBytes = 8GB
 
 $script:TerrasmashSubdirs = @(
     'native',
@@ -174,6 +177,29 @@ function Set-TerrasmashPointer {
     [System.IO.File]::WriteAllText($pointer, $Full + "`n", $utf8)
 }
 
+function Get-TerrasmashTreeBytes {
+    # Bytes in the files under a folder (0 when it does not exist). Junctions and symlinks are not followed.
+    param([string]$Path)
+    $total = [int64]0
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not [System.IO.Directory]::Exists($Path)) { return $total }
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($Path)
+    while ($stack.Count -gt 0) {
+        $dir = [string]$stack.Pop()
+        try {
+            foreach ($file in [System.IO.Directory]::GetFiles($dir)) {
+                try { $total += (New-Object System.IO.FileInfo $file).Length } catch { }
+            }
+            foreach ($sub in [System.IO.Directory]::GetDirectories($dir)) {
+                $attr = [System.IO.File]::GetAttributes($sub)
+                if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                $stack.Push($sub)
+            }
+        } catch { }
+    }
+    return $total
+}
+
 function Test-TerrasmashFreeSpace {
     param([Parameter(Mandatory = $true)][string]$Full)
     $root = [System.IO.Path]::GetPathRoot($Full)
@@ -186,9 +212,15 @@ function Test-TerrasmashFreeSpace {
         throw "Cannot measure the free space on $root."
     }
     if (-not $drive.IsReady) { throw "Drive $root is not ready." }
-    if ($drive.AvailableFreeSpace -lt $script:TerrasmashMinFreeBytes) {
-        throw ("Not enough free space on {0}: there are {1} bytes and at least {2} (4 GiB) are required. " +
-            "The disc extract takes about 1459978240 bytes, plus the converted images.") -f $root, $drive.AvailableFreeSpace, $script:TerrasmashMinFreeBytes
+    # What the data folder already holds is on the disk already: an update does not need the whole floor again.
+    $floor = [int64]$script:TerrasmashMinFreeBytes
+    $existing = Get-TerrasmashTreeBytes $Full
+    $need = [Math]::Max($floor - $existing, [int64]($floor / 8))
+    if ($drive.AvailableFreeSpace -lt $need) {
+        throw ("Not enough free space on {0}: {1:N1} GiB free and about {2:N1} GiB are needed there.`n" +
+            "A complete install needs about {3:N0} GiB free at the start: the extracted disc (1.5 GB), the converted pictures and models, " +
+            "and the compiler with its downloads and build (about 1.7 GB); what the data folder already holds counts.`n" +
+            "Free some space, or choose a folder on another drive with -ChangeRoot. TERRASMASH_MIN_FREE_BYTES changes the limit.") -f $root, ($drive.AvailableFreeSpace / 1GB), ($need / 1GB), ($floor / 1GB)
     }
 }
 
