@@ -118,10 +118,15 @@ function Get-TModLoaderInstall {
     throw ($where + ' Install tModLoader from Steam and run this file again. This script does not download anything.')
 }
 
-function Test-DotNetSdk {
+# The converters and the mod target net8.0, so the SDK has to be 8 or newer (6 and 7 stop with NETSDK1045).
+$script:MinDotNetSdkMajor = 8
+
+function Get-DotNetSdkVersions {
+    # The versions that `dotnet --list-sdks` reports for this dotnet.exe; empty when it has no SDK.
     param([string]$Exe)
-    if ([string]::IsNullOrWhiteSpace($Exe)) { return $false }
-    if (-not (Test-Path -LiteralPath $Exe)) { return $false }
+    $found = New-Object System.Collections.Generic.List[version]
+    if ([string]::IsNullOrWhiteSpace($Exe)) { return @() }
+    if (-not (Test-Path -LiteralPath $Exe)) { return @() }
     # Windows PowerShell 5.1 turns native stderr (2>&1) into a terminating error when
     # ErrorActionPreference is Stop. A warning from dotnet must mean "no SDK", not an abort.
     $ErrorActionPreference = 'Continue'
@@ -131,18 +136,29 @@ function Test-DotNetSdk {
         $out = @(& $Exe --list-sdks 2>&1)
         $code = $LASTEXITCODE
     } catch {
-        return $false
+        return @()
     }
-    if ($code -ne 0) { return $false }
+    if ($code -ne 0) { return @() }
     foreach ($line in $out) {
-        if ([string]$line -match '\d+\.\d+\.\d+') { return $true }
+        $m = [regex]::Match([string]$line, '^\s*(\d+)\.(\d+)\.(\d+)')
+        if ($m.Success) { $found.Add([version]($m.Groups[1].Value + '.' + $m.Groups[2].Value + '.' + $m.Groups[3].Value)) }
+    }
+    return $found.ToArray()
+}
+
+function Test-DotNetSdk {
+    param([string]$Exe)
+    foreach ($v in @(Get-DotNetSdkVersions $Exe)) {
+        if ($v.Major -ge $script:MinDotNetSdkMajor) { return $true }
     }
     return $false
 }
 
-function Get-DotNetSdk {
+function Get-DotNetCandidates {
+    # Every dotnet.exe worth asking: the one bundled with tModLoader first, then the ones on the PATH.
     param([string]$BundledExe)
-    if ($BundledExe -and (Test-DotNetSdk $BundledExe)) { return $BundledExe }
+    $list = New-Object System.Collections.Generic.List[string]
+    if ($BundledExe) { $list.Add($BundledExe) }
     $names = @()
     $ErrorActionPreference = 'Continue'
     try { $names = @(& where.exe dotnet 2>&1) } catch { $names = @() }
@@ -150,13 +166,45 @@ function Get-DotNetSdk {
         if ($exe -is [System.Management.Automation.ErrorRecord]) { continue }
         $path = ([string]$exe).Trim().Trim('"')
         if ([string]::IsNullOrWhiteSpace($path)) { continue }
-        if ($BundledExe -and $path -eq $BundledExe) { continue }
-        if (Test-DotNetSdk $path) { return $path }
+        if (-not $list.Contains($path)) { $list.Add($path) }
     }
     $cmd = $null
     try { $cmd = Get-Command dotnet -ErrorAction SilentlyContinue } catch { $cmd = $null }
-    if ($cmd -and (Test-DotNetSdk $cmd.Source)) { return $cmd.Source }
+    if ($cmd -and $cmd.Source -and -not $list.Contains([string]$cmd.Source)) { $list.Add([string]$cmd.Source) }
+    return $list.ToArray()
+}
+
+function Get-DotNetSdk {
+    param([string]$BundledExe)
+    foreach ($exe in @(Get-DotNetCandidates $BundledExe)) {
+        if (Test-DotNetSdk $exe) { return $exe }
+    }
     return $null
+}
+
+function Get-DotNetSdkReport {
+    # For the message when there is no usable SDK: which SDKs were found, if any.
+    param([string]$BundledExe)
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($exe in @(Get-DotNetCandidates $BundledExe)) {
+        $versions = @(Get-DotNetSdkVersions $exe)
+        if ($versions.Count -gt 0) { $parts.Add(('{0} ({1})' -f ($versions -join ', '), (Split-Path -Parent $exe))) }
+    }
+    if ($parts.Count -eq 0) {
+        return 'No .NET SDK was found on this PC. The dotnet folder inside tModLoader is only the runtime.'
+    }
+    return ('Only older .NET SDKs were found: ' + ($parts -join '; ') + '. The converters and the mod need version ' + $script:MinDotNetSdkMajor + ' or newer.')
+}
+
+function Get-DotNetSdkNote {
+    # A reminder, not an error. A newer SDK does not carry the .NET 8 targeting pack, so with only SDK 9 or 10
+    # the first build downloads it from NuGet (internet needed once). $null when an 8.x SDK or the pack is there.
+    param([string]$Exe)
+    $versions = @(Get-DotNetSdkVersions $Exe)
+    foreach ($v in $versions) { if ($v.Major -eq 8) { return $null } }
+    $packs = Join-Path (Split-Path -Parent $Exe) 'packs\Microsoft.NETCore.App.Ref'
+    if ((Test-Path -LiteralPath $packs) -and @(Get-ChildItem -LiteralPath $packs -Directory -Filter '8.*' -ErrorAction SilentlyContinue).Count -gt 0) { return $null }
+    return ('Only .NET SDK ' + ($versions -join ', ') + ' was found. The converters and the mod target net8.0, so the first build downloads the .NET 8 targeting pack from NuGet and needs an internet connection once. Installing the .NET 8 SDK avoids that.')
 }
 
 function Test-TModLoaderRunning {

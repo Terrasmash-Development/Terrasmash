@@ -212,10 +212,17 @@ function Find-HsdScripts {
 function Invoke-Tool {
     param([string]$DotNet, [string]$Dll, [string[]]$Arguments)
     # The converters target .NET 8; Major lets them run on a newer runtime when only .NET 9/10 is installed.
+    # Only for this call: the variable must not stay in the environment of the later steps.
+    $oldRoll = $env:DOTNET_ROLL_FORWARD
     $env:DOTNET_ROLL_FORWARD = 'Major'
-    # Out-Host: show the converter's own output and errors (they were swallowed before).
-    & $DotNet $Dll @Arguments | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "$([System.IO.Path]::GetFileName($Dll)) exited with code $LASTEXITCODE" }
+    try {
+        # Out-Host: show the converter's own output and errors (they were swallowed before).
+        & $DotNet $Dll @Arguments | Out-Host
+        $code = $LASTEXITCODE
+    } finally {
+        $env:DOTNET_ROLL_FORWARD = $oldRoll
+    }
+    if ($code -ne 0) { throw "$([System.IO.Path]::GetFileName($Dll)) exited with code $code" }
 }
 
 function Build-Converter {
@@ -523,10 +530,13 @@ function Invoke-Setup {
         }
         if (-not $hsd -or -not $sdk) {
             Write-Step 'The engine DLL, if step 2 finished, is already built. The screens and models are not: HSDRaw.dll or the dotnet SDK is missing.'
+            if ($install -and -not $sdk) { Write-Step (Get-DotNetSdkReport $install.DotNet) }
             Write-Step 'Place HSDRaw.dll at <data>\toolchain\HSDRaw.dll or pass -HsdRaw <path>, install the .NET 8 SDK, and run again.'
             Write-Step 'No installation is attempted.'
             $script:Partial = $true
         } else {
+            $sdkNote = Get-DotNetSdkNote $sdk
+            if ($sdkNote) { Write-Step $sdkNote }
             $tools = Join-Path $script:RepoRoot 'source\tools'
             $jobs = @(
                 @{ Name = 'css'; Csproj = (Join-Path $tools 'css_convert\CssConvert.csproj'); Out = (Join-Path $data 'css'); Marker = 'convert_log.txt'; Args = @('--disc', $files, '--out', (Join-Path $data 'css')) },

@@ -208,7 +208,7 @@ That asks once where the generated files should live, then runs the other two sc
 
 - Windows, 64-bit. No administrator account.
 - Terraria and tModLoader from Steam, on the 2026.08 line (the mod is built with `TML_2026_08`). The script finds the Steam library from the registry and `libraryfolders.vdf`, including a library on another drive. It does not download tModLoader.
-- The .NET 8 SDK. `dotnet build` needs an SDK. The `dotnet` folder inside tModLoader is the runtime used to pack the mod, not an SDK.
+- The .NET 8 SDK (version 8 or newer; SDK 6 and 7 are refused with a message). `dotnet build` needs an SDK. The `dotnet` folder inside tModLoader is the runtime used to pack the mod, not an SDK. With only SDK 9 or 10 installed the first build also downloads the .NET 8 targeting pack from NuGet, so it needs an internet connection once; the script says so.
 - Python 3.8 or newer, available as `py -3` or `python`. Used to read your disc image. The script does not download Python.
 - Your own legitimate *Super Smash Bros. Melee* disc, NTSC-U 1.02. The image must be an uncompressed ISO or GCM whose header says `GALE01` and whose version byte is `0x02`, and the file must be 1,459,978,240 bytes. Compressed images (`.rvz`, `.ciso`, `.gcz`, `.wia`, `.wbfs`, `.nkit`) are refused. There is no download link.
 - `HSDRaw.dll` from [HSDLib](https://github.com/Ploaj/HSDLib) (Ploaj, MIT), if you want the character-select screen, HUD, stage select, results, and models. Pass `-HsdRaw` with its path, or copy it to `<data>\toolchain\HSDRaw.dll`. Pose art also needs HSDLib's `HSDRawViewer\Scripts\command_fighter.yml` and `command_controls.yml` next to that library. Without them the result signs are still converted and the poses are skipped.

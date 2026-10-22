@@ -214,8 +214,10 @@ function Invoke-BuildTerrasmash {
 
     $sdk = Get-DotNetSdk $install.DotNet
     if (-not $sdk) {
-        throw 'There is no .NET 8 SDK. The dotnet that ships with tModLoader is only the runtime. Without the SDK the mod is not packaged: the BuildMod target needs dotnet build and then -eac and -define. Install the .NET 8 SDK (the same net8.0 TargetFramework as tMLMod.targets) and run again.'
+        throw ((Get-DotNetSdkReport $install.DotNet) + ' Without the SDK the mod is not packaged: the BuildMod target needs dotnet build and then -eac and -define. Install the .NET 8 SDK (the same net8.0 TargetFramework as tMLMod.targets) and run again.')
     }
+    $sdkNote = Get-DotNetSdkNote $sdk
+    if ($sdkNote) { Write-Step $sdkNote }
 
     if (Test-Path -LiteralPath $dest) {
         Remove-Item -LiteralPath $dest -Recurse -Force
