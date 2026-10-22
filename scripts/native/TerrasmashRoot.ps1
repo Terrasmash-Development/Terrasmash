@@ -23,8 +23,46 @@ function Get-TerrasmashSaveDir {
     return [System.IO.Path]::Combine((Get-TerrasmashDocumentsDir), 'My Games', 'Terraria', 'tModLoader')
 }
 
+# The engine takes the data folder as an ANSI string and the host passes only plain ASCII (code points up to
+# 127, under 1024 bytes). With any other character the engine does not start in the game.
+# Keep these functions identical to the ones in common\TerrasmashRoot.ps1.
+$script:TerrasmashMaxRootChars = 150
+
+function Test-TerrasmashAscii {
+    param([string]$Text)
+    if ($null -eq $Text) { return $true }
+    foreach ($ch in $Text.ToCharArray()) {
+        if ([int]$ch -gt 127) { return $false }
+    }
+    return $true
+}
+
+function Get-TerrasmashAsciiSuggestion {
+    $drive = [string]$env:SystemDrive
+    if ($drive.Length -lt 2) { $drive = 'C:' }
+    return ($drive.TrimEnd('\') + '\Terrasmash')
+}
+
 function Get-TerrasmashDefaultRoot {
-    return (Join-Path (Get-TerrasmashSaveDir) "Terrasmash")
+    # Under the tModLoader save folder, unless that path has a non-ASCII character (a user name with an accent).
+    $standard = Join-Path (Get-TerrasmashSaveDir) "Terrasmash"
+    if ((Test-TerrasmashAscii $standard) -and $standard.Length -le $script:TerrasmashMaxRootChars) { return $standard }
+    return (Get-TerrasmashAsciiSuggestion)
+}
+
+function Get-TerrasmashRootAsciiProblem {
+    # $null when the folder name is fine for the engine; otherwise the reason, in one sentence.
+    param([string]$Path)
+    if (-not (Test-TerrasmashAscii $Path)) {
+        return ("the data folder path has characters outside plain ASCII (accents, symbols or letters of another alphabet): " + $Path +
+            ". The game engine cannot open such a path. Choose a short folder with only the letters A-Z, digits and common punctuation, for example " +
+            (Get-TerrasmashAsciiSuggestion))
+    }
+    if ($Path.Length -gt $script:TerrasmashMaxRootChars) {
+        return ("the data folder path is too long (" + $Path.Length + " characters; the limit is " + $script:TerrasmashMaxRootChars + "): " + $Path +
+            ". Choose a short folder, for example " + (Get-TerrasmashAsciiSuggestion))
+    }
+    return $null
 }
 
 function Get-TerrasmashPointerPath {
@@ -98,6 +136,10 @@ function Read-TerrasmashChoice {
         Write-Host "Terrasmash data folder."
         Write-Host "  Enter = the default:"
         Write-Host "  $DefaultRoot"
+        $standardRoot = Join-Path (Get-TerrasmashSaveDir) "Terrasmash"
+        if ($DefaultRoot -ne $standardRoot) {
+            Write-Host "  (Not ${standardRoot}: the engine cannot open a path with accents or other non-ASCII characters, so a plain folder is suggested.)"
+        }
         Write-Host "  Type an absolute path, or * to open the folder picker."
         $answer = Read-Host "Path"
         if ([string]::IsNullOrWhiteSpace($answer)) { return $DefaultRoot }
@@ -109,7 +151,14 @@ function Read-TerrasmashChoice {
                 Write-Host "The picker could not be opened. Type the path."
                 continue
             }
-            if ($picked) { return $picked }
+            if ($picked) {
+                $pickedProblem = Get-TerrasmashRootAsciiProblem $picked
+                if ($pickedProblem) {
+                    Write-Host ("Cannot use it: " + $pickedProblem)
+                    continue
+                }
+                return $picked
+            }
             Write-Host "Picker cancelled."
             continue
         }
@@ -118,7 +167,13 @@ function Read-TerrasmashChoice {
                 Write-Host "Use an absolute path, for example D:\Terrasmash."
                 continue
             }
-            return [System.IO.Path]::GetFullPath($answer)
+            $typedFull = [System.IO.Path]::GetFullPath($answer)
+            $asciiProblem = Get-TerrasmashRootAsciiProblem $typedFull
+            if ($asciiProblem) {
+                Write-Host ("Cannot use it: " + $asciiProblem)
+                continue
+            }
+            return $typedFull
         } catch {
             Write-Host "That path is not valid."
         }

@@ -47,8 +47,43 @@ function Get-TerrasmashPointerPath {
     return [System.IO.Path]::Combine((Get-TerrasmashSaveDir), 'Terrasmash.root.txt')
 }
 
-function Get-TerrasmashDefaultRoot {
+# The engine takes the data folder as an ANSI string and the host passes only plain ASCII (code points up to
+# 127, under 1024 bytes). With any other character the engine does not start in the game. The length limit
+# keeps the longest file Setup writes below the 260 characters that .NET Framework file calls accept.
+$script:TerrasmashMaxRootChars = 150
+
+function Test-TerrasmashAscii {
+    param([string]$Text)
+    if ($null -eq $Text) { return $true }
+    foreach ($ch in $Text.ToCharArray()) {
+        if ([int]$ch -gt 127) { return $false }
+    }
+    return $true
+}
+
+function Get-TerrasmashAsciiSuggestion {
+    # A folder at the root of the system drive: short and plain ASCII on every Windows.
+    $drive = [string]$env:SystemDrive
+    if ($drive.Length -lt 2) { $drive = 'C:' }
+    return ($drive.TrimEnd('\') + '\Terrasmash')
+}
+
+function Get-TerrasmashStandardRoot {
     return [System.IO.Path]::Combine((Get-TerrasmashSaveDir), 'Terrasmash')
+}
+
+function Get-TerrasmashDefaultRoot {
+    # The usual default sits under the tModLoader save folder. When that path has a non-ASCII character
+    # (a user name with an accent) the engine could not read it, so an ASCII folder is offered instead.
+    $standard = Get-TerrasmashStandardRoot
+    if ((Test-TerrasmashAscii $standard) -and $standard.Length -le $script:TerrasmashMaxRootChars) { return $standard }
+    return (Get-TerrasmashAsciiSuggestion)
+}
+
+function Test-TerrasmashInteractive {
+    $interactive = $true
+    try { $interactive = -not [Console]::IsInputRedirected } catch { $interactive = $true }
+    return $interactive
 }
 
 function Write-TerrasmashHost {
@@ -82,6 +117,37 @@ function Test-TerrasmashRootAllowed {
     if ([string]::Equals($Full, $mods.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
     if ($Full -match '(?i)\\ModSources(\\|$)') { return $false }
     return $true
+}
+
+function Test-TerrasmashInsideRepo {
+    # Same rule as native\TerrasmashRoot.ps1: the data folder must not be the source code or inside it.
+    param([string]$Path, [string]$RepoRoot)
+    if ([string]::IsNullOrWhiteSpace($RepoRoot) -or [string]::IsNullOrWhiteSpace($Path)) { return $false }
+    $p = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
+    $r = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\')
+    if ($p.Equals($r, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    return $p.StartsWith($r + '\', [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-TerrasmashRootProblem {
+    # $null when the folder can be used; otherwise the sentence that says why not (and what to do).
+    param([string]$Full, [string]$RepoRoot)
+    if (-not (Test-TerrasmashRootAllowed $Full)) {
+        return 'That folder cannot be used: it is the tModLoader Mods folder or it is inside ModSources. Choose another one.'
+    }
+    if (-not (Test-TerrasmashAscii $Full)) {
+        return ("The data folder path has characters outside plain ASCII (accents, symbols or letters of another alphabet):`n  {0}`n" +
+            "The game engine reads the data folder as plain text and cannot open such a path, so the engine would not start in the game.`n" +
+            "Choose a folder whose full path uses only the letters A-Z, digits, spaces and common punctuation, for example {1}") -f $Full, (Get-TerrasmashAsciiSuggestion)
+    }
+    if ($Full.Length -gt $script:TerrasmashMaxRootChars) {
+        return ("The data folder path is too long ({0} characters; the limit is {1}):`n  {2}`nChoose a shorter one, for example {3}") -f $Full.Length, $script:TerrasmashMaxRootChars, $Full, (Get-TerrasmashAsciiSuggestion)
+    }
+    if (Test-TerrasmashInsideRepo -Path $Full -RepoRoot $RepoRoot) {
+        return ("The data folder must be outside the Terrasmash source code folder, and this one is inside it:`n  {0}`n" +
+            "Choose another folder, for example {1}") -f $Full, (Get-TerrasmashAsciiSuggestion)
+    }
+    return $null
 }
 
 function Read-TerrasmashPointer {
@@ -127,10 +193,9 @@ function Test-TerrasmashFreeSpace {
 }
 
 function Initialize-TerrasmashRoot {
-    param([Parameter(Mandatory = $true)][string]$Full)
-    if (-not (Test-TerrasmashRootAllowed $Full)) {
-        throw 'That folder cannot be used: it is the tModLoader Mods folder or it is inside ModSources. Choose another one.'
-    }
+    param([Parameter(Mandatory = $true)][string]$Full, [string]$RepoRoot)
+    $problem = Get-TerrasmashRootProblem $Full $RepoRoot
+    if ($problem) { throw $problem }
     try {
         [System.IO.Directory]::CreateDirectory($Full) | Out-Null
     } catch {
@@ -181,6 +246,10 @@ function Read-TerrasmashChoice {
     Write-TerrasmashHost ''
     Write-TerrasmashHost 'Terrasmash data folder (DLL, extracted disc, converted images).'
     Write-TerrasmashHost "Default (Enter): $default"
+    $standard = Get-TerrasmashStandardRoot
+    if ($default -ne $standard) {
+        Write-TerrasmashHost "  (Not ${standard}: the engine cannot open a path with accents or other non-ASCII characters, so a plain folder is suggested.)"
+    }
     if ($Current -and $Current -ne $default) {
         Write-TerrasmashHost "Current: $Current  (type current to keep it)"
     }
@@ -207,16 +276,17 @@ function Resolve-TerrasmashRoot {
     param(
         [string]$Root,
         [switch]$ChangeRoot,
-        [switch]$Quiet
+        [switch]$Quiet,
+        [string]$RepoRoot
     )
     if ($Quiet) { $script:TerrasmashQuiet = $true }
     $chosen = $null
+    $explicit = $false
     if (-not [string]::IsNullOrWhiteSpace($Root)) {
         $chosen = $Root
+        $explicit = $true
     } elseif ($ChangeRoot) {
-        $interactive = $true
-        try { $interactive = -not [Console]::IsInputRedirected } catch { $interactive = $true }
-        if (-not $interactive) {
+        if (-not (Test-TerrasmashInteractive)) {
             throw '-Root <path> is required when there is no console. -ChangeRoot only asks if you can type.'
         }
         $chosen = Read-TerrasmashChoice (Read-TerrasmashPointer)
@@ -229,19 +299,33 @@ function Resolve-TerrasmashRoot {
         # because it was invalid already printed a line; do not ask again.
         if ($havePointer) {
             $chosen = $fromPointer
+        } elseif (Test-TerrasmashInteractive) {
+            $chosen = Read-TerrasmashChoice $default
         } else {
-            $interactive = $true
-            try { $interactive = -not [Console]::IsInputRedirected } catch { $interactive = $true }
-            if ($interactive) {
-                $chosen = Read-TerrasmashChoice $default
-            } else {
-                $chosen = $default
-            }
+            $chosen = $default
         }
     }
     $full = Get-TerrasmashFullPath $chosen
     if (-not $full) { throw "Invalid data path: $chosen" }
-    Initialize-TerrasmashRoot $full
+    # Refuse a folder the engine cannot use before anything is extracted or downloaded. A typed or saved
+    # folder is asked for again (up to 5 times) when there is a console; -Root is never replaced silently.
+    $problem = Get-TerrasmashRootProblem $full $RepoRoot
+    $attempts = 0
+    while ($problem -and -not $explicit -and $attempts -lt 5 -and (Test-TerrasmashInteractive)) {
+        $attempts++
+        Write-TerrasmashHost ''
+        Write-TerrasmashHost $problem
+        $chosen = Read-TerrasmashChoice (Get-TerrasmashDefaultRoot)
+        $again = Get-TerrasmashFullPath $chosen
+        if (-not $again) {
+            $problem = "Invalid data path: $chosen"
+            continue
+        }
+        $full = $again
+        $problem = Get-TerrasmashRootProblem $full $RepoRoot
+    }
+    if ($problem) { throw ($problem + "`nRun again with -Root <folder> or with -ChangeRoot.") }
+    Initialize-TerrasmashRoot $full $RepoRoot
     Set-TerrasmashPointer $full
     Write-TerrasmashHost "Data folder: $full"
     return $full

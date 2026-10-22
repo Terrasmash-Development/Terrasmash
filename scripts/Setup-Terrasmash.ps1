@@ -316,7 +316,7 @@ function Invoke-Setup {
     # PowerShell would then treat every $Iso read as that local.
     $imagePath = $script:Iso
     Write-Step 'Terrasmash: player setup'
-    $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot
+    $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot -RepoRoot $script:RepoRoot
     $script:DataRootForTemp = $data
     $files = Join-Path $data 'files'
     $dll = Join-Path $data 'native\melee_core.dll'

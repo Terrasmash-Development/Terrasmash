@@ -666,6 +666,10 @@ try {
     if (Test-TerrasmashInsideRepo -Path $dataRoot -RepoRoot $RepoRoot) {
         throw "STOP: the data folder must be outside the source code. Choose another one with -ChangeRoot."
     }
+    $asciiProblem = Get-TerrasmashRootAsciiProblem $dataRoot
+    if ($asciiProblem) {
+        throw ("STOP: " + $asciiProblem + ". Run again with -Root <folder> or with -ChangeRoot.")
+    }
     Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
     Save-TerrasmashPointer -Path $dataRoot
 
