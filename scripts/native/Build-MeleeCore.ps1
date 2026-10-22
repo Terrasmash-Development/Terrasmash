@@ -779,9 +779,9 @@ try {
 
     # The one free-space check of this run, before the first download. The data folder counts what it holds;
     # the work folder (compiler and build) is on the same drive unless the data path has spaces.
-    $dataBytes = Get-TerrasmashTreeBytes $dataRoot
+    $dataBytes = Get-TerrasmashOwnBytes $dataRoot
     $workBytes = [int64]0
-    if ($workRoot -ne $dataRoot) { $workBytes = Get-TerrasmashTreeBytes $workRoot }
+    if ($workRoot -ne $dataRoot) { $workBytes = Get-TerrasmashOwnBytes $workRoot }
     $sameDrive = [System.IO.Path]::GetPathRoot($workRoot).Equals([System.IO.Path]::GetPathRoot($dataRoot), [System.StringComparison]::OrdinalIgnoreCase)
     $existingOnDataDrive = $dataBytes
     if ($sameDrive) { $existingOnDataDrive += $workBytes }

@@ -65,10 +65,39 @@ function Test-TerrasmashAscii {
 }
 
 function Get-TerrasmashAsciiSuggestion {
-    # A folder at the root of the system drive: short and plain ASCII on every Windows.
+    # A folder at the root of the system drive: short and plain ASCII on every Windows. It is not the
+    # repository itself (a clone at C:\Terrasmash): then the next name is used.
     $drive = [string]$env:SystemDrive
     if ($drive.Length -lt 2) { $drive = 'C:' }
-    return ($drive.TrimEnd('\') + '\Terrasmash')
+    $repo = $script:TerrasmashRepoRoot
+    if ([string]::IsNullOrWhiteSpace($repo)) { $repo = $script:RepoRoot }
+    $cand = $null
+    foreach ($leaf in @('Terrasmash', 'TerrasmashData', 'TerrasmashFiles')) {
+        $cand = $drive.TrimEnd('\') + '\' + $leaf
+        if (-not (Test-TerrasmashInsideRepo -Path $cand -RepoRoot $repo)) { return $cand }
+    }
+    return $cand
+}
+
+function Test-TerrasmashUnderOneDrive {
+    # With OneDrive folder backup the Documents folder, and everything below it, is uploaded to the cloud.
+    param([string]$Path)
+    foreach ($name in @('OneDrive', 'OneDriveConsumer', 'OneDriveCommercial')) {
+        $base = [Environment]::GetEnvironmentVariable($name)
+        if ([string]::IsNullOrWhiteSpace($base)) { continue }
+        if ($Path.StartsWith($base.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
+function Get-TerrasmashStandardRootProblem {
+    # Why the usual default (under the tModLoader save folder) should not be offered, or $null when it is fine.
+    param([string]$Standard)
+    if (-not (Test-TerrasmashAscii $Standard)) { return 'the engine cannot open a path with accents or other non-ASCII characters' }
+    if ($Standard.Length -gt $script:TerrasmashMaxRootChars) { return 'the path is too long' }
+    if ($Standard.StartsWith('\\')) { return 'it is on a network share' }
+    if (Test-TerrasmashUnderOneDrive $Standard) { return 'it is inside OneDrive, which would upload several GB of game data' }
+    return $null
 }
 
 function Get-TerrasmashStandardRoot {
@@ -76,11 +105,13 @@ function Get-TerrasmashStandardRoot {
 }
 
 function Get-TerrasmashDefaultRoot {
-    # The usual default sits under the tModLoader save folder. When that path has a non-ASCII character
-    # (a user name with an accent) the engine could not read it, so an ASCII folder is offered instead.
+    # The usual default sits under the tModLoader save folder. A plain local folder is offered instead when
+    # that path has a non-ASCII character (the engine could not read it), is too long, is on a network share
+    # (no free-space check, no drive letter) or is inside OneDrive (several GB of game data would be uploaded).
+    # The pointer file stays in the tModLoader folder either way, so the mod finds the data.
     $standard = Get-TerrasmashStandardRoot
-    if ((Test-TerrasmashAscii $standard) -and $standard.Length -le $script:TerrasmashMaxRootChars) { return $standard }
-    return (Get-TerrasmashAsciiSuggestion)
+    if (Get-TerrasmashStandardRootProblem $standard) { return (Get-TerrasmashAsciiSuggestion) }
+    return $standard
 }
 
 function Test-TerrasmashInteractive {
@@ -200,6 +231,16 @@ function Get-TerrasmashTreeBytes {
     return $total
 }
 
+function Get-TerrasmashOwnBytes {
+    # Bytes under the folders that Terrasmash itself creates in a data or work folder, not under whatever else
+    # the player keeps in the folder they picked (D:\Games, D:\).
+    param([string]$Root)
+    $total = [int64]0
+    $names = @($script:TerrasmashSubdirs | ForEach-Object { ([string]$_).Split('\')[0] } | Select-Object -Unique)
+    foreach ($name in $names) { $total += Get-TerrasmashTreeBytes (Join-Path $Root $name) }
+    return $total
+}
+
 function Test-TerrasmashFreeSpace {
     param([Parameter(Mandatory = $true)][string]$Full)
     $root = [System.IO.Path]::GetPathRoot($Full)
@@ -214,7 +255,13 @@ function Test-TerrasmashFreeSpace {
     if (-not $drive.IsReady) { throw "Drive $root is not ready." }
     # What the data folder already holds is on the disk already: an update does not need the whole floor again.
     $floor = [int64]$script:TerrasmashMinFreeBytes
-    $existing = Get-TerrasmashTreeBytes $Full
+    $existing = Get-TerrasmashOwnBytes $Full
+    # With spaces in the data path Build-MeleeCore keeps the compiler and the build in %LOCALAPPDATA%\Terrasmash\work;
+    # on this drive they are on the disk already too.
+    if ($Full -match '\s' -and -not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $work = Join-Path $env:LOCALAPPDATA 'Terrasmash\work'
+        if ([System.IO.Path]::GetPathRoot($work).Equals($root, [System.StringComparison]::OrdinalIgnoreCase)) { $existing += Get-TerrasmashOwnBytes $work }
+    }
     $need = [Math]::Max($floor - $existing, [int64]($floor / 8))
     if ($drive.AvailableFreeSpace -lt $need) {
         throw ("Not enough free space on {0}: {1:N1} GiB free and about {2:N1} GiB are needed there.`n" +
@@ -279,8 +326,9 @@ function Read-TerrasmashChoice {
     Write-TerrasmashHost 'Terrasmash data folder (DLL, extracted disc, converted images).'
     Write-TerrasmashHost "Default (Enter): $default"
     $standard = Get-TerrasmashStandardRoot
-    if ($default -ne $standard) {
-        Write-TerrasmashHost "  (Not ${standard}: the engine cannot open a path with accents or other non-ASCII characters, so a plain folder is suggested.)"
+    $why = Get-TerrasmashStandardRootProblem $standard
+    if ($why) {
+        Write-TerrasmashHost "  (Not ${standard}: $why, so this plain local folder is suggested.)"
     }
     if ($Current -and $Current -ne $default) {
         Write-TerrasmashHost "Current: $Current  (type current to keep it)"
@@ -312,6 +360,7 @@ function Resolve-TerrasmashRoot {
         [string]$RepoRoot
     )
     if ($Quiet) { $script:TerrasmashQuiet = $true }
+    if (-not [string]::IsNullOrWhiteSpace($RepoRoot)) { $script:TerrasmashRepoRoot = $RepoRoot }
     $chosen = $null
     $explicit = $false
     if (-not [string]::IsNullOrWhiteSpace($Root)) {

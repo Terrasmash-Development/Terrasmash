@@ -53,7 +53,10 @@ La primera vez el script pregunta dónde guardar los datos.
 
 - Enter deja la carpeta predeterminada:
   `Documents\My Games\Terraria\tModLoader\Terrasmash` (la carpeta Documentos real
-  del usuario, aunque OneDrive la tenga en otro sitio)
+  del usuario, aunque OneDrive la tenga en otro sitio). Si esa ruta tiene acentos,
+  es demasiado larga, está en un recurso de red o dentro de OneDrive (se subirían
+  varios GB), se ofrece `C:\Terrasmash` en su lugar (`C:\TerrasmashData` si el
+  propio repo está en `C:\Terrasmash`). El puntero sigue en la carpeta de tModLoader.
 - Una ruta absoluta escrita a mano también vale.
 - `*` abre el selector de carpetas.
 - Sin consola interactiva y sin `-Root`, se usa la predeterminada.
