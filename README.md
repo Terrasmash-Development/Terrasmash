@@ -226,11 +226,20 @@ The script refuses a folder that is tModLoader's `Mods` folder or anything insid
 ### What the scripts do
 
 1. The disc step checks the header (`GALE01`, version byte `0x02`). It does not compare a hash list. It extracts a flat file tree into `<data>\files` with `source\tools\extract_iso.py`, including `main.dol`. English sound banks go to `<data>\audio_us\audio\us`.
-2. `Build-MeleeCore.bat -Root <data>` builds `native\melee_core.dll`. It needs `<data>\files\main.dol` from step 1 (a few math tables are verified against your own executable). It runs on plain Windows: no WSL, no Git and no compiler installed; it downloads its own pinned, hash-checked toolchain into the data folder. A DLL that is already there is left as it is.
+2. `Build-MeleeCore.bat -Root <data>` builds `native\melee_core.dll`. It needs `<data>\files\main.dol` from step 1 (a few math tables are verified against your own executable). It runs on plain Windows: no WSL, no Git and no compiler installed; it downloads its own pinned, hash-checked toolchain into the data folder. A DLL that is already there is left as it is only when it was built from the same native sources and pinned versions as this copy of the repository (a record of that sits next to it, `native\melee_core.build-id`); otherwise it is built again, reusing the compiler that was downloaded.
 3. The converters write CSS, HUD, stage select, results, and models under the data folder. Each converter is built under `<data>\build\converters`. Each one is skipped when its output is already there for this same disc. `source\tools\GENERATE.md`, when it exists, is the list of table generators. This script does not invent command lines for tools that are not in the repository.
 4. `Build-Terrasmash.bat` copies `source\` to `<data>\build\MeleeTerraria` (that folder name is the internal mod name) and packs `MeleeTerraria.tmod` into your tModLoader `Mods` folder, using tModLoader's own `BuildMod` target. Close tModLoader first, including a server. The script never edits `enabled.json`. After it finishes, open tModLoader, go to Mods, and enable **Melee Terraria**.
 
 A second run skips a step that is already done. `-Rebuild` runs all four steps again.
+
+### Updating
+
+To move to a newer version, download the new version of this repository again (or `git pull`) and run `Setup-Terrasmash.bat` again. Close tModLoader first. It finds your data folder (`Terrasmash.root.txt`) and your disc image on its own, so it does not ask you again. What it keeps and what it redoes:
+
+- The extracted disc (`<data>\files`) and the downloaded compiler (`<data>\toolchain`) are kept.
+- `melee_core.dll` is built again when the native sources, the build scripts or their pinned versions are not the ones it was built from. A `melee_core.dll` made by an older version of these scripts has no such record and is built again once. That build reuses the compiler, so it is shorter than the first one. If nothing native changed, the DLL is left alone.
+- The mod is packed again when the code is newer than the installed `MeleeTerraria.tmod`. A ZIP keeps the date of the commit on its files, so if you built an older version after the newer one was published and the mod still looks old, run `Build-Terrasmash.bat -Rebuild`.
+- `-Rebuild` repeats the four steps from the start, including the DLL.
 
 ### Time and disk
 

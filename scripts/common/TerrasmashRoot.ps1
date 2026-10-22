@@ -331,6 +331,77 @@ function Resolve-TerrasmashRoot {
     return $full
 }
 
+function Get-TerrasmashTreeHash {
+    # SHA-256 (hex) over the relative names and the contents of the files under the given folders or files.
+    # Line endings are normalised in text files, so a ZIP and a git checkout of the same version agree.
+    # Used to tell whether sources changed since something was built from them.
+    param(
+        [Parameter(Mandatory = $true)][string]$BaseDir,
+        [Parameter(Mandatory = $true)][string[]]$Paths,
+        [string[]]$SkipDirNames = @('.git', '.vs', 'bin', 'obj', '__pycache__'),
+        [string[]]$SkipExtensions = @('.md'),
+        [string]$Salt = ''
+    )
+    $skipDirs = @{}
+    foreach ($n in $SkipDirNames) { $skipDirs[$n.ToLowerInvariant()] = $true }
+    $skipExt = @{}
+    foreach ($n in $SkipExtensions) { $skipExt[$n.ToLowerInvariant()] = $true }
+    $binaryExt = @{}
+    foreach ($n in @('.dll', '.exe', '.a', '.o', '.obj', '.png', '.bin', '.dat', '.zip', '.gz', '.pyc', '.pdb')) { $binaryExt[$n] = $true }
+    $base = [System.IO.Path]::GetFullPath($BaseDir).TrimEnd('\') + '\'
+    $names = New-Object System.Collections.Generic.List[string]
+    $fulls = New-Object System.Collections.Generic.List[string]
+    foreach ($rel in $Paths) {
+        $start = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($base, $rel))
+        $files = New-Object System.Collections.Generic.List[string]
+        if ([System.IO.File]::Exists($start)) {
+            $files.Add($start)
+        } elseif ([System.IO.Directory]::Exists($start)) {
+            $stack = New-Object System.Collections.Stack
+            $stack.Push($start)
+            while ($stack.Count -gt 0) {
+                $dir = [string]$stack.Pop()
+                foreach ($sub in [System.IO.Directory]::GetDirectories($dir)) {
+                    if ($skipDirs.ContainsKey([System.IO.Path]::GetFileName($sub).ToLowerInvariant())) { continue }
+                    $stack.Push($sub)
+                }
+                foreach ($file in [System.IO.Directory]::GetFiles($dir)) {
+                    if ($skipExt.ContainsKey([System.IO.Path]::GetExtension($file).ToLowerInvariant())) { continue }
+                    $files.Add($file)
+                }
+            }
+        }
+        foreach ($file in $files) {
+            $name = $file
+            if ($file.StartsWith($base, [System.StringComparison]::OrdinalIgnoreCase)) { $name = $file.Substring($base.Length) }
+            $names.Add($name.Replace('\', '/'))
+            $fulls.Add($file)
+        }
+    }
+    $keys = $names.ToArray()
+    $paths2 = $fulls.ToArray()
+    [System.Array]::Sort($keys, $paths2, [System.StringComparer]::Ordinal)
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $head = $utf8.GetBytes('tree-hash-v1' + "`n" + $Salt + "`n")
+        [void]$sha.TransformBlock($head, 0, $head.Length, $null, 0)
+        for ($i = 0; $i -lt $keys.Length; $i++) {
+            $bytes = [System.IO.File]::ReadAllBytes($paths2[$i])
+            if (-not $binaryExt.ContainsKey([System.IO.Path]::GetExtension($paths2[$i]).ToLowerInvariant())) {
+                $bytes = $utf8.GetBytes($utf8.GetString($bytes).Replace("`r`n", "`n"))
+            }
+            $label = $utf8.GetBytes($keys[$i] + "`n" + $bytes.Length + "`n")
+            [void]$sha.TransformBlock($label, 0, $label.Length, $null, 0)
+            [void]$sha.TransformBlock($bytes, 0, $bytes.Length, $null, 0)
+        }
+        [void]$sha.TransformFinalBlock((New-Object byte[] 0), 0, 0)
+        return ([System.BitConverter]::ToString($sha.Hash) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
 if ($MyInvocation.InvocationName -ne '.') {
     $script:TerrasmashQuiet = $false
     $rootArg = $null

@@ -678,11 +678,14 @@ try {
         $buildReal = Join-Path $dataRoot "build"
         if (Test-Path -LiteralPath $buildReal) { Remove-Item -LiteralPath $buildReal -Recurse -Force }
         $nativeReal = Join-Path $dataRoot "native"
-        foreach ($name in @("melee_core.dll", "melee_core.dll.bak", "melee_core.dll.tmp", "melee_core.sha256", "melee_core.build.log")) {
+        foreach ($name in @("melee_core.dll", "melee_core.dll.bak", "melee_core.dll.tmp", "melee_core.sha256", "melee_core.build.log", "melee_core.build-id")) {
             $p = Join-Path $nativeReal $name
             if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
         }
     }
+
+    # Taken before anything is built: it describes the sources this run builds from.
+    $buildId = Get-TerrasmashNativeFingerprint -RepoRoot $RepoRoot
 
     $logDir = Join-Path $dataRoot "build\logs"
     if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
@@ -1067,6 +1070,8 @@ try {
     }
     $shaLine = $result.Sha256 + "  melee_core.dll`n"
     [System.IO.File]::WriteAllText((Join-Path $nativeDir "melee_core.sha256"), $shaLine, $utf8)
+    # Setup compares this with the fingerprint of the checkout it runs from and rebuilds when they differ.
+    [System.IO.File]::WriteAllText((Join-Path $nativeDir "melee_core.build-id"), $buildId + "`n", $utf8)
     $short = "BUILD OK`r`n" +
         "commit " + $script:MeleeCommit + "`r`n" +
         "gcc: " + $gccLine + "`r`n" +
@@ -1074,7 +1079,7 @@ try {
         "exports " + $result.ExportCount + "`r`n" +
         "bytes " + $result.Bytes + "`r`n" +
         "sha256 " + $result.Sha256 + "`r`n" +
-        "To uninstall, delete toolchain, build and native\melee_core.dll (plus melee_core.dll.bak, melee_core.sha256 and melee_core.build.log) inside the data folder. Do not delete files. Do not uninstall WSL. There is no entry in Add or remove programs.`r`n"
+        "To uninstall, delete toolchain, build and native\melee_core.dll (plus melee_core.dll.bak, melee_core.sha256, melee_core.build-id and melee_core.build.log) inside the data folder. Do not delete files. Do not uninstall WSL. There is no entry in Add or remove programs.`r`n"
     [System.IO.File]::WriteAllText((Join-Path $nativeDir "melee_core.build.log"), $short, $utf8)
     Write-BuildLog "BUILD OK"
     Write-BuildLog ("DLL " + $finalDll)

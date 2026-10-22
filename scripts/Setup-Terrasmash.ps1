@@ -25,6 +25,7 @@ $ErrorActionPreference = 'Stop'
 $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'common\TerrasmashRoot.ps1')
 . (Join-Path $PSScriptRoot 'common\TModLoaderInstall.ps1')
+. (Join-Path $PSScriptRoot 'native\pins.ps1')
 
 $script:RawDiscBytes = 1459978240
 $script:Partial = $false
@@ -311,6 +312,24 @@ function Test-ModelLayoutCurrent {
     return (Read-Stamp $DataRoot 'models.txt') -eq (Get-ModelLayoutStampValue $ExtractToken)
 }
 
+function Get-NativeRebuildReason {
+    # $null when melee_core.dll exists and was built from the native sources and pins of this checkout.
+    # Otherwise the sentence that says why step 2 runs. A DLL from an older version of these scripts has
+    # no record and is rebuilt once: nothing says what it was built from.
+    param([string]$DataRoot, [string]$Dll)
+    if (-not (Test-Path -LiteralPath $Dll)) { return 'melee_core.dll is not built yet.' }
+    $idFile = Join-Path $DataRoot 'native\melee_core.build-id'
+    $have = ''
+    if ([System.IO.File]::Exists($idFile)) { $have = ([System.IO.File]::ReadAllText($idFile)).Trim() }
+    if ([string]::IsNullOrWhiteSpace($have)) {
+        return 'melee_core.dll has no build record (it comes from an older version of these scripts). It is rebuilt once so that it matches this version.'
+    }
+    if ($have -ne (Get-TerrasmashNativeFingerprint -RepoRoot $script:RepoRoot)) {
+        return 'The native sources or their pinned versions changed since melee_core.dll was built. It is rebuilt (the downloaded compiler is reused).'
+    }
+    return $null
+}
+
 function Invoke-Setup {
     # $imagePath is a copy of the -Iso argument. Do not assign to $Iso in this function:
     # PowerShell would then treat every $Iso read as that local.
@@ -376,11 +395,14 @@ function Invoke-Setup {
 
     Write-Step ''
     Write-Step '[2/4] Native engine (Build-MeleeCore.bat)'
+    $nativeWhy = $null
+    if (-not $SkipDll -and -not $Rebuild) { $nativeWhy = Get-NativeRebuildReason $data $dll }
     if ($SkipDll) {
         Write-Step 'Step skipped (-SkipDll).'
-    } elseif ((Test-Path -LiteralPath $dll) -and -not $Rebuild) {
-        Write-Step "Already done: $dll. Step skipped. Use -Rebuild to repeat."
+    } elseif (-not $Rebuild -and -not $nativeWhy) {
+        Write-Step "Already done: $dll (built from these native sources). Step skipped. Use -Rebuild to repeat."
     } else {
+        if ($nativeWhy -and (Test-Path -LiteralPath $dll)) { Write-Step $nativeWhy }
         $bat = Join-Path $script:RepoRoot 'Build-MeleeCore.bat'
         if (-not (Test-Path -LiteralPath $bat)) {
             throw 'Build-MeleeCore.bat was not found next to this file. That step builds melee_core.dll. Cannot continue step 2.'

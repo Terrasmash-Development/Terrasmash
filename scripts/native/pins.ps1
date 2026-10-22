@@ -53,6 +53,29 @@ if ($env:TERRASMASH_NOD_SHA256) { $script:AuroraNodSha256 = $env:TERRASMASH_NOD_
 if ($env:TERRASMASH_ABSEIL_SHA256) { $script:AbseilSha256 = $env:TERRASMASH_ABSEIL_SHA256.Trim() }
 if ($env:TERRASMASH_MIN_FREE_BYTES) { $script:MinFreeBytes = [int64]$env:TERRASMASH_MIN_FREE_BYTES }
 
+# What decides the content of melee_core.dll: the native sources, these build scripts and the pins above
+# (with any environment override). Build-MeleeCore stores it next to the DLL when it finishes, and Setup
+# rebuilds the DLL when the stored value differs from the one of the checkout it runs from.
+# Needs Get-TerrasmashTreeHash from scripts\common\TerrasmashRoot.ps1.
+function Get-TerrasmashNativeFingerprint {
+    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+    if (-not (Get-Command Get-TerrasmashTreeHash -ErrorAction SilentlyContinue)) {
+        throw 'Get-TerrasmashTreeHash is missing: scripts\common\TerrasmashRoot.ps1 was not loaded.'
+    }
+    $salt = @(
+        'native-fingerprint-1',
+        $script:WinLibsUrl, $script:WinLibsSha256, [string]$script:WinLibsBytes,
+        $script:MeleeCommit, $script:MeleeZipUrl, $script:MeleeZipSha256,
+        $script:PythonEmbedVersion, $script:PythonEmbedUrl, $script:PythonEmbedSha256,
+        [string]$script:MtbMinor,
+        $script:AuroraDawnUrl, $script:AuroraDawnSha256,
+        $script:AuroraSdl3Url, $script:AuroraSdl3Sha256,
+        $script:AuroraNodUrl, $script:AuroraNodSha256,
+        $script:AbseilUrl, $script:AbseilSha256
+    ) -join "`n"
+    return (Get-TerrasmashTreeHash -BaseDir $RepoRoot -Paths @('native', 'scripts\native') -Salt $salt)
+}
+
 # Configure-time FetchContent on the Windows package path (auto provider).
 # AllowVar: the declare stores ${AURORA_*_PACKAGE_URL}; VersionText must still
 # be the current argument in AuroraDependencyVersions.cmake. Other hashes are
