@@ -234,13 +234,13 @@ A second run skips a step that is already done. `-Rebuild` runs all four steps a
 
 ### Updating
 
-To move to a newer version, download the new version of this repository again (or `git pull`) and run `Setup-Terrasmash.bat` again. Close tModLoader first. It finds your data folder (`Terrasmash.root.txt`) and your disc image on its own, so it does not ask you again. What it keeps and what it redoes:
+To move to a newer version, download the new version of this repository again (or `git pull`) and run `Setup-Terrasmash.bat` again. Close tModLoader first. It finds your data folder (`Terrasmash.root.txt`) on its own and does not ask for it again. It needs the disc image only to extract the disc or the English audio again, and it uses the path it remembers if the image is still there; if you moved or deleted the image, the files already extracted and the English audio already made from that disc are kept, and `-Iso <image>` is only needed to redo them. What it keeps and what it redoes:
 
-- The extracted disc (`<data>\files`) and the downloaded compiler (`<data>\toolchain`) are kept.
+- The extracted disc (`<data>\files`) and the downloaded compiler files are kept: the zips in `toolchain\downloads`, under `<data>` or, when the data path has spaces, under `%LOCALAPPDATA%\Terrasmash\work`. The first time after this update the compiler is extracted again from the saved download (nothing is downloaded again).
 - `melee_core.dll` is built again when the native sources, the build scripts or their pinned versions are not the ones it was built from. A `melee_core.dll` made by an older version of these scripts has no such record and is built again once. That build reuses the compiler, so it is shorter than the first one. If nothing native changed, the DLL is left alone.
 - The mod is packed again when its code (or your tModLoader version) is not the one the installed `MeleeTerraria.tmod` was packed from; a record of that is kept in `<data>\build\mod-fingerprint.txt`. File dates are not used: a ZIP gives every file the date of its commit.
 - Each converter runs again when its own code changed or the disc image changed; otherwise it is skipped.
-- `-Rebuild` repeats the four steps from the start, including the DLL. It reuses the disc image path it remembers, so it does not ask for the image again.
+- `-Rebuild` repeats the four steps from the start, including the DLL. It reuses the disc image path it remembers while the image is still there.
 
 ### Time and disk
 

@@ -379,6 +379,20 @@ function Test-ConverterCurrent {
     return $saved -eq (Get-ConverterStampValue $name $ExtractToken $Variant)
 }
 
+function Update-LegacyAudioStamp {
+    # The audio banks come from the disc image, not from files\, so redoing them needs the image, which the
+    # player may have moved or deleted since. A stamp from before the converter hash existed holds just the
+    # extract token: when it matches, the audio was made from this disc and is kept, and the stamp is rewritten
+    # in the new format. (The other converters read files\ and are redone after an update, on purpose.)
+    param([string]$DataRoot, [string]$Marker, [string]$ExtractToken)
+    if ($script:Rebuild) { return $false }
+    if ([string]::IsNullOrWhiteSpace($ExtractToken)) { return $false }
+    if (-not (Test-Path -LiteralPath $Marker)) { return $false }
+    if ((Read-Stamp $DataRoot 'audio.txt') -ne $ExtractToken) { return $false }
+    Write-Stamp $DataRoot 'audio.txt' (Get-ConverterStampValue 'audio' $ExtractToken)
+    return $true
+}
+
 function Get-ConverterStampValue {
     # "conv-<hash of the converter sources>[|variant]|<extract token>"
     param([string]$Name, [string]$ExtractToken, [string]$Variant = '')
@@ -533,6 +547,8 @@ function Invoke-Setup {
         $sem = Join-Path $audio 'audio\us\smash2.sem'
         if (Test-ConverterCurrent $data 'audio.txt' $sem $extractToken) {
             Write-Step "English audio already present: $sem"
+        } elseif (Update-LegacyAudioStamp $data $sem $extractToken) {
+            Write-Step "English audio already present: $sem (made from this disc by an earlier version; stamp updated)"
         } elseif (-not $python) {
             Write-Step 'Without Python the English audio is not extracted.'
         } else {
@@ -541,8 +557,13 @@ function Invoke-Setup {
                 if ($saved) { $imagePath = ($saved -split '\|', 2)[0] }
             }
             if ([string]::IsNullOrWhiteSpace($imagePath) -or -not (Test-Path -LiteralPath $imagePath -PathType Leaf)) {
-                Write-Step 'The image path for the English audio is not known. Pass -Iso to repeat only that step.'
-                $script:Partial = $true
+                if ((Test-Path -LiteralPath $sem) -and -not $Rebuild) {
+                    # The files are there and the image is not: keep them, and say how to redo them.
+                    Write-Step "The English audio extractor changed, but the disc image is no longer at its remembered path. The audio already in $audio is kept; pass -Iso <image> to extract it again."
+                } else {
+                    Write-Step 'The image path for the English audio is not known. Pass -Iso to repeat only that step.'
+                    $script:Partial = $true
+                }
             } else {
                 try {
                     $audioScript = Join-Path $script:RepoRoot 'source\tools\sound_extract\extract_audio_us.py'

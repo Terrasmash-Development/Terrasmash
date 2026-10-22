@@ -237,13 +237,13 @@ Una segunda ejecución omite los pasos ya hechos. `-Rebuild` repite los cuatro.
 
 ### Actualizar
 
-Para pasar a una versión más nueva, descarga de nuevo el repositorio (o haz `git pull`) y vuelve a ejecutar `Setup-Terrasmash.bat`. Cierra tModLoader antes. Encuentra solo tu carpeta de datos (`Terrasmash.root.txt`) y tu imagen de disco, así que no vuelve a preguntar. Qué conserva y qué rehace:
+Para pasar a una versión más nueva, descarga de nuevo el repositorio (o haz `git pull`) y vuelve a ejecutar `Setup-Terrasmash.bat`. Cierra tModLoader antes. Encuentra solo tu carpeta de datos (`Terrasmash.root.txt`) y no vuelve a preguntarla. Solo necesita la imagen del disco para volver a extraer el disco o el audio en inglés, y usa la ruta que recuerda si la imagen sigue ahí; si la moviste o la borraste, los archivos ya extraídos y el audio en inglés ya hecho con ese disco se conservan, y `-Iso <imagen>` solo hace falta para rehacerlos. Qué conserva y qué rehace:
 
-- El disco extraído (`<datos>\files`) y el compilador descargado (`<datos>\toolchain`) se conservan.
+- El disco extraído (`<datos>\files`) y los archivos descargados del compilador se conservan: los zips de `toolchain\downloads`, bajo `<datos>` o, si la ruta de datos tiene espacios, bajo `%LOCALAPPDATA%\Terrasmash\work`. La primera vez tras esta actualización el compilador se extrae otra vez desde la descarga guardada (no se descarga nada de nuevo).
 - `melee_core.dll` se compila otra vez cuando las fuentes nativas, los scripts de compilación o sus versiones fijadas no son los de su compilación. Una `melee_core.dll` hecha por una versión anterior de estos scripts no tiene ese registro y se compila otra vez una vez. Esa compilación reutiliza el compilador, así que es más corta que la primera. Si no cambió nada nativo, la DLL se deja como está.
 - El mod se empaqueta otra vez cuando su código (o tu versión de tModLoader) no es el de la que se empaquetó el `MeleeTerraria.tmod` instalado; el registro está en `<datos>\build\mod-fingerprint.txt`. No se usan las fechas de los archivos: un ZIP da a cada archivo la fecha de su commit.
 - Cada conversor se ejecuta otra vez cuando cambió su propio código o cambió la imagen del disco; si no, se omite.
-- `-Rebuild` repite los cuatro pasos desde el principio, DLL incluida. Reutiliza la ruta de la imagen del disco que recuerda, así que no vuelve a pedirla.
+- `-Rebuild` repite los cuatro pasos desde el principio, DLL incluida. Reutiliza la ruta de la imagen del disco que recuerda mientras la imagen siga ahí.
 
 ### Tiempo y disco
 
