@@ -39,7 +39,11 @@ The exact AttrCli flags beyond that MODLOG line are unknown. Setup should produc
 
 ## Combat data root (bury, port colours, NPC sleep)
 
-Setup executes this command from any working directory. It reads common combat
+Setup executes this command from the `source` directory. A line that starts with
+`python` runs with the Python that Setup found (`py -3` or `python`), not through
+`cmd.exe`, so paths with accents or spaces and a `python` that is only the Microsoft
+Store shortcut are not a problem. Setup shows the output of the line and stops that
+step, with the exit code, when it fails. It reads common combat
 values, particle commands, sleep scripts and the start animation from the player's
 archives. It writes a complete recipe matching CombatDiscData's sleep keys.
 Unsupported or corrupt archives fail without replacing the previous output.

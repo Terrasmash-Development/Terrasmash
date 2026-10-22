@@ -243,33 +243,85 @@ function Test-StubSource {
     return $false
 }
 
+function Split-GenerateLine {
+    # "program arg arg ..." -> the words. A word between double quotes stays one word. The line is split
+    # before the {tokens} are filled in, so a value with spaces stays one argument.
+    # The caller must not wrap the call in @(): the comma keeps a one-word line an array.
+    param([string]$Line)
+    $words = New-Object System.Collections.Generic.List[string]
+    foreach ($m in [regex]::Matches($Line, '"([^"]*)"|\S+')) {
+        if ($m.Groups[1].Success) { $words.Add($m.Groups[1].Value) } else { $words.Add($m.Value) }
+    }
+    return ,($words.ToArray())
+}
+
+function Invoke-GeneratorCommand {
+    # Runs one program with its arguments (no cmd.exe, no batch file), from $WorkDir, and shows its output
+    # and errors. Python is told to use UTF-8 for its output, and the console is read as UTF-8 meanwhile, so
+    # accents in the paths neither break the call nor garble the text. Returns the exit code.
+    param([string]$File, [string[]]$Arguments, [string]$WorkDir)
+    # 2>&1 together with ErrorAction Stop would abort on the first line the tool writes to stderr.
+    $ErrorActionPreference = 'Continue'
+    $oldEncoding = $null
+    try {
+        $oldEncoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    } catch { $oldEncoding = $null }
+    $oldUtf8 = $env:PYTHONUTF8
+    $oldIo = $env:PYTHONIOENCODING
+    $env:PYTHONUTF8 = '1'
+    $env:PYTHONIOENCODING = 'utf-8'
+    Push-Location -LiteralPath $WorkDir
+    try {
+        # The empty pipeline closes the tool's stdin, so a tool that waits for input cannot hang Setup.
+        @() | & $File @Arguments 2>&1 | ForEach-Object { Write-Host ([string]$_) }
+        return $LASTEXITCODE
+    } finally {
+        Pop-Location
+        $env:PYTHONUTF8 = $oldUtf8
+        $env:PYTHONIOENCODING = $oldIo
+        if ($oldEncoding) { try { [Console]::OutputEncoding = $oldEncoding } catch { } }
+    }
+}
+
 function Invoke-GenerateMd {
-    param([string]$Doc, [hashtable]$Tokens)
+    # Runs the commands of GENERATE.md that are complete (no <placeholders>). A line that starts with
+    # python (or py) runs with the interpreter Setup already found, the same one as the other steps, not a
+    # literal "python" that may be the Microsoft Store shortcut. Not isolated (-I): the generators import their
+    # neighbours (gen_combat_data.py imports gen_common).
+    param([string]$Doc, [hashtable]$Tokens, $Python)
     if (-not (Test-Path -LiteralPath $Doc)) { return $false }
     $text = [System.IO.File]::ReadAllText($Doc)
     $ran = $false
+    # GENERATE.md lines with relative paths are written from source\ (tools/..., Common/...).
+    $srcDir = Join-Path $script:RepoRoot 'source'
     foreach ($raw in ($text -split "`r`n|`n|`r")) {
         $line = $raw.Trim()
         if ($line -match '^```') { continue }
         if ($line -notmatch '^(python|py|dotnet)\b') { continue }
-        $cmd = $line
-        foreach ($key in @($Tokens.Keys)) {
-            $val = [string]$Tokens[$key]
-            if ($val -match '[\s&]') { $val = '"' + ($val -replace '"', '') + '"' }
-            $cmd = $cmd.Replace('{' + $key + '}', $val)
+        if ($line -match '[<>]') { continue }
+        $words = Split-GenerateLine $line
+        $args2 = New-Object System.Collections.Generic.List[string]
+        for ($k = 1; $k -lt $words.Count; $k++) {
+            $w = $words[$k]
+            foreach ($key in @($Tokens.Keys)) { $w = $w.Replace('{' + $key + '}', [string]$Tokens[$key]) }
+            $args2.Add($w)
         }
-        if ($cmd -match '[<>]') { continue }
-        Write-Step "GENERATE.md: $cmd"
-        # PowerShell 5.1 re-quotes a native argument that holds quotes and spaces, so cmd.exe would
-        # see \" and split paths like "Documents\My Games". Run the line from a small .cmd file instead.
-        $genDir = Join-Path $script:DataRootForTemp 'build'
-        if (-not (Test-Path -LiteralPath $genDir)) { New-Item -ItemType Directory -Force -Path $genDir | Out-Null }
-        $genCmd = Join-Path $genDir 'generate_step.cmd'
-        # GENERATE.md lines with relative paths are written from source\ (tools/..., Common/...).
-        $srcDir = Join-Path $script:RepoRoot 'source'
-        [System.IO.File]::WriteAllText($genCmd, "@echo off`r`ncd /d `"$srcDir`"`r`n" + $cmd + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
-        & cmd.exe /d /c $genCmd
-        if ($LASTEXITCODE -ne 0) { throw "GENERATE.md exited with code $LASTEXITCODE ($cmd)" }
+        $program = $words[0]
+        $shown = $program + ' ' + ($args2 -join ' ')
+        Write-Step "GENERATE.md: $shown"
+        if ($program -match '^(python|py)$') {
+            if (-not $Python) { throw 'GENERATE.md needs Python and none was found.' }
+            # "py -3 script.py": the -3 is already in the interpreter Setup chose.
+            if ($program -eq 'py' -and $args2.Count -gt 0 -and $args2[0] -match '^-3(\.\d+)?$') { $args2.RemoveAt(0) }
+            $file = $Python.File
+            $all = @($Python.Pre) + @('-X', 'utf8', '-B') + $args2.ToArray()
+        } else {
+            $file = $program
+            $all = $args2.ToArray()
+        }
+        $code = Invoke-GeneratorCommand -File $file -Arguments $all -WorkDir $srcDir
+        if ($code -ne 0) { throw "GENERATE.md step failed with exit code $code ($shown). Its own messages are above." }
         $ran = $true
     }
     return $ran
@@ -336,7 +388,6 @@ function Invoke-Setup {
     $imagePath = $script:Iso
     Write-Step 'Terrasmash: player setup'
     $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot -RepoRoot $script:RepoRoot
-    $script:DataRootForTemp = $data
     $files = Join-Path $data 'files'
     $dll = Join-Path $data 'native\melee_core.dll'
 
@@ -566,7 +617,7 @@ function Invoke-Setup {
             if (-not $python) {
                 Write-Step 'Without Python, GENERATE.md and gen_common.py are not run.'
             } elseif (Test-Path -LiteralPath $genDoc) {
-                $ranDoc = Invoke-GenerateMd $genDoc $tokens
+                $ranDoc = Invoke-GenerateMd $genDoc $tokens $python
                 if (-not $ranDoc) { Write-Step 'GENERATE.md has no executable lines (python/dotnet). Continuing with gen_common.py if the source is a stub.' }
             } else {
                 Write-Step 'source\tools\GENERATE.md is missing. The output of the move generators is not invented.'
