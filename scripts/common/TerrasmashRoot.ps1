@@ -24,11 +24,23 @@ $script:TerrasmashSubdirs = @(
     'build'
 )
 
-function Get-TerrasmashSaveDir {
-    if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
-        throw 'USERPROFILE is empty. The pointer file has nowhere fixed to live.'
+function Get-TerrasmashDocumentsDir {
+    # The real Documents folder. With OneDrive folder backup (or a relocated Documents) it is not
+    # %USERPROFILE%\Documents, and tModLoader saves under [Environment]::GetFolderPath('MyDocuments').
+    # Keep this function identical in common\TerrasmashRoot.ps1, common\TModLoaderInstall.ps1 and native\TerrasmashRoot.ps1.
+    $docs = $null
+    try { $docs = [Environment]::GetFolderPath('MyDocuments') } catch { $docs = $null }
+    if ([string]::IsNullOrWhiteSpace($docs)) {
+        if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+            throw 'Cannot find the Documents folder: USERPROFILE is empty.'
+        }
+        $docs = [System.IO.Path]::Combine($env:USERPROFILE, 'Documents')
     }
-    return [System.IO.Path]::Combine($env:USERPROFILE, 'Documents', 'My Games', 'Terraria', 'tModLoader')
+    return $docs
+}
+
+function Get-TerrasmashSaveDir {
+    return [System.IO.Path]::Combine((Get-TerrasmashDocumentsDir), 'My Games', 'Terraria', 'tModLoader')
 }
 
 function Get-TerrasmashPointerPath {

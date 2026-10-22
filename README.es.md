@@ -218,7 +218,7 @@ Pregunta una vez dónde guardar lo generado y después llama a los otros dos scr
 
 ### Carpeta de datos
 
-La primera vez pregunta dónde poner la DLL, el disco extraído y los archivos convertidos. Enter deja la predeterminada: una carpeta `Terrasmash` dentro del directorio de guardado de tModLoader (`Documents\My Games\Terraria\tModLoader\Terrasmash`). Escribe una ruta, o escribe `browse` (o `*`) para abrir la ventana de carpetas. Cancelar esa ventana pide la ruta por escrito; Enter en esa pregunta deja la predeterminada.
+La primera vez pregunta dónde poner la DLL, el disco extraído y los archivos convertidos. Enter deja la predeterminada: una carpeta `Terrasmash` dentro del directorio de guardado de tModLoader (`Documents\My Games\Terraria\tModLoader\Terrasmash`; "Documents" es tu carpeta Documentos real, aunque OneDrive la tenga en otro sitio). Escribe una ruta, o escribe `browse` (o `*`) para abrir la ventana de carpetas. Cancelar esa ventana pide la ruta por escrito; Enter en esa pregunta deja la predeterminada.
 
 La elección queda en `Terrasmash.root.txt`, en ese mismo directorio de tModLoader (una línea, la ruta absoluta). Las veces siguientes se reutiliza. `-ChangeRoot` vuelve a preguntar. `-Root <ruta>` no pregunta (por ejemplo, desde otro script).
 

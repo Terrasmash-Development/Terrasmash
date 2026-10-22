@@ -37,14 +37,15 @@ Con argumentos, el bat no hace pausa al final.
 La primera vez el script pregunta dónde guardar los datos.
 
 - Enter deja la carpeta predeterminada:
-  `%USERPROFILE%\Documents\My Games\Terraria\tModLoader\Terrasmash`
+  `Documents\My Games\Terraria\tModLoader\Terrasmash` (la carpeta Documentos real
+  del usuario, aunque OneDrive la tenga en otro sitio)
 - Una ruta absoluta escrita a mano también vale.
 - `*` abre el selector de carpetas.
 - Sin consola interactiva y sin `-Root`, se usa la predeterminada.
 
 La elección se guarda en una sola línea UTF-8 en:
 
-`%USERPROFILE%\Documents\My Games\Terraria\tModLoader\Terrasmash.root.txt`
+`Documents\My Games\Terraria\tModLoader\Terrasmash.root.txt` (la misma carpeta Documentos)
 
 Las veces siguientes se reutiliza. `-ChangeRoot` la cambia.
 

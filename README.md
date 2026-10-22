@@ -215,7 +215,7 @@ That asks once where the generated files should live, then runs the other two sc
 
 ### Data folder
 
-The first run asks where to put the DLL, the extracted disc, and the converted files. Press Enter to keep the default, which is a `Terrasmash` folder under your tModLoader save directory (`Documents\My Games\Terraria\tModLoader\Terrasmash`). Type a path, or type `browse` (or `*`) to open a folder window. Cancelling the window asks you to type the path; press Enter on that question to keep the default.
+The first run asks where to put the DLL, the extracted disc, and the converted files. Press Enter to keep the default, which is a `Terrasmash` folder under your tModLoader save directory (`Documents\My Games\Terraria\tModLoader\Terrasmash`; "Documents" is your real Documents folder, even when OneDrive keeps it somewhere else). Type a path, or type `browse` (or `*`) to open a folder window. Cancelling the window asks you to type the path; press Enter on that question to keep the default.
 
 The choice is saved in `Terrasmash.root.txt` in that same tModLoader save directory (one line, the absolute path). Later runs reuse it. Pass `-ChangeRoot` to be asked again. Pass `-Root <path>` when you do not want a question (a build script, for example).
 
