@@ -252,6 +252,8 @@ Allow about 8 GiB free on the data drive. Setup checks that once, at the start, 
 
 - **"Steam was not found" or tModLoader was not found.** Install tModLoader from Steam and start it once. The script looks for `tModLoader.dll`, `dotnet\dotnet.exe`, and `tMLMod.targets`.
 - **tModLoader is running.** Close the game and any `-server` process, then run the script again. It will not pack the mod while the game is open.
+- **The window waits for a key at the end.** The three `.bat` files wait after an error, and after a run without arguments (a double-click), so that you can read the message before the window closes. A script that calls them can set `TERRASMASH_NO_PAUSE=1` to never wait.
+- **"The data folder path has characters outside plain ASCII".** The engine cannot open a folder with accents in its path. Choose another folder (the message suggests `C:\Terrasmash`) with `-Root <folder>` or `-ChangeRoot`.
 - **The .tmod is read-only.** The script does not clear that flag and does not overwrite the file. Clear the flag yourself if you mean to replace the installed mod.
 - **The header is not GALE01, or the version byte is not 0x02.** That image is not NTSC-U 1.02. The script will not convert a compressed image; produce an uncompressed ISO or GCM from your own disc.
 - **The size is not 1,459,978,240 bytes.** The default is to stop. If you are sure the file is your own uncompressed dump, run again with `-AllowOddSize`.
