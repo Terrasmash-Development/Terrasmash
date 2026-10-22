@@ -769,6 +769,17 @@ try {
         Write-Host ("The data folder has spaces; the compiler and the build use " + $workRoot)
     }
 
+    # The bridge checks some tables against the player's own main.dol (Setup extracts it in step 1).
+    # Say so now, before -Clean/-Rebuild delete anything that works, and before the downloads and the compile.
+    $dolFound = $false
+    if (-not [string]::IsNullOrWhiteSpace($env:MELEE_DOL) -and (Test-Path -LiteralPath $env:MELEE_DOL)) { $dolFound = $true }
+    foreach ($rel in @("files\main.dol", "files\sys\main.dol")) {
+        if (Test-Path -LiteralPath (Join-Path $dataRoot $rel)) { $dolFound = $true }
+    }
+    if (-not $dolFound) {
+        throw ("STOP: main.dol was not found in " + (Join-Path $dataRoot "files") + ". This build checks some tables against the executable of your own disc, so the disc has to be extracted first. Run Setup-Terrasmash.bat (it extracts the disc, then builds), or set MELEE_DOL to the path of main.dol. Nothing was deleted.")
+    }
+
     if ($Clean) {
         Write-BuildLog "Cleaning: the DLL, the native build and the extracted compiler. Downloads, Setup's own files and HSDRaw.dll stay."
         Remove-NativeBuild -WorkRoot $workRoot -DataRoot $dataRoot -Everything
@@ -788,17 +799,6 @@ try {
     Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes -ExistingBytes $existingOnDataDrive
     if ($workRoot -ne $dataRoot -and -not $sameDrive) {
         Ensure-TerrasmashWritable -Path $workRoot -Subdirs @("toolchain", "build") -MinFreeBytes $script:NativeMinFreeBytes -ExistingBytes $workBytes
-    }
-
-    # The bridge checks some tables against the player's own main.dol (Setup extracts it in step 1).
-    # Say so now, not after the downloads and the compile.
-    $dolFound = $false
-    if (-not [string]::IsNullOrWhiteSpace($env:MELEE_DOL) -and (Test-Path -LiteralPath $env:MELEE_DOL)) { $dolFound = $true }
-    foreach ($rel in @("files\main.dol", "files\sys\main.dol")) {
-        if (Test-Path -LiteralPath (Join-Path $dataRoot $rel)) { $dolFound = $true }
-    }
-    if (-not $dolFound) {
-        throw ("STOP: main.dol was not found in " + (Join-Path $dataRoot "files") + ". This build checks some tables against the executable of your own disc, so the disc has to be extracted first. Run Setup-Terrasmash.bat (it extracts the disc, then builds), or set MELEE_DOL to the path of main.dol.")
     }
 
     $letter = Mount-DataDrive -Target $workRoot
@@ -822,7 +822,7 @@ try {
     Ensure-Extracted -Zip $winZip -Dest $winRoot -Id (Assert-ShaPin $script:WinLibsSha256 "WinLibs") -Label "WinLibs"
     $gcc = Find-GccExe $winRoot
     if (-not $gcc -or -not (Test-Path -LiteralPath $gcc)) {
-        throw "STOP: gcc not found. Antivirus may have quarantined the compiler. Restore the file and exclude the data folder. Not retrying."
+        throw "STOP: gcc not found. Antivirus may have quarantined the compiler. Restore the file and exclude the data folder, or run Build-MeleeCore.bat -Clean to extract the compiler again. Not retrying."
     }
     $bin = Split-Path -Parent $gcc
     $gxx = Join-Path $bin "g++.exe"
@@ -837,12 +837,12 @@ try {
         @("g++.exe", $gxx), @("objcopy.exe", $objcopy), @("objdump.exe", $objdump),
         @("nm.exe", $nm), @("ar.exe", $ar), @("windres.exe", $windres)
     )) {
-        if (-not (Test-Path -LiteralPath $pair[1])) { throw "STOP: $($pair[0]) is missing next to gcc." }
+        if (-not (Test-Path -LiteralPath $pair[1])) { throw "STOP: $($pair[0]) is missing next to gcc. Restore the file (antivirus?) or run Build-MeleeCore.bat -Clean to extract the compiler again." }
     }
     if (-not (Test-Path -LiteralPath $cmake)) { $cmake = Find-ToolExe $winRoot "cmake.exe" }
     if (-not (Test-Path -LiteralPath $ninja)) { $ninja = Find-ToolExe $winRoot "ninja.exe" }
-    if (-not $cmake -or -not (Test-Path -LiteralPath $cmake)) { throw "STOP: the toolchain does not include cmake." }
-    if (-not $ninja -or -not (Test-Path -LiteralPath $ninja)) { throw "STOP: the toolchain does not include ninja." }
+    if (-not $cmake -or -not (Test-Path -LiteralPath $cmake)) { throw "STOP: the toolchain does not include cmake. Run Build-MeleeCore.bat -Clean to extract the compiler again." }
+    if (-not $ninja -or -not (Test-Path -LiteralPath $ninja)) { throw "STOP: the toolchain does not include ninja. Run Build-MeleeCore.bat -Clean to extract the compiler again." }
 
     $ver = Invoke-Native -File $gcc -ArgList @("-v") -AllowFail
     $verText = $ver.Stdout + "`n" + $ver.Stderr

@@ -43,6 +43,8 @@ Setup (`build\stamps`, los conversores y los ficheros convertidos). Ni
 `-Rebuild` ni `-Clean` se detienen ahí: siguen con el configure y la
 compilación. Estas carpetas se borran donde viven el compilador y la
 compilación, que no es la carpeta de datos si su ruta tiene espacios (arriba).
+Antes de borrar nada se comprueba que existe `main.dol`: sin él, ni `-Clean` ni
+`-Rebuild` tocan la DLL que funciona.
 
 Con argumentos, el bat solo hace pausa si terminó con error. Un script que lo
 llame puede poner `TERRASMASH_NO_PAUSE=1` para que nunca espere.
@@ -194,8 +196,10 @@ Los mensajes de parada empiezan por `STOP:`.
   además 3 GiB libres en ese disco. Se puede cambiar con la variable de entorno
   `TERRASMASH_MIN_FREE_BYTES` (bytes).
 - El antivirus pone `gcc.exe` en cuarentena o lo deja abierto: restaura el
-  fichero, excluye la carpeta de datos y vuelve a ejecutar. El script no
-  reintenta un hash distinto ni un fichero en cuarentena.
+  fichero, excluye la carpeta de datos y vuelve a ejecutar, o ejecuta
+  `Build-MeleeCore.bat -Clean` para extraer el compilador otra vez desde el zip
+  descargado. El script no reintenta un hash distinto ni un fichero en
+  cuarentena.
 - Windows no es x64, o PowerShell es de 32 bits: no se produce la DLL.
 - La ruta es demasiado larga: el script intenta una letra de unidad. Si no
   puede, el mensaje pide una carpeta corta, por ejemplo `D:\Terrasmash`.
