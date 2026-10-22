@@ -74,28 +74,29 @@ function Test-SkipFileName {
     }
 }
 
-function Get-NewestSourceTime {
-    param([string]$From)
-    $newest = [datetime]::MinValue
-    $stack = New-Object System.Collections.Stack
-    $stack.Push($From)
-    while ($stack.Count -gt 0) {
-        $dir = $stack.Pop()
-        foreach ($sub in [System.IO.Directory]::GetDirectories($dir)) {
-            $name = [System.IO.Path]::GetFileName($sub)
-            if (Test-SkipDirName $name) { continue }
-            $stack.Push($sub)
-        }
-        foreach ($file in [System.IO.Directory]::GetFiles($dir)) {
-            $name = [System.IO.Path]::GetFileName($file)
-            if (Test-SkipFileName $name) { continue }
-            $ext = [System.IO.Path]::GetExtension($file).ToLowerInvariant()
-            if ($ext -in @('.dll', '.exe', '.tmod', '.wav', '.hps', '.dat', '.iso', '.bin', '.pdb', '.obj')) { continue }
-            $when = [System.IO.File]::GetLastWriteTimeUtc($file)
-            if ($when -gt $newest) { $newest = $when }
-        }
+function Get-ModFingerprint {
+    # A hash of what goes into MeleeTerraria.tmod: the source files that Copy-ModTree copies, the generated files and the
+    # tModLoader version. Dates are no help: a ZIP of the repository gives every file the date of its commit, which can be
+    # older than a .tmod the player built from the previous version.
+    param([string]$Tree, [string]$Generated, $Install)
+    $skipDirs = @('tools', 'docs', 'workflow', 'bin', 'obj', '.git', '.vs', '__pycache__')
+    $skipExt = @('.md', '.dll', '.exe', '.tmod', '.wav', '.hps', '.dat', '.iso', '.bin', '.pdb', '.obj')
+    $tmlVersion = ''
+    try { $tmlVersion = [string](Get-Item -LiteralPath (Join-Path $Install.Root 'tModLoader.dll')).VersionInfo.FileVersion } catch { $tmlVersion = '' }
+    $mod = Get-TerrasmashTreeHash -BaseDir $Tree -Paths @('.') -SkipDirNames $skipDirs -SkipExtensions $skipExt -Salt ('mod-fingerprint-1' + "`n" + 'tml=' + $tmlVersion)
+    $gen = ''
+    if (Test-Path -LiteralPath $Generated) {
+        $gen = Get-TerrasmashTreeHash -BaseDir $Generated -Paths @('.') -SkipDirNames $skipDirs -SkipExtensions $skipExt -Salt 'generated'
     }
-    return $newest
+    return ($mod + ':' + $gen)
+}
+
+function Test-ModUpToDate {
+    # True when the .tmod is there and the code that was packed into it is the code of this checkout.
+    param([string]$Tmod, [string]$Fingerprint, [string]$StampFile)
+    if (-not (Test-Path -LiteralPath $Tmod)) { return $false }
+    if (-not [System.IO.File]::Exists($StampFile)) { return $false }
+    return (([System.IO.File]::ReadAllText($StampFile)).Trim() -eq $Fingerprint)
 }
 
 function Copy-ModTree {
@@ -191,19 +192,16 @@ function Invoke-BuildTerrasmash {
     $generated = [System.IO.Path]::Combine($data, 'build', 'generated')
 
     $tmod = Join-Path $install.ModsDir 'MeleeTerraria.tmod'
-    if ((Test-Path -LiteralPath $tmod) -and $SkipIfCurrent -and -not $Rebuild) {
-        $newest = Get-NewestSourceTime $tree
-        if (Test-Path -LiteralPath $generated) {
-            $genNewest = Get-NewestSourceTime $generated
-            if ($genNewest -gt $newest) { $newest = $genNewest }
-        }
-        $built = [System.IO.File]::GetLastWriteTimeUtc($tmod)
-        if ($built -ge $newest) {
-            Write-Step "Already done: $tmod is newer than the code. Step skipped. Use -Rebuild to repeat."
-            Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria. This script does not modify enabled.json.'
-            return 0
-        }
+    $fingerprintFile = [System.IO.Path]::Combine($data, 'build', 'mod-fingerprint.txt')
+    $fingerprint = Get-ModFingerprint $tree $generated $install
+    if ($SkipIfCurrent -and -not $Rebuild -and (Test-ModUpToDate $tmod $fingerprint $fingerprintFile)) {
+        Write-Step "Already done: $tmod was packed from this same code. Step skipped. Use -Rebuild to repeat."
+        Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria. This script does not modify enabled.json.'
+        return 0
     }
+
+    # The record is deleted before the build and written after it: a build cut off after it wrote the .tmod must not leave a record that matches.
+    if ([System.IO.File]::Exists($fingerprintFile)) { [System.IO.File]::Delete($fingerprintFile) }
 
     if (Test-Path -LiteralPath $tmod) {
         $item = Get-Item -LiteralPath $tmod
@@ -256,6 +254,7 @@ function Invoke-BuildTerrasmash {
     if (-not (Test-Path -LiteralPath $tmod)) {
         throw "The build finished but $tmod is missing. Check the tModLoader message above."
     }
+    [System.IO.File]::WriteAllText($fingerprintFile, $fingerprint + "`n", $utf8)
     Write-Step ''
     Write-Step "Done: $tmod"
     Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria (the internal name is MeleeTerraria).'

@@ -238,7 +238,7 @@ To move to a newer version, download the new version of this repository again (o
 
 - The extracted disc (`<data>\files`) and the downloaded compiler (`<data>\toolchain`) are kept.
 - `melee_core.dll` is built again when the native sources, the build scripts or their pinned versions are not the ones it was built from. A `melee_core.dll` made by an older version of these scripts has no such record and is built again once. That build reuses the compiler, so it is shorter than the first one. If nothing native changed, the DLL is left alone.
-- The mod is packed again when the code is newer than the installed `MeleeTerraria.tmod`. A ZIP keeps the date of the commit on its files, so if you built an older version after the newer one was published and the mod still looks old, run `Build-Terrasmash.bat -Rebuild`.
+- The mod is packed again when its code (or your tModLoader version) is not the one the installed `MeleeTerraria.tmod` was packed from; a record of that is kept in `<data>\build\mod-fingerprint.txt`. File dates are not used: a ZIP gives every file the date of its commit.
 - Each converter runs again when its own code changed or the disc image changed; otherwise it is skipped.
 - `-Rebuild` repeats the four steps from the start, including the DLL. It reuses the disc image path it remembers, so it does not ask for the image again.
 
