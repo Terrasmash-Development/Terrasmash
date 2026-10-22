@@ -1,8 +1,12 @@
 # Compilar `melee_core.dll` en Windows
 
 `Build-MeleeCore.bat` construye `melee_core.dll` en el PC del jugador. No hace falta
-ser administrador, ni tener Git, ni tener MSYS2, ni tener el disco del juego.
-El disco no entra en esta compilación.
+ser administrador, ni tener Git, ni tener MSYS2. Sí hace falta el disco de tu
+propio Melee ya extraído: la compilación verifica unas tablas contra su
+`main.dol` (`<carpeta de datos>\files\main.dol`, que escribe el paso 1 de
+`Setup-Terrasmash.bat`; también vale `MELEE_DOL` apuntando a un `main.dol` fuera
+del repo). Sin él, el script se detiene al empezar, antes de descargar nada, y
+dice qué hacer. El disco no se copia ni sale de tu PC.
 
 El resultado queda en la carpeta de datos del jugador:
 
@@ -64,9 +68,14 @@ Dentro de esa carpeta el script crea `native\`, `toolchain\` y `build\`.
 Comprueba que puede escribir y que hay espacio libre. La carpeta no puede ser
 el propio código fuente ni una subcarpeta suya.
 
-Las rutas con espacios o con caracteres no ASCII se trabajan a través de una
-letra de unidad (`subst`) para que el compilador vea una ruta corta. Al
-terminar, el script suelta esa letra. No crea un enlace ni borra la carpeta real.
+La ruta de la carpeta de datos tiene que ser ASCII normal y de 150 caracteres
+como máximo (el motor no abre otra cosa); si no, el script se detiene al
+empezar y propone `C:\Terrasmash`. El enlazador de MinGW parte las rutas por los
+espacios: si la ruta de datos los tiene, el compilador y la compilación
+(`toolchain\`, `build\melee-pc`) se ponen en `%LOCALAPPDATA%\Terrasmash\work` y
+la DLL sigue yendo a `native\` de la carpeta de datos. En todos los casos el
+compilador ve ese trabajo a través de una letra de unidad (`subst`) para que la
+ruta sea corta. Al terminar, el script suelta esa letra. No crea un enlace ni borra la carpeta real.
 El log y `melee_core.build.log` imprimen la DLL dentro de la carpeta de datos
 real (`native\melee_core.dll`), no la letra. Si esa letra cambia respecto a la
 guardada en `toolchain\pins.state`, se borra `build-win` y el configure se hace
@@ -74,7 +83,9 @@ otra vez.
 
 ## Qué descarga
 
-Todo queda bajo la carpeta de datos. Nada se instala en Archivos de programa.
+Todo queda bajo la carpeta de datos (o, si su ruta tiene espacios, lo del
+compilador y la compilación bajo `%LOCALAPPDATA%\Terrasmash\work`). Nada se
+instala en Archivos de programa.
 
 - WinLibs GCC 16.2.0 posix UCRT r2, en zip.
   Tamaño `273613326` bytes.
@@ -189,11 +200,15 @@ Los mensajes de parada empiezan por `STOP:`.
 ## Desinstalar
 
 Borra, dentro de la carpeta de datos, `toolchain\`, `build\` y
-`native\melee_core.dll`, más `melee_core.dll.bak`, `melee_core.sha256` y
-`melee_core.build.log`.
+`native\melee_core.dll`, más `melee_core.dll.bak`, `melee_core.sha256`,
+`melee_core.build-id` y `melee_core.build.log`. Si la ruta de datos tenía
+espacios, borra también `%LOCALAPPDATA%\Terrasmash\work`. `toolchain\` guarda tu
+`HSDRaw.dll` si lo pusiste ahí, y `build\` lo que escribe Setup (marcas,
+conversores, copia del mod): si solo quieres rehacer la parte nativa, usa
+`-Clean`.
 
-No borres `files\` si ahí está el disco que tú extraíste: eso es otro paso y
-este bat no lo crea. No desinstales WSL. No hay una entrada en Agregar o
+No borres `files\` si ahí está el disco que tú extraíste: lo escribe el paso 1
+de Setup, no este bat. No desinstales WSL. No hay una entrada en Agregar o
 quitar programas.
 
 La licencia de WinLibs (`COPYING` y textos junto a ella) se queda dentro del

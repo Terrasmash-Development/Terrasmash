@@ -219,7 +219,7 @@ The first run asks where to put the DLL, the extracted disc, and the converted f
 
 The choice is saved in `Terrasmash.root.txt` in that same tModLoader save directory (one line, the absolute path). Later runs reuse it. Pass `-ChangeRoot` to be asked again. Pass `-Root <path>` when you do not want a question (a build script, for example).
 
-These subfolders are created for you: `native` (the DLL), `files` (the extracted disc), `css`, `hud`, `models\mtbm`, `results`, `audio_us`, `sss`, `toolchain`, and `build`. A path you already saved in the mod's asset options wins over these folders. If the pictures do not show up, point those options at the subfolders above.
+These subfolders are created for you: `native` (the DLL), `files` (the extracted disc), `css`, `hud`, `models` (with `models\effects` inside it), `results`, `audio_us`, `sss`, `toolchain`, and `build`. The mod finds all of them by itself, so leave its asset options empty. A path saved in one of those options wins over these folders, so if the pictures or the models do not show up, clear those options (or point each one at the matching subfolder above: the models option at `models` itself, not at a folder inside it).
 
 The folder path has to be plain ASCII (no accents or other letters outside A-Z) and at most 150 characters, because the engine reads it as plain text and cannot open anything else; with a Windows user name that has an accent, the default offered on Enter becomes `C:\Terrasmash` and you confirm it. The script also refuses tModLoader's `Mods` folder, anything inside `ModSources`, and any folder inside this repository, checks that it can write there, and stops before anything is written if the drive does not have enough free space (see "Time and disk").
 

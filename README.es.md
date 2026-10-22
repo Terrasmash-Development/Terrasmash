@@ -222,7 +222,7 @@ La primera vez pregunta dónde poner la DLL, el disco extraído y los archivos c
 
 La elección queda en `Terrasmash.root.txt`, en ese mismo directorio de tModLoader (una línea, la ruta absoluta). Las veces siguientes se reutiliza. `-ChangeRoot` vuelve a preguntar. `-Root <ruta>` no pregunta (por ejemplo, desde otro script).
 
-Se crean estas subcarpetas: `native` (la DLL), `files` (el disco extraído), `css`, `hud`, `models\mtbm`, `results`, `audio_us`, `sss`, `toolchain` y `build`. Una ruta que ya guardaste en las opciones de assets del mod gana sobre estas carpetas. Si no ves las imágenes, apunta esas opciones a las subcarpetas de arriba.
+Se crean estas subcarpetas: `native` (la DLL), `files` (el disco extraído), `css`, `hud`, `models` (con `models\effects` dentro), `results`, `audio_us`, `sss`, `toolchain` y `build`. El mod las encuentra solo, así que deja vacías sus opciones de assets. Una ruta guardada en una de esas opciones gana sobre estas carpetas, así que si no ves las imágenes o los modelos, vacía esas opciones (o apunta cada una a su subcarpeta de arriba: la de los modelos a `models`, no a una carpeta dentro).
 
 La ruta de la carpeta tiene que ser ASCII normal (sin acentos ni letras fuera de A-Z) y de 150 caracteres como máximo, porque el motor la lee como texto plano y no puede abrir otra cosa; con un nombre de usuario de Windows que lleve acento, la carpeta que se ofrece con Enter pasa a ser `C:\Terrasmash` y la confirmas. El script rechaza además la carpeta `Mods` de tModLoader, cualquier ruta dentro de `ModSources` y cualquier carpeta dentro de este repositorio, comprueba que puede escribir, y se detiene antes de escribir nada si la unidad no tiene espacio libre suficiente (véase «Tiempo y disco»).
 
