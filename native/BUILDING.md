@@ -13,7 +13,8 @@ Al lado se escriben `melee_core.sha256` y `melee_core.build.log`.
 ## Cómo ejecutarlo
 
 Doble clic en `Build-MeleeCore.bat`. Al terminar, la ventana espera una tecla
-solo si el bat se abrió sin argumentos.
+si el bat se abrió sin argumentos o si terminó con error (código distinto de 0),
+para que se pueda leer el mensaje.
 
 Desde una consola, en la raíz del repo:
 
@@ -30,7 +31,8 @@ comillas. `-ChangeRoot` vuelve a preguntar. `-Clean` borra `build\` y la DLL
 el toolchain ya descargado. No se detiene ahí: sigue con el configure y la
 compilación.
 
-Con argumentos, el bat no hace pausa al final.
+Con argumentos, el bat solo hace pausa si terminó con error. Un script que lo
+llame puede poner `TERRASMASH_NO_PAUSE=1` para que nunca espere.
 
 ## Carpeta de datos
 
