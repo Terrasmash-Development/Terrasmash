@@ -338,13 +338,14 @@ function Invoke-GenerateMd {
 
 function Test-ConverterCurrent {
     # Skip only when the marker exists and it was produced from this same extract.
-    # A new disc image (different stamp) forces the converter to run again.
+    # A new disc image (different stamp) forces the converter to run again. Without an extract stamp
+    # (-SkipDisc on a hand-made files folder) nothing proves the output belongs to these files, so it runs.
     param([string]$DataRoot, [string]$StampName, [string]$Marker, [string]$ExtractToken)
     if ($script:Rebuild) { return $false }
     if (-not (Test-Path -LiteralPath $Marker)) { return $false }
+    if ([string]::IsNullOrWhiteSpace($ExtractToken)) { return $false }
     $saved = Read-Stamp $DataRoot $StampName
     if ([string]::IsNullOrWhiteSpace($saved)) { return $false }
-    if ([string]::IsNullOrWhiteSpace($ExtractToken)) { return $true }
     return $saved -eq $ExtractToken
 }
 
@@ -370,6 +371,7 @@ function Test-ModelLayoutCurrent {
     param([string]$DataRoot, [string]$Models, [string]$ExtractToken)
     if ($script:Rebuild) { return $false }
     if (-not (Test-ModelLayoutOutputs $Models)) { return $false }
+    if ([string]::IsNullOrWhiteSpace($ExtractToken)) { return $false }
     return (Read-Stamp $DataRoot 'models.txt') -eq (Get-ModelLayoutStampValue $ExtractToken)
 }
 
