@@ -57,6 +57,14 @@ function Write-Stamp {
     [System.IO.File]::WriteAllText($path, $Value + "`n", $utf8)
 }
 
+function Remove-Stamp {
+    # A step that is about to be redone loses its stamp first: if the run is cut off halfway (Ctrl+C, closed
+    # window) the next run must not read "Already done" next to half-written output.
+    param([string]$DataRoot, [string]$Name)
+    $path = Get-StampPath $DataRoot $Name
+    if ([System.IO.File]::Exists($path)) { [System.IO.File]::Delete($path) }
+}
+
 function Find-Python {
     $cands = @(
         @{ File = 'py'; Pre = @('-3') },
@@ -336,29 +344,53 @@ function Invoke-GenerateMd {
     return $ran
 }
 
+function Get-ConverterSourceHash {
+    # Twelve hex digits of a hash of the sources a converter is built from (its own folder and the shared files
+    # it compiles), so a converter that changed in an update redoes its output instead of "Already done".
+    param([string]$Name)
+    if ($null -eq $script:ConverterHashCache) { $script:ConverterHashCache = @{} }
+    if ($script:ConverterHashCache.ContainsKey($Name)) { return $script:ConverterHashCache[$Name] }
+    $paths = @()
+    switch ($Name) {
+        'css'     { $paths = @('tools\css_convert') }
+        'hud'     { $paths = @('tools\hud_convert', 'tools\css_convert\HsdRender.cs', 'tools\css_convert\Png.cs', 'tools\css_convert\DolLayout.cs') }
+        'sss'     { $paths = @('tools\sss_convert', 'tools\css_convert\HsdRender.cs', 'tools\css_convert\Png.cs', 'Common\Configs\StageDiscArchive.cs') }
+        'results' { $paths = @('tools\result_convert', 'tools\css_convert\HsdRender.cs', 'tools\css_convert\Png.cs', 'tools\css_convert\DolLayout.cs') }
+        'models'  { $paths = @('tools\model_convert') }
+        'audio'   { $paths = @('tools\sound_extract') }
+    }
+    $hash = (Get-TerrasmashTreeHash -BaseDir (Join-Path $script:RepoRoot 'source') -Paths $paths).Substring(0, 12)
+    $script:ConverterHashCache[$Name] = $hash
+    return $hash
+}
+
 function Test-ConverterCurrent {
-    # Skip only when the marker exists and it was produced from this same extract.
-    # A new disc image (different stamp) forces the converter to run again. Without an extract stamp
-    # (-SkipDisc on a hand-made files folder) nothing proves the output belongs to these files, so it runs.
-    param([string]$DataRoot, [string]$StampName, [string]$Marker, [string]$ExtractToken)
+    # Skip only when the marker exists and the stamp says this same converter code ran on this same extract.
+    # A new disc image or an updated converter (different stamp) forces the converter to run again. Without an
+    # extract stamp (-SkipDisc on a hand-made files folder) nothing proves the output belongs to these files,
+    # so the converter always runs.
+    param([string]$DataRoot, [string]$StampName, [string]$Marker, [string]$ExtractToken, [string]$Variant = '')
     if ($script:Rebuild) { return $false }
     if (-not (Test-Path -LiteralPath $Marker)) { return $false }
     if ([string]::IsNullOrWhiteSpace($ExtractToken)) { return $false }
     $saved = Read-Stamp $DataRoot $StampName
     if ([string]::IsNullOrWhiteSpace($saved)) { return $false }
-    return $saved -eq $ExtractToken
+    $name = [System.IO.Path]::GetFileNameWithoutExtension($StampName)
+    return $saved -eq (Get-ConverterStampValue $name $ExtractToken $Variant)
 }
 
 function Get-ConverterStampValue {
-    param([string]$ExtractToken)
-    if ([string]::IsNullOrWhiteSpace($ExtractToken)) { return 'sin-marca' }
-    return $ExtractToken
+    # "conv-<hash of the converter sources>[|variant]|<extract token>"
+    param([string]$Name, [string]$ExtractToken, [string]$Variant = '')
+    $value = 'conv-' + (Get-ConverterSourceHash $Name)
+    if ($Variant) { $value += '|' + $Variant }
+    return ($value + '|' + $ExtractToken)
 }
 
 # This version certifies only the automatic layout, not exhaustive asset integrity.
 function Get-ModelLayoutStampValue {
     param([string]$ExtractToken)
-    return ('models-layout-v2|' + (Get-ConverterStampValue $ExtractToken))
+    return ('models-layout-v2|' + (Get-ConverterSourceHash 'models') + '|' + $ExtractToken)
 }
 
 function Test-ModelLayoutOutputs {
@@ -397,6 +429,7 @@ function Invoke-Setup {
     # $imagePath is a copy of the -Iso argument. Do not assign to $Iso in this function:
     # PowerShell would then treat every $Iso read as that local.
     $imagePath = $script:Iso
+    $script:ConverterHashCache = @{}
     Write-Step 'Terrasmash: player setup'
     $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot -RepoRoot $script:RepoRoot
     $files = Join-Path $data 'files'
@@ -408,7 +441,9 @@ function Invoke-Setup {
     $header = $null
     $plco = Join-Path $files 'PlCo.dat'
     $mainDol = Join-Path $files 'main.dol'
-    if ([string]::IsNullOrWhiteSpace($imagePath) -and -not (Test-Path -LiteralPath $mainDol) -and $extractToken) {
+    # The image path is remembered in the stamp. It is read back when the extract is missing, and for -Rebuild,
+    # which redoes the extract and must not ask for the image again.
+    if ([string]::IsNullOrWhiteSpace($imagePath) -and ($Rebuild -or -not (Test-Path -LiteralPath $mainDol)) -and $extractToken) {
         $savedPath = ($extractToken -split '\|', 2)[0]
         if (Test-Path -LiteralPath $savedPath -PathType Leaf) { $imagePath = $savedPath }
     }
@@ -428,6 +463,7 @@ function Invoke-Setup {
             if (-not (Test-Path -LiteralPath $extractor)) { throw "The extractor is missing: $extractor" }
             Write-Step "Extracting with extract_iso.py into $files"
             $extractLog = ''
+            Remove-Stamp $data 'extract.txt'
             try {
                 $extractLog = Invoke-PythonText $python @($extractor, $header.Path, $files)
             } catch {
@@ -511,8 +547,9 @@ function Invoke-Setup {
                 try {
                     $audioScript = Join-Path $script:RepoRoot 'source\tools\sound_extract\extract_audio_us.py'
                     Write-Step "English audio -> $audio"
+                    Remove-Stamp $data 'audio.txt'
                     Invoke-Python $python @($audioScript, '--iso', $imagePath, '--out', $audio, '--flat', $files)
-                    Write-Stamp $data 'audio.txt' (Get-ConverterStampValue $extractToken)
+                    Write-Stamp $data 'audio.txt' (Get-ConverterStampValue 'audio' $extractToken)
                 } catch {
                     Write-Step $_.Exception.Message
                     $script:Partial = $true
@@ -553,9 +590,10 @@ function Invoke-Setup {
                 }
                 try {
                     Write-Step ("Converting {0} -> {1}" -f $job.Name, $job.Out)
+                    Remove-Stamp $data ($job.Name + '.txt')
                     $dllPath = Build-Converter $sdk $job.Csproj $hsd $data
                     Invoke-Tool $runner $dllPath $job.Args
-                    Write-Stamp $data ($job.Name + '.txt') (Get-ConverterStampValue $extractToken)
+                    Write-Stamp $data ($job.Name + '.txt') (Get-ConverterStampValue $job.Name $extractToken)
                 } catch {
                     Write-Step ("ERROR in {0}: {1}" -f $job.Name, $_.Exception.Message)
                     $script:Partial = $true
@@ -569,6 +607,7 @@ function Invoke-Setup {
             } else {
                 try {
                     Write-Step "Models -> $models (all 26 fighters; this takes a while)"
+                    Remove-Stamp $data 'models.txt'
                     $modelProj = Join-Path $tools 'model_convert\MeleeModelConvert.csproj'
                     $modelDll = Build-Converter $sdk $modelProj $hsd $data
                     Invoke-Tool $runner $modelDll @($files, $models)
@@ -587,24 +626,34 @@ function Invoke-Setup {
 
             $results = Join-Path $data 'results'
             $resultMarker = Join-Path $results 'convert_log.txt'
-            if (Test-ConverterCurrent $data 'results.txt' $resultMarker $extractToken) {
+            $scripts = Find-HsdScripts $hsd
+            # The stamp says whether the poses were made, so that adding the HSDLib descriptors later makes
+            # the next run convert them, and so that a run that skipped them is not reported as complete.
+            $posesDone = Test-ConverterCurrent $data 'results.txt' $resultMarker $extractToken 'poses'
+            $noPosesDone = (-not $scripts) -and (Test-ConverterCurrent $data 'results.txt' $resultMarker $extractToken 'noposes')
+            if ($posesDone) {
                 Write-Step "Results already present: $resultMarker"
+            } elseif ($noPosesDone) {
+                Write-Step "Results already present: $resultMarker (without the poses: command_fighter.yml and command_controls.yml were not found next to HSDRaw)"
+                $script:Partial = $true
             } else {
                 try {
-                    $scripts = Find-HsdScripts $hsd
                     $resultProj = Join-Path $tools 'result_convert\ResultConvert.csproj'
+                    Remove-Stamp $data 'results.txt'
                     $resultDll = Build-Converter $sdk $resultProj $hsd $data
                     $resultArgs = @('--disc', $files, '--out', $results)
+                    $variant = 'poses'
                     if ($scripts) {
                         Write-Step "Results -> $results (with the HSDLib descriptors)"
                         $resultArgs += @('--scripts', $scripts)
                     } else {
                         Write-Step 'command_fighter.yml / command_controls.yml were not found next to HSDRaw. Converting the banners and skipping the poses.'
                         $resultArgs += '--no-poses'
+                        $variant = 'noposes'
                         $script:Partial = $true
                     }
                     Invoke-Tool $runner $resultDll $resultArgs
-                    Write-Stamp $data 'results.txt' (Get-ConverterStampValue $extractToken)
+                    Write-Stamp $data 'results.txt' (Get-ConverterStampValue 'results' $extractToken $variant)
                 } catch {
                     Write-Step ("ERROR in results: " + $_.Exception.Message)
                     $script:Partial = $true
