@@ -557,9 +557,10 @@ function Invoke-Setup {
                 if ($saved) { $imagePath = ($saved -split '\|', 2)[0] }
             }
             if ([string]::IsNullOrWhiteSpace($imagePath) -or -not (Test-Path -LiteralPath $imagePath -PathType Leaf)) {
-                if ((Test-Path -LiteralPath $sem) -and -not $Rebuild) {
-                    # The files are there and the image is not: keep them, and say how to redo them.
-                    Write-Step "The English audio extractor changed, but the disc image is no longer at its remembered path. The audio already in $audio is kept; pass -Iso <image> to extract it again."
+                if ((Test-Path -LiteralPath $sem) -and -not $Rebuild -and -not [string]::IsNullOrWhiteSpace($extractToken)) {
+                    # The files are there, they belong to a known disc, and the image is not: keep them, and say how to redo them.
+                    # Without the extract stamp nothing proves that, so that case stays "partial".
+                    Write-Step "The English audio extractor changed (or its stamp is missing) and the disc image is no longer at its remembered path. The audio already in $audio is kept; pass -Iso <image> to extract it again."
                 } else {
                     Write-Step 'The image path for the English audio is not known. Pass -Iso to repeat only that step.'
                     $script:Partial = $true
