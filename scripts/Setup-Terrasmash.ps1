@@ -5,6 +5,7 @@
 #      main.dol is included. The DLL build reads <data>\files\main.dol.
 #   2. Build-MeleeCore.bat          -> <data>\native\melee_core.dll
 #   3. Converters and generators    -> css, hud, models, results, audio_us, sss
+#      A missing HSDRaw.dll is downloaded into <data>\toolchain unless -NoDownload is set.
 #   4. Build-Terrasmash.bat         -> Mods\MeleeTerraria.tmod
 # Asks for the data folder once, then passes -Root to Build-MeleeCore.bat.
 
@@ -13,6 +14,7 @@ param(
     [switch]$ChangeRoot,
     [string]$Iso,
     [string]$HsdRaw,
+    [switch]$NoDownload,
     [switch]$Rebuild,
     [switch]$AllowOddSize,
     [switch]$SkipDll,
@@ -31,6 +33,17 @@ $script:TerrasmashMinFreeBytes = [int64]$script:MinFreeBytes
 
 $script:RawDiscBytes = 1459978240
 $script:Partial = $false
+
+# HSDLib publishes one rolling release (tag LatestCommit, asset HSDRAW.zip). The digest is read from
+# the GitHub API when Setup downloads it. If that call fails, the pin below is the asset this tree was
+# checked against (2026-08-25, commit 85567e4, 9757857 bytes). A newer asset is still installed when
+# its API digest matches the file; the pin is only the fallback and the "tested" flag.
+$script:HsdRawZipUrl = 'https://github.com/Ploaj/HSDLib/releases/download/LatestCommit/HSDRAW.zip'
+$script:HsdRawApiUrl = 'https://api.github.com/repos/Ploaj/HSDLib/releases/tags/LatestCommit'
+$script:HsdRawAssetName = 'HSDRAW.zip'
+$script:HsdRawTestedSha256 = '66926e1b6b578aa1bc0481707f939e0ca49dcc661355cd0efcd22a2daff9e6b9'
+$script:HsdRawUserAgent = 'TerrasmashSetup/1.0'
+$script:HsdRawNewerWarning = 'newer HSDLib build than the one tested'
 
 function Write-Step {
     param([string]$Message)
@@ -215,6 +228,281 @@ function Find-HsdScripts {
         $dir = $parent
     }
     return $null
+}
+
+function Remove-HsdRawFile {
+    param([string]$Path)
+    # A failed delete must not hide the download error that got us here.
+    if ([string]::IsNullOrWhiteSpace($Path)) { return }
+    try {
+        if ([System.IO.File]::Exists($Path)) { [System.IO.File]::Delete($Path) }
+    } catch { }
+}
+
+function Test-HsdZipEntryRejected {
+    # Zip-slip guard. The destination paths are fixed; this still refuses to open an entry whose
+    # name contains '..' or is rooted (drive, UNC, or a leading slash).
+    param([string]$FullName)
+    if ([string]::IsNullOrWhiteSpace($FullName)) { return $true }
+    if ($FullName.Contains('..')) { return $true }
+    if ($FullName.StartsWith('/') -or $FullName.StartsWith('\')) { return $true }
+    if ($FullName.Length -ge 2 -and $FullName[1] -eq ':') { return $true }
+    return $false
+}
+
+function Get-HsdRawFileSha256 {
+    param([string]$Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $fs = [System.IO.File]::OpenRead($Path)
+    try {
+        $hash = $sha.ComputeHash($fs)
+        return ([BitConverter]::ToString($hash) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $fs.Dispose()
+        $sha.Dispose()
+    }
+}
+
+function Resolve-HsdRawHash {
+    # Ok only when the file hash equals the digest we decided to trust (API, or the tested pin).
+    # Tested is that pin. Newer means the file matched a different digest, so it is kept.
+    param([string]$ActualSha256, [string]$ExpectedSha256, [string]$TestedSha256)
+    $actual = ([string]$ActualSha256).Trim().ToLowerInvariant()
+    $expected = ([string]$ExpectedSha256).Trim().ToLowerInvariant()
+    $tested = ([string]$TestedSha256).Trim().ToLowerInvariant()
+    $plan = @{
+        Ok      = $false
+        Tested  = $false
+        Newer   = $false
+        Sha256  = $actual
+        Warning = $null
+    }
+    if ($actual -notmatch '^[0-9a-f]{64}$' -or $actual -ne $expected) { return $plan }
+    $plan.Ok = $true
+    $plan.Tested = ($actual -eq $tested)
+    $plan.Newer = -not $plan.Tested
+    if ($plan.Newer) { $plan.Warning = $script:HsdRawNewerWarning }
+    return $plan
+}
+
+function Test-HsdRawDownloadHash {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$ExpectedSha256,
+        [string]$TestedSha256
+    )
+    if ([string]::IsNullOrWhiteSpace($TestedSha256)) { $TestedSha256 = $script:HsdRawTestedSha256 }
+    $actual = Get-HsdRawFileSha256 $Path
+    $plan = Resolve-HsdRawHash -ActualSha256 $actual -ExpectedSha256 $ExpectedSha256 -TestedSha256 $TestedSha256
+    if (-not $plan.Ok) { Remove-HsdRawFile $Path }
+    return $plan
+}
+
+function Get-HsdRawApiSha256 {
+    # Pulls the sha256 out of a GitHub release JSON body. $null when the asset or its digest is missing.
+    param([string]$Json, [string]$AssetName)
+    if ([string]::IsNullOrWhiteSpace($AssetName)) { $AssetName = $script:HsdRawAssetName }
+    if ([string]::IsNullOrWhiteSpace($Json)) { return $null }
+    try { $parsed = ConvertFrom-Json $Json } catch { return $null }
+    if (-not $parsed -or -not $parsed.assets) { return $null }
+    foreach ($asset in @($parsed.assets)) {
+        if ([string]$asset.name -ne $AssetName) { continue }
+        $digest = ([string]$asset.digest).Trim()
+        if ($digest -match '(?i)^sha256:([0-9a-f]{64})$') { return $Matches[1].ToLowerInvariant() }
+        return $null
+    }
+    return $null
+}
+
+function Receive-HsdRaw {
+    # HTTPS GET. TLS 1.2 is forced: Windows PowerShell 5.1 still defaults to TLS 1.0 on some machines,
+    # and GitHub refuses that. User-Agent is required by the GitHub API. With -DestFile the body is
+    # stored there; without it the body is returned as text (the release JSON).
+    param([string]$Url, [string]$DestFile)
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $request = [System.Net.HttpWebRequest][System.Net.WebRequest]::Create($Url)
+    $request.Method = 'GET'
+    $request.UserAgent = $script:HsdRawUserAgent
+    $request.AllowAutoRedirect = $true
+    $request.Timeout = 180000
+    $request.ReadWriteTimeout = 180000
+    $response = $null
+    $stream = $null
+    try {
+        $response = $request.GetResponse()
+        $stream = $response.GetResponseStream()
+        if ([string]::IsNullOrWhiteSpace($DestFile)) {
+            $mem = New-Object System.IO.MemoryStream
+            try {
+                $stream.CopyTo($mem)
+                return [System.Text.Encoding]::UTF8.GetString($mem.ToArray())
+            } finally { $mem.Dispose() }
+        }
+        $dir = [System.IO.Path]::GetDirectoryName($DestFile)
+        if (-not [string]::IsNullOrWhiteSpace($dir)) {
+            [System.IO.Directory]::CreateDirectory($dir) | Out-Null
+        }
+        $partial = $DestFile + '.partial'
+        Remove-HsdRawFile $partial
+        $file = [System.IO.File]::Create($partial)
+        try { $stream.CopyTo($file) } finally { $file.Dispose() }
+        if ([System.IO.File]::Exists($DestFile)) { [System.IO.File]::Delete($DestFile) }
+        [System.IO.File]::Move($partial, $DestFile)
+        return $DestFile
+    } catch {
+        if (-not [string]::IsNullOrWhiteSpace($DestFile)) { Remove-HsdRawFile ($DestFile + '.partial') }
+        throw
+    } finally {
+        if ($stream) { $stream.Dispose() }
+        if ($response) { $response.Dispose() }
+    }
+}
+
+function Get-HsdRawExpectedSha256 {
+    $fromApi = $null
+    try {
+        $json = Receive-HsdRaw -Url $script:HsdRawApiUrl
+        $fromApi = Get-HsdRawApiSha256 $json
+    } catch {
+        $fromApi = $null
+    }
+    if ($fromApi) { return @{ Sha256 = $fromApi; FromApi = $true } }
+    return @{ Sha256 = $script:HsdRawTestedSha256; FromApi = $false }
+}
+
+function Expand-HsdRawRelease {
+    # Writes only HSDRaw.dll (as a .partial, so a cut run does not look "found") and the two pose
+    # scripts. Every other entry, including HSDRawViewer.exe, stays in the zip. Destinations are
+    # fixed paths, never the entry name.
+    param([string]$ZipPath, [string]$DataRoot)
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $dllPartial = (Join-Path $DataRoot 'toolchain\HSDRaw.dll') + '.partial'
+    $fighter = Join-Path $DataRoot 'toolchain\HSDRawViewer\Scripts\command_fighter.yml'
+    $controls = Join-Path $DataRoot 'toolchain\HSDRawViewer\Scripts\command_controls.yml'
+    $map = @{
+        'HSDRaw.dll' = $dllPartial
+        'Scripts/command_fighter.yml' = $fighter
+        'Scripts/command_controls.yml' = $controls
+    }
+    $zip = $null
+    try {
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+        $found = @{}
+        foreach ($entry in $zip.Entries) {
+            $raw = [string]$entry.FullName
+            if (Test-HsdZipEntryRejected $raw) { continue }
+            if ([string]::IsNullOrEmpty($entry.Name)) { continue }
+            $key = $raw.Replace('\', '/')
+            if (-not $map.ContainsKey($key)) { continue }
+            if (-not $found.ContainsKey($key)) { $found[$key] = $entry }
+        }
+        foreach ($key in @('HSDRaw.dll', 'Scripts/command_fighter.yml', 'Scripts/command_controls.yml')) {
+            if (-not $found.ContainsKey($key)) { throw "HSDRAW.zip does not contain $key" }
+        }
+        foreach ($key in @('HSDRaw.dll', 'Scripts/command_fighter.yml', 'Scripts/command_controls.yml')) {
+            $dest = $map[$key]
+            [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($dest)) | Out-Null
+            $inStream = $found[$key].Open()
+            try {
+                $outStream = [System.IO.File]::Create($dest)
+                try { $inStream.CopyTo($outStream) } finally { $outStream.Dispose() }
+            } finally { $inStream.Dispose() }
+        }
+    } finally {
+        if ($zip) { $zip.Dispose() }
+    }
+}
+
+function Write-HsdRawSourceJson {
+    param([string]$DataRoot, [string]$Sha256, [int64]$Size, [bool]$Tested)
+    $sha = ([string]$Sha256).Trim().ToLowerInvariant()
+    if ($sha -notmatch '^[0-9a-f]{64}$') { throw 'HSDRaw sha256 is not 64 hex digits' }
+    $testedText = 'false'
+    if ($Tested) { $testedText = 'true' }
+    # InvariantCulture and quoted separators: a Spanish Windows locale must not rewrite ':' or the Z.
+    $utc = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH':'mm':'ss'Z'", [System.Globalization.CultureInfo]::InvariantCulture)
+    $json = "{`n  `"url`": `"$($script:HsdRawZipUrl)`",`n  `"sha256`": `"$sha`",`n  `"size`": $Size,`n  `"tested`": $testedText,`n  `"downloaded`": `"$utc`"`n}`n"
+    $path = Join-Path $DataRoot 'toolchain\HSDRaw.source.json'
+    [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($path, $json, $utf8)
+}
+
+function Remove-HsdRawExtract {
+    param([string]$DataRoot)
+    foreach ($rel in @(
+        'toolchain\HSDRaw.dll',
+        'toolchain\HSDRaw.dll.partial',
+        'toolchain\HSDRawViewer\Scripts\command_fighter.yml',
+        'toolchain\HSDRawViewer\Scripts\command_controls.yml',
+        'toolchain\HSDRaw.source.json'
+    )) {
+        Remove-HsdRawFile (Join-Path $DataRoot $rel)
+    }
+}
+
+function Get-HsdRawFailureMessage {
+    param([string]$Why)
+    if ([string]::IsNullOrWhiteSpace($Why)) { $Why = 'the download failed' }
+    return ("HSDRaw.dll was not downloaded ({0}). Pass -HsdRaw <path> or copy HSDRaw.dll to <data>\toolchain\HSDRaw.dll." -f $Why)
+}
+
+function Get-HsdRawErrorText {
+    param($Caught)
+    $msg = ''
+    if ($Caught -and $Caught.Exception) {
+        $msg = [string]$Caught.Exception.Message
+        $ex = $Caught.Exception
+        while ($ex.InnerException) {
+            $ex = $ex.InnerException
+            if (-not [string]::IsNullOrWhiteSpace($ex.Message)) { $msg = $ex.Message }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($msg)) { $msg = 'the download failed' }
+    return ($msg -replace '[\r\n]+', ' ')
+}
+
+function Test-HsdRawDownloadWanted {
+    # -HsdRaw and TERRASMASH_HSDRAW already won inside Find-HsdRawDll. Download only when that
+    # search found nothing and the user did not pass -NoDownload.
+    param([string]$FoundDll, [bool]$NoDownload)
+    if (-not [string]::IsNullOrWhiteSpace($FoundDll)) { return $false }
+    if ($NoDownload) { return $false }
+    return $true
+}
+
+function Install-HsdRawToolchain {
+    param([string]$DataRoot)
+    $zip = Join-Path $DataRoot 'toolchain\HSDRAW.zip.download'
+    $dllFinal = Join-Path $DataRoot 'toolchain\HSDRaw.dll'
+    $dllPartial = $dllFinal + '.partial'
+    $extracted = $false
+    try {
+        Write-Step 'HSDRaw.dll was not found. Downloading HSDLib HSDRAW.zip.'
+        $expected = Get-HsdRawExpectedSha256
+        Receive-HsdRaw -Url $script:HsdRawZipUrl -DestFile $zip | Out-Null
+        $plan = Test-HsdRawDownloadHash -Path $zip -ExpectedSha256 $expected.Sha256 -TestedSha256 $script:HsdRawTestedSha256
+        if (-not $plan.Ok) { throw 'the file SHA256 does not match the HSDLib release digest' }
+        if ($plan.Newer) { Write-Step $plan.Warning }
+        $size = [int64](Get-Item -LiteralPath $zip).Length
+        $extracted = $true
+        Expand-HsdRawRelease -ZipPath $zip -DataRoot $DataRoot
+        Write-HsdRawSourceJson -DataRoot $DataRoot -Sha256 $plan.Sha256 -Size $size -Tested $plan.Tested
+        if ([System.IO.File]::Exists($dllFinal)) { [System.IO.File]::Delete($dllFinal) }
+        [System.IO.File]::Move($dllPartial, $dllFinal)
+        Write-Step "HSDRaw.dll installed: $dllFinal"
+        return [System.IO.Path]::GetFullPath($dllFinal)
+    } catch {
+        if ($extracted) { Remove-HsdRawExtract -DataRoot $DataRoot }
+        Remove-HsdRawFile $dllPartial
+        $why = Get-HsdRawErrorText $_
+        Write-Step (Get-HsdRawFailureMessage $why)
+        return $null
+    } finally {
+        Remove-HsdRawFile $zip
+        Remove-HsdRawFile ($zip + '.partial')
+    }
 }
 
 function Invoke-Tool {
@@ -579,7 +867,12 @@ function Invoke-Setup {
             }
         }
 
+        # Find-HsdRawDll already prefers -HsdRaw, then TERRASMASH_HSDRAW, then <data>\toolchain\HSDRaw.dll.
+        # Nothing is downloaded when one of those is a real file, or when -NoDownload was passed.
         $hsd = Find-HsdRawDll $HsdRaw $data
+        if (Test-HsdRawDownloadWanted $hsd ([bool]$NoDownload)) {
+            $hsd = Install-HsdRawToolchain $data
+        }
         $install = $null
         try { $install = Get-TModLoaderInstall } catch { $install = $null }
         $sdk = $null
@@ -754,10 +1047,14 @@ function Invoke-Setup {
     return 0
 }
 
-try {
-    $exitCode = Invoke-Setup
-    exit $exitCode
-} catch {
-    Write-Host ("ERROR: " + $_.Exception.Message)
-    exit 1
+# A direct run is the player setup. Dot-sourcing (the HSDRaw self-test) stops here so the functions
+# above can be called without starting the four steps.
+if ($MyInvocation.InvocationName -ne '.') {
+    try {
+        $exitCode = Invoke-Setup
+        exit $exitCode
+    } catch {
+        Write-Host ("ERROR: " + $_.Exception.Message)
+        exit 1
+    }
 }

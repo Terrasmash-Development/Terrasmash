@@ -97,6 +97,9 @@ This repository does not vendor libmelee.
 Copyright (c) 2021 Ploaj  
 MIT License  
 https://github.com/Ploaj/HSDLib  
+Downloaded at setup time from the upstream release  
+https://github.com/Ploaj/HSDLib/releases/download/LatestCommit/HSDRAW.zip  
+Not shipped in this repository.  
 Build-time reference for the converters. Do not ship HSDRaw.dll  
 without this notice. Do not ship files converted from a disc.  
 
@@ -168,4 +171,4 @@ the user's own disc at convert time.
 melee_core.dll, main.dol, disc images, .dat/.usd/.ssm/.hps extracts,  
 character models, music, any sound effects (including se_common_lifeup.wav), Nintendo logos,  
 Super Smash Bros. wordmarks, Kirby artwork from other games,  
-HSDRaw.dll, Calamity, and Boss Checklist.  
+HSDRaw.dll (downloaded at setup, not shipped in this repository), Calamity, and Boss Checklist.  
