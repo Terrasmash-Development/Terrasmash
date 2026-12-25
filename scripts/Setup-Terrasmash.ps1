@@ -50,6 +50,23 @@ function Write-Step {
     Write-Host $Message
 }
 
+function Write-SetupLog {
+    # Notes for whoever debugs a run, kept off the player's screen: <data>\build\logs\setup.log.
+    param([string]$Message)
+    if (-not $script:SetupLog) { return }
+    try {
+        [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($script:SetupLog)) | Out-Null
+        [System.IO.File]::AppendAllText($script:SetupLog, $Message + "`r`n")
+    } catch { }
+}
+
+function Add-Missing {
+    # The run ends as partial (exit code 3) and the final summary names what is missing.
+    param([string]$What)
+    $script:Partial = $true
+    $script:Missing.Add($What)
+}
+
 function Get-StampPath {
     param([string]$DataRoot, [string]$Name)
     return [System.IO.Path]::Combine($DataRoot, 'build', 'stamps', $Name)
@@ -615,7 +632,10 @@ function Invoke-GenerateMd {
         }
         $program = $words[0]
         $shown = $program + ' ' + ($args2 -join ' ')
-        Write-Step "GENERATE.md: $shown"
+        Write-SetupLog "GENERATE.md: $shown"
+        $label = @($args2 | Where-Object { $_ -like '*.py' } | Select-Object -First 1)
+        if ($label.Count -gt 0) { $label = [System.IO.Path]::GetFileName($label[0]) } else { $label = $program }
+        Write-Step "Generating data ($label)"
         if ($program -match '^(python|py)$') {
             if (-not $Python) { throw 'GENERATE.md needs Python and none was found.' }
             # "py -3 script.py": the -3 is already in the interpreter Setup chose.
@@ -825,6 +845,15 @@ function Invoke-SetupSteps {
     $script:ConverterHashCache = @{}
     $files = Join-Path $data 'files'
     $dll = Join-Path $data 'native\melee_core.dll'
+    $script:SetupLog = Join-Path $data 'build\logs\setup.log'
+    $script:Partial = $false
+    $script:Missing = New-Object System.Collections.Generic.List[string]
+    $ready = New-Object System.Collections.Generic.List[string]
+    $skipped = New-Object System.Collections.Generic.List[string]
+    if ($SkipDisc) { $skipped.Add('disc extraction (-SkipDisc)') }
+    if ($SkipDll) { $skipped.Add('engine DLL (-SkipDll)') }
+    if ($SkipConvert) { $skipped.Add('conversions and generators (-SkipConvert)') }
+    if ($SkipMod) { $skipped.Add('mod (-SkipMod)') }
 
     Write-Step ''
     Write-Step '[1/4] Disc image -> files'
@@ -882,6 +911,8 @@ function Invoke-SetupSteps {
         }
     }
 
+    if (-not $SkipDisc) { $ready.Add('game files from your disc') }
+
     Write-Step ''
     Write-Step '[2/4] Native engine (Build-MeleeCore.bat)'
     $nativeWhy = $null
@@ -908,6 +939,8 @@ function Invoke-SetupSteps {
         if (-not (Test-Path -LiteralPath $dll)) { throw "Build-MeleeCore.bat finished but $dll is missing" }
     }
 
+    if (-not $SkipDll) { $ready.Add('engine DLL') }
+
     Write-Step ''
     Write-Step '[3/4] Converters and generators'
     if ($SkipConvert) {
@@ -918,16 +951,19 @@ function Invoke-SetupSteps {
         $python = $null
         try { $python = Find-Python } catch {
             Write-Step $_.Exception.Message
-            $script:Partial = $true
+            Add-Missing 'generated move data (Python 3.8 or newer was not found)'
         }
         $audio = Join-Path $data 'audio_us'
         $sem = Join-Path $audio 'audio\us\smash2.sem'
         if (Test-ConverterCurrent $data 'audio.txt' $sem $extractToken) {
             Write-Step "English audio already present: $sem"
+            $ready.Add('English audio')
         } elseif (Update-LegacyAudioStamp $data $sem $extractToken) {
             Write-Step "English audio already present: $sem (made from this disc by an earlier version; stamp updated)"
+            $ready.Add('English audio')
         } elseif (-not $python) {
             Write-Step 'Without Python the English audio is not extracted.'
+            Add-Missing 'English audio (needs Python)'
         } else {
             if ([string]::IsNullOrWhiteSpace($imagePath) -and -not $header) {
                 $saved = Read-Stamp $data 'extract.txt'
@@ -938,9 +974,10 @@ function Invoke-SetupSteps {
                     # The files are there, they belong to a known disc, and the image is not: keep them, and say how to redo them.
                     # Without the extract stamp nothing proves that, so that case stays "partial".
                     Write-Step "The English audio extractor changed (or its stamp is missing) and the disc image is no longer at its remembered path. The audio already in $audio is kept; pass -Iso <image> to extract it again."
+                    $ready.Add('English audio')
                 } else {
                     Write-Step 'The image path for the English audio is not known. Pass -Iso to repeat only that step.'
-                    $script:Partial = $true
+                    Add-Missing 'English audio (pass -Iso <image>)'
                 }
             } else {
                 try {
@@ -949,9 +986,10 @@ function Invoke-SetupSteps {
                     Remove-Stamp $data 'audio.txt'
                     Invoke-Python $python @($audioScript, '--iso', $imagePath, '--out', $audio, '--flat', $files)
                     Write-Stamp $data 'audio.txt' (Get-ConverterStampValue 'audio' $extractToken)
+                    $ready.Add('English audio')
                 } catch {
                     Write-Step $_.Exception.Message
-                    $script:Partial = $true
+                    Add-Missing 'English audio (the extraction failed, see above)'
                 }
             }
         }
@@ -972,11 +1010,16 @@ function Invoke-SetupSteps {
             if ($sdk) { $runner = $sdk }
         }
         if (-not $hsd -or -not $sdk) {
-            Write-Step 'The engine DLL, if step 2 finished, is already built. The screens and models are not: HSDRaw.dll or the dotnet SDK is missing.'
+            $lacks = @()
+            if (-not $hsd) { $lacks += 'HSDRaw.dll' }
+            if (-not $sdk) { $lacks += 'the .NET SDK' }
+            $lacks = $lacks -join ' and '
+            Write-Step "The screens and fighter models were not converted in this run. Missing: $lacks."
+            if (Test-Path -LiteralPath $dll) { Write-Step 'The engine DLL is already built.' }
             if ($install -and -not $sdk) { Write-Step (Get-DotNetSdkReport $install.DotNet) }
-            Write-Step 'Place HSDRaw.dll at <data>\toolchain\HSDRaw.dll or pass -HsdRaw <path>, install the .NET 8 SDK, and run again.'
-            Write-Step 'No installation is attempted.'
-            $script:Partial = $true
+            if (-not $hsd) { Write-Step 'Place HSDRaw.dll at <data>\toolchain\HSDRaw.dll or pass -HsdRaw <path>, and run again.' }
+            if (-not $sdk) { Write-Step 'Install the .NET 8 SDK and run again. Setup does not install the .NET SDK for you.' }
+            Add-Missing "screens and fighter models (needs $lacks)"
         } else {
             $sdkNote = Get-DotNetSdkNote $sdk
             if ($sdkNote) { Write-Step $sdkNote }
@@ -986,10 +1029,12 @@ function Invoke-SetupSteps {
                 @{ Name = 'hud'; Csproj = (Join-Path $tools 'hud_convert\HudConvert.csproj'); Out = (Join-Path $data 'hud'); Marker = 'convert_log.txt'; Args = @('--disc', $files, '--out', (Join-Path $data 'hud')) },
                 @{ Name = 'sss'; Csproj = (Join-Path $tools 'sss_convert\SssConvert.csproj'); Out = (Join-Path $data 'sss'); Marker = 'convert_log.txt'; Args = @('--disc', $files, '--out', (Join-Path $data 'sss')) }
             )
+            $titles = @{ css = 'character select screen'; hud = 'HUD'; sss = 'stage select screen' }
             foreach ($job in $jobs) {
                 $marker = Join-Path $job.Out $job.Marker
                 if (Test-ConverterCurrent $data ($job.Name + '.txt') $marker $extractToken) {
                     Write-Step ("Already done: {0}. Step skipped." -f $marker)
+                    $ready.Add($titles[$job.Name])
                     continue
                 }
                 try {
@@ -998,9 +1043,10 @@ function Invoke-SetupSteps {
                     $dllPath = Build-Converter $sdk $job.Csproj $hsd $data
                     Invoke-Tool $runner $dllPath $job.Args
                     Write-Stamp $data ($job.Name + '.txt') (Get-ConverterStampValue $job.Name $extractToken)
+                    $ready.Add($titles[$job.Name])
                 } catch {
                     Write-Step ("ERROR in {0}: {1}" -f $job.Name, $_.Exception.Message)
-                    $script:Partial = $true
+                    Add-Missing ($titles[$job.Name] + ' (conversion failed, see above)')
                 }
             }
 
@@ -1008,6 +1054,7 @@ function Invoke-SetupSteps {
             $modelMarker = Join-Path $models 'Mr\PlMrNr.mtbm'
             if (Test-ModelLayoutCurrent $data $models $extractToken) {
                 Write-Step "Models already present: $modelMarker"
+                $ready.Add('fighter models')
             } else {
                 try {
                     Write-Step "Models -> $models (all 26 fighters; this takes a while)"
@@ -1022,9 +1069,10 @@ function Invoke-SetupSteps {
                         throw 'Model layout markers are missing (body or common effects). Conversion is incomplete; no layout stamp written.'
                     }
                     Write-Stamp $data 'models.txt' (Get-ModelLayoutStampValue $extractToken)
+                    $ready.Add('fighter models')
                 } catch {
                     Write-Step ("ERROR in models: " + $_.Exception.Message)
-                    $script:Partial = $true
+                    Add-Missing 'fighter models (conversion failed, see above)'
                 }
             }
 
@@ -1037,9 +1085,11 @@ function Invoke-SetupSteps {
             $noPosesDone = (-not $scripts) -and (Test-ConverterCurrent $data 'results.txt' $resultMarker $extractToken 'noposes')
             if ($posesDone) {
                 Write-Step "Results already present: $resultMarker"
+                $ready.Add('results screen')
             } elseif ($noPosesDone) {
                 Write-Step "Results already present: $resultMarker (without the poses: command_fighter.yml and command_controls.yml were not found next to HSDRaw)"
-                $script:Partial = $true
+                $ready.Add('results screen (without poses)')
+                Add-Missing 'results screen poses'
             } else {
                 try {
                     $resultProj = Join-Path $tools 'result_convert\ResultConvert.csproj'
@@ -1054,13 +1104,14 @@ function Invoke-SetupSteps {
                         Write-Step 'command_fighter.yml / command_controls.yml were not found next to HSDRaw. Converting the banners and skipping the poses.'
                         $resultArgs += '--no-poses'
                         $variant = 'noposes'
-                        $script:Partial = $true
+                        Add-Missing 'results screen poses'
                     }
                     Invoke-Tool $runner $resultDll $resultArgs
                     Write-Stamp $data 'results.txt' (Get-ConverterStampValue 'results' $extractToken $variant)
+                    $ready.Add('results screen')
                 } catch {
                     Write-Step ("ERROR in results: " + $_.Exception.Message)
-                    $script:Partial = $true
+                    Add-Missing 'results screen (conversion failed, see above)'
                 }
             }
         }
@@ -1085,9 +1136,9 @@ function Invoke-SetupSteps {
                 Write-Step 'Without Python, GENERATE.md and gen_common.py are not run.'
             } elseif (Test-Path -LiteralPath $genDoc) {
                 $ranDoc = Invoke-GenerateMd $genDoc $tokens $python
-                if (-not $ranDoc) { Write-Step 'GENERATE.md has no executable lines (python/dotnet). Continuing with gen_common.py if the source is a stub.' }
+                if (-not $ranDoc) { Write-SetupLog 'GENERATE.md has no executable lines (python/dotnet). Continuing with gen_common.py if the source is a stub.' }
             } else {
-                Write-Step 'source\tools\GENERATE.md is missing. The output of the move generators is not invented.'
+                Write-SetupLog 'source\tools\GENERATE.md is missing. The output of the move generators is not invented.'
             }
             if ($python) {
                 $commonCs = Join-Path $script:RepoRoot 'source\Common\Combat\MeleeCommon.cs'
@@ -1098,14 +1149,14 @@ function Invoke-SetupSteps {
                     Write-Step "gen_common.py -> $commonOut"
                     Invoke-Python $python @($gen, (Join-Path $files 'PlCo.dat'), '--out', $commonOut, '--src', (Join-Path $script:RepoRoot 'source'))
                 } else {
-                    Write-Step 'MeleeCommon.cs is still the table from the tree. It is not overwritten. Once GENERATE.md names the output, that file takes precedence.'
+                    Write-SetupLog 'MeleeCommon.cs is still the table from the tree. It is not overwritten. Once GENERATE.md names the output, that file takes precedence.'
                 }
-                Write-Step 'gen_moves.py, gen_actions.py and gen_clips.py read moves_all.json, an animations directory and a GLB (MoveCli, AnimCli, GlbCli). Those tools are not in this tree: that step stays pending.'
-                Write-Step 'The same goes for gen_bones.py and gen_hud.py: they need a GLB or the HudCli output.'
+                Write-SetupLog 'gen_moves.py, gen_actions.py and gen_clips.py read moves_all.json, an animations directory and a GLB (MoveCli, AnimCli, GlbCli). Those tools are not in this tree: that step stays pending.'
+                Write-SetupLog 'The same goes for gen_bones.py and gen_hud.py: they need a GLB or the HudCli output.'
             }
         } catch {
             Write-Step ("ERROR in generators: " + $_.Exception.Message)
-            $script:Partial = $true
+            Add-Missing 'generated move data (a generator failed, see above)'
         }
     }
 
@@ -1125,14 +1176,20 @@ function Invoke-SetupSteps {
         if ($btCode -ne 0) { throw "Build-Terrasmash.bat exited with code $btCode (see the lines above)" }
     }
 
+    if (-not $SkipMod) { $ready.Add('mod (MeleeTerraria.tmod)') }
+
     Write-Step ''
-    if ($script:Partial) {
-        Write-Step 'Finished partially: the mod and, if step 2 ran, the DLL. A conversion or a generator is missing (HSDRaw, the SDK, the audio, the poses or GENERATE.md).'
-        Write-Step "Data: $data"
-        return 3
+    if ($script:Partial) { Write-Step 'Finished partially.' } else { Write-Step 'Done.' }
+    if ($ready.Count -gt 0) { Write-Step ('Ready: ' + ($ready -join ', ') + '.') }
+    if ($skipped.Count -gt 0) { Write-Step ('Skipped because you asked: ' + ($skipped -join ', ') + '.') }
+    if ($script:Missing.Count -gt 0) { Write-Step ('Missing: ' + ($script:Missing -join '; ') + '.') }
+    Write-Step "Data: $data"
+    if ($SkipMod) {
+        Write-Step 'The mod was not built (-SkipMod). Run Setup again without it before playing.'
+    } else {
+        Write-Step 'Enable Melee Terraria in the Mods menu of tModLoader. The scripts do not modify enabled.json.'
     }
-    Write-Step "Done. Data: $data"
-    Write-Step 'Enable Melee Terraria in the Mods menu of tModLoader. The scripts do not modify enabled.json.'
+    if ($script:Partial) { return 3 }
     return 0
 }
 

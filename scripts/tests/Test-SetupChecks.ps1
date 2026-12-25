@@ -227,6 +227,62 @@ Test-Case 'a lock file that cannot be opened is not reported as another installa
     Assert-True ($r.Error -notlike '*Another installation*') $r.Error
 }
 
+# --- what the player reads ---
+
+function Set-Step3 {
+    # Step 3 with an extracted disc, no HSDRaw and no network; the generator command is a stand-in.
+    $script:SkipDll = $true
+    $script:SkipMod = $true
+    $script:NoDownload = $true
+    Set-Extracted
+}
+function Invoke-GeneratorCommand { param([string]$File, [string[]]$Arguments, [string]$WorkDir) return 0 }
+Write-TestFile (Join-Path $script:RepoRoot 'source\Common\Combat\MeleeCommon.cs') '// GENERATED'
+
+Test-Case 'with -SkipMod the ending does not claim the mod' {
+    Set-Idle
+    $script:SkipDll = $true
+    $script:SkipMod = $true
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Screen -like '*The mod was not built (-SkipMod)*') $r.Screen
+    Assert-True ($r.Screen -notlike '*Enable Melee Terraria*' -and $r.Screen -notlike '*the mod and*') $r.Screen
+    Assert-True ($r.Screen -like '*Skipped because you asked:*engine DLL (-SkipDll)*') $r.Screen
+}
+
+Test-Case 'a full run lists the mod and says to enable it' {
+    Set-Idle
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
+    Assert-True ($r.Screen -like '*Ready: engine DLL, mod (MeleeTerraria.tmod).*') $r.Screen
+    Assert-True ($r.Screen -like '*Enable Melee Terraria*' -and $r.Screen -notlike '*Missing:*') $r.Screen
+}
+
+Test-Case 'what is missing is named, and the DLL is mentioned only when it is there' {
+    Set-Step3
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Code -eq 3) "code $($r.Code), error [$($r.Error)]"
+    Assert-True ($r.Screen -like '*Missing: *screens and fighter models (needs HSDRaw.dll)*') $r.Screen
+    Assert-True ($r.Screen -notlike '*DLL, if step 2*' -and $r.Screen -notlike '*engine DLL is already built*') $r.Screen
+    Write-TestFile (Join-Path $script:data 'native\melee_core.dll')
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Screen -like '*engine DLL is already built*') $r.Screen
+}
+
+Test-Case 'developer notes go to setup.log, not to the screen' {
+    Set-Step3
+    $doc = Join-Path $script:RepoRoot 'source\tools\GENERATE.md'
+    Write-TestFile $doc "python tools/gen_combat_data.py --plco {files}/PlCo.dat"
+    try { $r = Invoke-SetupCapture } finally { [System.IO.File]::Delete($doc) }
+    foreach ($noise in @('*MeleeCommon*', '*gen_moves*', '*MoveCli*', '*gen_bones*', '*--plco*')) {
+        Assert-True ($r.Screen -notlike $noise) "on screen: $noise"
+    }
+    Assert-True ($r.Screen -like '*Generating data (gen_combat_data.py)*') $r.Screen
+    $log = [System.IO.File]::ReadAllText((Join-Path $script:data 'build\logs\setup.log'))
+    Assert-True ($log -like '*--plco*' -and $log -like '*MeleeCommon*' -and $log -like '*gen_bones*') $log
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Screen -notlike '*GENERATE.md*') 'the missing GENERATE.md note is on screen'
+}
+
 # --- end ---
 if ($null -ne $savedHsd) { $env:TERRASMASH_HSDRAW = $savedHsd }
 Remove-Item -LiteralPath $script:sandbox -Recurse -Force -ErrorAction SilentlyContinue
