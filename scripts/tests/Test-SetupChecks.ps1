@@ -1,0 +1,191 @@
+#requires -Version 5.1
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Offline checks of what Setup does before and around its steps. Everything happens in a temporary folder:
+# Documents, tModLoader, the .NET SDK and Python are replaced by stand-ins, and the build scripts Setup
+# calls are stubs in a fake repository. Nothing under the real tModLoader folder is read or written.
+# Run it with the input redirected (< NUL) so that no question can wait for an answer.
+
+$ErrorActionPreference = 'Stop'
+$repoScripts = Split-Path -Parent $PSScriptRoot
+. (Join-Path $repoScripts 'Setup-Terrasmash.ps1')
+
+$script:sandbox = Join-Path ([System.IO.Path]::GetTempPath()) ('ts-setup-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+$script:passed = 0
+$script:failed = 0
+$script:TerrasmashMinFreeBytes = 0
+$savedHsd = $env:TERRASMASH_HSDRAW
+Remove-Item Env:TERRASMASH_HSDRAW -ErrorAction SilentlyContinue
+
+# Stand-ins. Defined after the dot-source, so they replace the real functions.
+function Get-TerrasmashDocumentsDir { return (Join-Path $script:sandbox 'docs') }
+function Test-TerrasmashInteractive { return $script:interactive }
+function Get-TModLoaderInstall {
+    if (-not $script:hasTml) { throw 'tModLoader was not found (test).' }
+    return [pscustomobject]@{ Root = (Join-Path $script:sandbox 'tml'); DotNet = 'no-such-dotnet.exe'; ModsDir = (Join-Path $script:sandbox 'mods') }
+}
+function Get-DotNetSdk { param([string]$BundledExe) return $script:sdk }
+function Get-DotNetSdkReport { param([string]$BundledExe) return 'No .NET SDK was found (test).' }
+function Find-Python {
+    if (-not $script:hasPython) { throw 'no python (test)' }
+    return @{ File = 'python'; Pre = @() }
+}
+
+if (-not (Get-TerrasmashPointerPath).StartsWith($script:sandbox, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Write-Host 'FAIL: the pointer file is not redirected into the temporary folder. Nothing was run.'
+    exit 1
+}
+
+function Write-TestFile {
+    param([string]$Path, [string]$Text = 'x')
+    [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($Path)) | Out-Null
+    [System.IO.File]::WriteAllText($Path, $Text)
+}
+
+# A fake repository: a one-file mod and build scripts that only note that they ran.
+$script:RepoRoot = Join-Path $script:sandbox 'repo'
+Write-TestFile (Join-Path $script:RepoRoot 'source\Mod.cs') 'class Mod {}'
+Write-TestFile (Join-Path $script:RepoRoot 'Build-MeleeCore.bat')
+$stub = @'
+param([string]$Root, [string]$DataRoot, [switch]$Rebuild, [switch]$SkipIfCurrent)
+$data = $Root
+if (-not $data) { $data = $DataRoot }
+$lock = 'free'
+$file = Join-Path $data '.setup.lock'
+if (Test-Path -LiteralPath $file) {
+    try { ([System.IO.File]::Open($file, 'Open', 'ReadWrite', 'None')).Dispose() } catch { $lock = 'held' }
+}
+[System.IO.File]::AppendAllText((Join-Path $data 'children.txt'), "STEP $lock`n")
+'@
+$native = $stub.Replace('STEP', 'dll') + "`n[System.IO.File]::WriteAllText((Join-Path `$data 'native\melee_core.dll'), 'x')`nexit 0"
+Write-TestFile (Join-Path $script:RepoRoot 'scripts\native\Build-MeleeCore.ps1') $native
+Write-TestFile (Join-Path $script:RepoRoot 'scripts\Build-Terrasmash.ps1') ($stub.Replace('STEP', 'mod') + "`nexit 0")
+
+function Reset-Setup {
+    # A new data folder path (not created) and every argument off.
+    $script:data = Join-Path $script:sandbox ('d' + [guid]::NewGuid().ToString('n').Substring(0, 6))
+    $script:Root = $script:data
+    $script:Iso = ''
+    $script:HsdRaw = ''
+    foreach ($name in @('ChangeRoot', 'NoDownload', 'Rebuild', 'AllowOddSize', 'SkipDll', 'SkipDisc', 'SkipConvert', 'SkipMod')) {
+        Set-Variable -Scope Script -Name $name -Value $false
+    }
+    $script:Partial = $false
+    $script:interactive = $false
+    $script:hasTml = $true
+    $script:hasPython = $true
+    $script:sdk = 'dotnet-test'
+}
+
+function Set-Extracted {
+    Write-TestFile (Join-Path $script:data 'files\PlCo.dat')
+    Write-TestFile (Join-Path $script:data 'files\main.dol')
+    Write-TestFile (Join-Path $script:data 'build\stamps\extract.txt') 'img|1|2'
+}
+
+function Invoke-SetupCapture {
+    # Runs Invoke-Setup; returns the exit code, the error text and everything it says through Write-Step.
+    $script:screen = New-Object System.Collections.Generic.List[string]
+    function Write-Step { param([string]$Message) $script:screen.Add($Message) }
+    $code = $null
+    $err = ''
+    try { $code = Invoke-Setup } catch { $err = $_.Exception.Message }
+    return @{ Code = $code; Error = $err; Screen = ($script:screen -join "`n") }
+}
+
+function Assert-True {
+    param($Condition, [string]$What)
+    if (-not $Condition) { throw $What }
+}
+
+function Test-Case {
+    param([string]$Name, [scriptblock]$Body)
+    try {
+        Reset-Setup
+        & $Body
+        $script:passed++
+        Write-Host "ok   $Name"
+    } catch {
+        $script:failed++
+        Write-Host "FAIL $Name : $($_.Exception.Message)"
+    }
+}
+
+# --- the check before the long work ---
+
+Test-Case 'a wrong -HsdRaw path stops before anything is written' {
+    $script:HsdRaw = Join-Path $script:sandbox 'nope\HSDRaw.dll'
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Error -like '*-HsdRaw file does not exist*') "error was [$($r.Error)], code $($r.Code)"
+    Assert-True (-not (Test-Path -LiteralPath $script:data)) 'the data folder was created'
+}
+
+Test-Case 'no SDK and a mod to build stops before anything is written' {
+    $script:sdk = $null
+    $script:SkipDisc = $true
+    $script:SkipConvert = $true
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Error -like '*dotnet.microsoft.com*') "error was [$($r.Error)], code $($r.Code)"
+    Assert-True (-not (Test-Path -LiteralPath $script:data)) 'the data folder was created'
+}
+
+Test-Case 'everything that is missing is reported together' {
+    $script:sdk = $null
+    $script:hasPython = $false
+    $script:HsdRaw = Join-Path $script:sandbox 'nope.dll'
+    $r = Invoke-SetupCapture
+    foreach ($piece in @('*-HsdRaw*', '*Python 3.8*', '*.NET 8 SDK*')) {
+        Assert-True ($r.Error -like $piece) "[$piece] is not in [$($r.Error)]"
+    }
+}
+
+Test-Case 'no tModLoader stops at the start' {
+    $script:hasTml = $false
+    $script:SkipDisc = $true
+    $script:SkipConvert = $true
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Error -like '*tModLoader was not found*') "error was [$($r.Error)]"
+}
+
+Test-Case 'no SDK does not block -SkipMod' {
+    $script:sdk = $null
+    $script:SkipMod = $true
+    $script:SkipDisc = $true
+    $script:SkipConvert = $true
+    $script:SkipDll = $true
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
+}
+
+Test-Case 'no SDK does not block when the .tmod is current, but -Rebuild needs it' {
+    $script:sdk = $null
+    $script:SkipDisc = $true
+    $script:SkipConvert = $true
+    $script:SkipDll = $true
+    $install = Get-TModLoaderInstall
+    Write-TestFile (Join-Path $install.ModsDir 'MeleeTerraria.tmod')
+    try {
+        $fp = Get-ModFingerprint (Join-Path $script:RepoRoot 'source') (Join-Path $script:data 'build\generated') $install
+        Write-TestFile (Join-Path $script:data 'build\mod-fingerprint.txt') $fp
+        $r = Invoke-SetupCapture
+        Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
+        $script:Rebuild = $true
+        $r = Invoke-SetupCapture
+        Assert-True ($r.Error -like '*.NET 8 SDK*') "-Rebuild: error was [$($r.Error)]"
+    } finally { [System.IO.File]::Delete((Join-Path $install.ModsDir 'MeleeTerraria.tmod')) }
+}
+
+Test-Case 'no Python does not block when the disc is already extracted' {
+    $script:hasPython = $false
+    $script:SkipConvert = $true
+    $script:SkipDll = $true
+    Set-Extracted
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
+}
+
+# --- end ---
+if ($null -ne $savedHsd) { $env:TERRASMASH_HSDRAW = $savedHsd }
+Remove-Item -LiteralPath $script:sandbox -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host ("Test-SetupChecks: {0} passed, {1} failed" -f $script:passed, $script:failed)
+if ($script:failed -gt 0) { exit 1 }
+exit 0

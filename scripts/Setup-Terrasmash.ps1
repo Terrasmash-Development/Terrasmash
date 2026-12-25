@@ -759,13 +759,74 @@ function Get-NativeRebuildReason {
     return $null
 }
 
+function Test-ExtractPresent {
+    # True when step 1 has nothing to do: no disc image is read and Python is not needed for it.
+    param([string]$DataRoot, [string]$ImagePath)
+    $files = Join-Path $DataRoot 'files'
+    return [bool]((Test-Path -LiteralPath (Join-Path $files 'PlCo.dat')) -and (Test-Path -LiteralPath (Join-Path $files 'main.dol')) -and
+        (Read-Stamp $DataRoot 'extract.txt') -and -not $script:Rebuild -and [string]::IsNullOrWhiteSpace($ImagePath))
+}
+
+function Get-SetupPeekRoot {
+    # The data folder, when it is known without asking and without writing anything; $null otherwise.
+    if (-not [string]::IsNullOrWhiteSpace($script:Root)) {
+        $full = Get-TerrasmashFullPath $script:Root
+    } elseif (-not $script:ChangeRoot -and ([System.IO.File]::Exists((Get-TerrasmashPointerPath)) -or -not (Test-TerrasmashInteractive))) {
+        $full = Read-TerrasmashPointer
+    } else {
+        return $null
+    }
+    # A folder that cannot be used is left to Resolve-TerrasmashRoot, which says why.
+    if (-not $full -or (Get-TerrasmashRootProblem $full $script:RepoRoot)) { return $null }
+    return $full
+}
+
+function Assert-SetupReady {
+    # What would stop the run later, after the extraction and the DLL build, reported all at once.
+    # Writes nothing.
+    param([string]$DataRoot)
+    $missing = New-Object System.Collections.Generic.List[string]
+    if (-not $script:SkipConvert -and -not [string]::IsNullOrWhiteSpace($script:HsdRaw) -and -not (Test-Path -LiteralPath $script:HsdRaw -PathType Leaf)) {
+        $missing.Add("The -HsdRaw file does not exist: $($script:HsdRaw). Correct the path or leave -HsdRaw out.")
+    }
+    if (-not $script:SkipDisc -and -not (Test-ExtractPresent $DataRoot $script:Iso)) {
+        try { $null = Find-Python } catch {
+            $missing.Add('Python 3.8 or newer (the py -3 or python command). Install it from https://www.python.org/downloads/windows/')
+        }
+    }
+    if (-not $script:SkipMod) {
+        # The same order as Build-Terrasmash: tModLoader, then "is the .tmod current", then the SDK.
+        $install = $null
+        try { $install = Get-TModLoaderInstall } catch { $missing.Add($_.Exception.Message) }
+        $current = $false
+        if ($install -and -not $script:Rebuild) {
+            $fingerprint = Get-ModFingerprint (Join-Path $script:RepoRoot 'source') (Join-Path $DataRoot 'build\generated') $install
+            $current = Test-ModUpToDate (Join-Path $install.ModsDir 'MeleeTerraria.tmod') $fingerprint (Join-Path $DataRoot 'build\mod-fingerprint.txt')
+        }
+        if (-not $current) {
+            $bundled = ''
+            if ($install) { $bundled = $install.DotNet }
+            if (-not (Get-DotNetSdk $bundled)) {
+                $missing.Add((Get-DotNetSdkReport $bundled) + ' Install the .NET 8 SDK (x64) from Microsoft: https://dotnet.microsoft.com/download/dotnet/8.0')
+            }
+        }
+    }
+    if ($missing.Count -gt 0) {
+        throw ("Setup cannot start yet. Missing:`n - " + ($missing -join "`n - ") + "`nFix what is listed and run Setup again.")
+    }
+}
+
 function Invoke-Setup {
     # $imagePath is a copy of the -Iso argument. Do not assign to $Iso in this function:
     # PowerShell would then treat every $Iso read as that local.
     $imagePath = $script:Iso
     $script:ConverterHashCache = @{}
     Write-Step 'Terrasmash: player setup'
+    $peek = Get-SetupPeekRoot
+    if ($peek) { Assert-SetupReady $peek }
     $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot -RepoRoot $script:RepoRoot
+    # The folder was only known after asking for it.
+    if (-not $peek) { Assert-SetupReady $data }
     $files = Join-Path $data 'files'
     $dll = Join-Path $data 'native\melee_core.dll'
 
@@ -783,7 +844,7 @@ function Invoke-Setup {
     }
     if ($SkipDisc) {
         Write-Step 'Step skipped (-SkipDisc).'
-    } elseif ((Test-Path -LiteralPath $plco) -and (Test-Path -LiteralPath $mainDol) -and $extractToken -and -not $Rebuild -and [string]::IsNullOrWhiteSpace($imagePath)) {
+    } elseif (Test-ExtractPresent $data $imagePath) {
         Write-Step "Already done: $files (stamp $extractToken). Step skipped. Use -Rebuild or -Iso to repeat."
     } else {
         $python = Find-Python

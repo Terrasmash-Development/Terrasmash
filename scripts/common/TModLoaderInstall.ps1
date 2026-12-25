@@ -228,3 +228,30 @@ function Test-TModLoaderRunning {
     }
     return @($hits)
 }
+
+# Used by Build-Terrasmash (to skip step 4) and by Setup's check before the long work. They need
+# Get-TerrasmashTreeHash of TerrasmashRoot.ps1.
+function Get-ModFingerprint {
+    # A hash of what goes into MeleeTerraria.tmod: the source files that Copy-ModTree copies, the generated files and the
+    # tModLoader version. Dates are no help: a ZIP of the repository gives every file the date of its commit, which can be
+    # older than a .tmod the player built from the previous version.
+    param([string]$Tree, [string]$Generated, $Install)
+    $skipDirs = @('tools', 'docs', 'workflow', 'bin', 'obj', '.git', '.vs', '__pycache__')
+    $skipExt = @('.md', '.dll', '.exe', '.tmod', '.wav', '.hps', '.dat', '.iso', '.bin', '.pdb', '.obj')
+    $tmlVersion = ''
+    try { $tmlVersion = [string](Get-Item -LiteralPath (Join-Path $Install.Root 'tModLoader.dll')).VersionInfo.FileVersion } catch { $tmlVersion = '' }
+    $mod = Get-TerrasmashTreeHash -BaseDir $Tree -Paths @('.') -SkipDirNames $skipDirs -SkipExtensions $skipExt -Salt ('mod-fingerprint-1' + "`n" + 'tml=' + $tmlVersion)
+    $gen = ''
+    if (Test-Path -LiteralPath $Generated) {
+        $gen = Get-TerrasmashTreeHash -BaseDir $Generated -Paths @('.') -SkipDirNames $skipDirs -SkipExtensions $skipExt -Salt 'generated'
+    }
+    return ($mod + ':' + $gen)
+}
+
+function Test-ModUpToDate {
+    # True when the .tmod is there and the code that was packed into it is the code of this checkout.
+    param([string]$Tmod, [string]$Fingerprint, [string]$StampFile)
+    if (-not (Test-Path -LiteralPath $Tmod)) { return $false }
+    if (-not [System.IO.File]::Exists($StampFile)) { return $false }
+    return (([System.IO.File]::ReadAllText($StampFile)).Trim() -eq $Fingerprint)
+}
