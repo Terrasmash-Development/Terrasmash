@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Offline checks for the HSDRaw download helpers in Setup-Terrasmash.ps1.
 # Builds its own zip (the three names Setup keeps, HSDRawViewer.exe, a '..\evil.dll' entry,
-# and a rooted entry). No network: Install-HsdRawToolchain, Receive-HsdRaw and
-# Get-HsdRawExpectedSha256 are not called.
+# and a rooted entry). No network: before Install-HsdRawToolchain is called, Receive-HsdRaw and
+# Get-HsdRawExpectedSha256 are replaced by fakes that serve that zip.
 
 $ErrorActionPreference = 'Stop'
 
@@ -343,6 +343,72 @@ try {
     if ($fail -notmatch 'Pass -HsdRaw') { throw "failure message missing -HsdRaw: $fail" }
     if ($fail -notmatch 'toolchain\\HSDRaw\.dll') { throw "failure message missing the copy path: $fail" }
     if ($fail -match '[\r\n]') { throw 'failure message is more than one line' }
+
+    # Install-HsdRawToolchain from here on. The two network functions are replaced for the rest of the run.
+    $script:fakeZip = $zipPath
+    $script:fakeDownloads = 0
+    function Get-HsdRawExpectedSha256 { return @{ Sha256 = (Get-HsdRawFileSha256 $script:fakeZip); FromApi = $true } }
+    function Receive-HsdRaw {
+        param([string]$Url, [string]$DestFile)
+        $script:fakeDownloads++
+        [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($DestFile)) | Out-Null
+        [System.IO.File]::Copy($script:fakeZip, $DestFile, $true)
+        return $DestFile
+    }
+
+    # A second window while the first one holds the lock: refuse, and touch none of its files.
+    $busy = Join-Path $work 'data-busy'
+    $theirs = @(
+        'toolchain\HSDRAW.zip.download',
+        'toolchain\HSDRAW.zip.download.partial',
+        'toolchain\HSDRaw.dll.partial',
+        'toolchain\HSDRawViewer\Scripts\command_fighter.yml',
+        'toolchain\HSDRawViewer\Scripts\command_controls.yml'
+    ) | ForEach-Object { Join-Path $busy $_ }
+    [System.IO.Directory]::CreateDirectory((Join-Path $busy 'toolchain\HSDRawViewer\Scripts')) | Out-Null
+    foreach ($f in $theirs) { [System.IO.File]::WriteAllText($f, 'theirs', $utf8) }
+    $held = [System.IO.File]::Open((Join-Path $busy 'toolchain\.hsdraw.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    $refusal = $null
+    try {
+        try { Install-HsdRawToolchain $busy | Out-Null } catch { $refusal = $_.Exception.Message }
+    } finally { $held.Dispose() }
+    if ($refusal -notlike 'Another installation is already running*') { throw ("a second install was not refused: [{0}]" -f $refusal) }
+    if ($script:fakeDownloads -ne 0) { throw 'the refused install downloaded anyway' }
+    foreach ($f in $theirs) {
+        if (-not (Test-Path -LiteralPath $f) -or [System.IO.File]::ReadAllText($f, $utf8) -ne 'theirs') {
+            throw ("the refused install touched {0}" -f $f)
+        }
+    }
+
+    # With the lock released the install works, and a late caller does not download over the finished dll.
+    $okRoot = Join-Path $work 'data-ok'
+    $okDll = Join-Path $okRoot 'toolchain\HSDRaw.dll'
+    $got = Install-HsdRawToolchain $okRoot
+    if ([string]$got -ne [System.IO.Path]::GetFullPath($okDll)) { throw ("install returned [{0}]" -f $got) }
+    $again = Install-HsdRawToolchain $okRoot
+    if ([string]$again -ne [System.IO.Path]::GetFullPath($okDll)) { throw ("second install returned [{0}]" -f $again) }
+    if ($script:fakeDownloads -ne 1) { throw ("downloads: {0}, expected 1" -f $script:fakeDownloads) }
+
+    # The dll vanishes right after the rename (antivirus): a failure with cleanup, not a path to nothing.
+    # A breakpoint on the line after the Move deletes it there.
+    $setupFull = (Resolve-Path -LiteralPath $setup).Path
+    $move = @(Select-String -LiteralPath $setupFull -SimpleMatch '[System.IO.File]::Move($dllPartial, $dllFinal)')
+    if ($move.Count -ne 1) { throw 'the dll rename line was not found in Setup' }
+    $goneRoot = Join-Path $work 'data-gone'
+    $script:goneDll = Join-Path $goneRoot 'toolchain\HSDRaw.dll'
+    $script:goneFired = $false
+    $bp = Set-PSBreakpoint -Script $setupFull -Line ($move[0].LineNumber + 1) -Action {
+        [System.IO.File]::Delete($script:goneDll)
+        $script:goneFired = $true
+    }
+    try { $gone = Install-HsdRawToolchain $goneRoot } finally { Remove-PSBreakpoint -Breakpoint $bp }
+    if (-not $script:goneFired) { throw 'the antivirus stand-in did not run' }
+    if ($gone) { throw ("install returned a path to a missing dll: {0}" -f $gone) }
+    foreach ($rel in @('toolchain\HSDRawViewer\Scripts\command_fighter.yml', 'toolchain\HSDRawViewer\Scripts\command_controls.yml', 'toolchain\HSDRaw.source.json')) {
+        if (Test-Path -LiteralPath (Join-Path $goneRoot $rel)) { throw ("left behind after a failed install: {0}" -f $rel) }
+    }
+    # The failure released the lock.
+    ([System.IO.File]::Open((Join-Path $goneRoot 'toolchain\.hsdraw.lock'), 'Open', 'ReadWrite', 'None')).Dispose()
 
     Write-Host 'Test-HsdRawDownload: OK'
     $code = 0

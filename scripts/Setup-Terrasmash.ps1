@@ -472,13 +472,42 @@ function Test-HsdRawDownloadWanted {
     return $true
 }
 
+function Lock-HsdRawToolchain {
+    # One installer per data folder: the download and the extract use fixed file names. The lock is the open
+    # handle (no sharing), so Windows drops it even if this process is killed; the file itself stays.
+    # Throws the player message when another window holds it. Any other failure (read-only folder, access
+    # denied) is thrown as it is.
+    param([string]$DataRoot)
+    $dir = Join-Path $DataRoot 'toolchain'
+    [System.IO.Directory]::CreateDirectory($dir) | Out-Null
+    try {
+        return [System.IO.File]::Open((Join-Path $dir '.hsdraw.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+    } catch {
+        $code = $_.Exception.GetBaseException().HResult -band 0xFFFF
+        if ($code -ne 32 -and $code -ne 33) { throw }
+        throw ("Another installation is already running in this folder ($DataRoot). Wait for it to finish or close the other window, then run Setup again.")
+    }
+}
+
 function Install-HsdRawToolchain {
     param([string]$DataRoot)
     $zip = Join-Path $DataRoot 'toolchain\HSDRAW.zip.download'
     $dllFinal = Join-Path $DataRoot 'toolchain\HSDRaw.dll'
     $dllPartial = $dllFinal + '.partial'
     $extracted = $false
+    $lock = $null
     try {
+        $lock = Lock-HsdRawToolchain $DataRoot
+    } catch {
+        # Busy: stop Setup, this window must not go on next to the other one. Anything else is a failed
+        # download like the others (the folder cannot be written).
+        if ($_.Exception.Message -like 'Another installation is already running*') { throw }
+        Write-Step (Get-HsdRawFailureMessage (Get-HsdRawErrorText $_))
+        return $null
+    }
+    try {
+        # Another window may have finished between the caller's search and the lock.
+        if ([System.IO.File]::Exists($dllFinal)) { return [System.IO.Path]::GetFullPath($dllFinal) }
         Write-Step 'HSDRaw.dll was not found. Downloading HSDLib HSDRAW.zip.'
         $expected = Get-HsdRawExpectedSha256
         Receive-HsdRaw -Url $script:HsdRawZipUrl -DestFile $zip | Out-Null
@@ -491,6 +520,7 @@ function Install-HsdRawToolchain {
         Write-HsdRawSourceJson -DataRoot $DataRoot -Sha256 $plan.Sha256 -Size $size -Tested $plan.Tested
         if ([System.IO.File]::Exists($dllFinal)) { [System.IO.File]::Delete($dllFinal) }
         [System.IO.File]::Move($dllPartial, $dllFinal)
+        if (-not [System.IO.File]::Exists($dllFinal)) { throw 'HSDRaw.dll disappeared right after it was written (antivirus?)' }
         Write-Step "HSDRaw.dll installed: $dllFinal"
         return [System.IO.Path]::GetFullPath($dllFinal)
     } catch {
@@ -502,6 +532,8 @@ function Install-HsdRawToolchain {
     } finally {
         Remove-HsdRawFile $zip
         Remove-HsdRawFile ($zip + '.partial')
+        # Last: the cleanup above must run while the folder is still ours.
+        $lock.Dispose()
     }
 }
 
