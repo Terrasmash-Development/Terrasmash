@@ -203,11 +203,10 @@ try {
     $dllPartial = $dllFinal + '.partial'
     $fighter = Join-Path $data 'toolchain\HSDRawViewer\Scripts\command_fighter.yml'
     $controls = Join-Path $data 'toolchain\HSDRawViewer\Scripts\command_controls.yml'
-    $dllPath = $null
-    if (Test-Path -LiteralPath $dllFinal) { $dllPath = $dllFinal }
-    elseif (Test-Path -LiteralPath $dllPartial) { $dllPath = $dllPartial }
-    else { throw 'HSDRaw.dll was not extracted' }
-    if ([System.IO.File]::ReadAllText($dllPath, $utf8) -ne 'DLL-OK') { throw 'extracted dll bytes are wrong' }
+    # Expand leaves the dll as .partial; only Install renames it, so a cut run does not look "found".
+    if (Test-Path -LiteralPath $dllFinal) { throw 'Expand wrote HSDRaw.dll under its final name, not as .partial' }
+    if (-not (Test-Path -LiteralPath $dllPartial)) { throw 'HSDRaw.dll was not extracted' }
+    if ([System.IO.File]::ReadAllText($dllPartial, $utf8) -ne 'DLL-OK') { throw 'extracted dll bytes are wrong' }
     if ([System.IO.File]::ReadAllText($fighter, $utf8) -ne 'fighter-ok') { throw 'command_fighter.yml bytes are wrong' }
     if ([System.IO.File]::ReadAllText($controls, $utf8) -ne 'controls-ok') { throw 'command_controls.yml bytes are wrong' }
     Assert-NoNamedFile $work 'evil.dll'
@@ -217,11 +216,9 @@ try {
     Assert-NoMarker $work 'ROOTED-NO'
     if (Test-Path -LiteralPath (Join-Path $work 'HSDRAW.zip.download')) { throw 'a download was started' }
 
-    if (-not (Test-Path -LiteralPath $dllFinal)) {
-        $seen = Find-HsdRawDll '' $data
-        if ($seen) { throw ("a partial dll was treated as found: {0}" -f $seen) }
-        [System.IO.File]::Move($dllPartial, $dllFinal)
-    }
+    $seen = Find-HsdRawDll '' $data
+    if ($seen) { throw ("a partial dll was treated as found: {0}" -f $seen) }
+    [System.IO.File]::Move($dllPartial, $dllFinal)
     $scripts = Find-HsdScripts $dllFinal
     $scriptsWant = [System.IO.Path]::GetFullPath((Join-Path $data 'toolchain\HSDRawViewer\Scripts'))
     if ([System.IO.Path]::GetFullPath([string]$scripts) -ne $scriptsWant) {
@@ -239,9 +236,8 @@ try {
     Expand-HsdRawRelease -ZipPath $bsZip -DataRoot $bsRoot
     $bsDll = Join-Path $bsRoot 'toolchain\HSDRaw.dll'
     $bsPartial = $bsDll + '.partial'
-    $bsGot = $null
-    if (Test-Path -LiteralPath $bsDll) { $bsGot = $bsDll } else { $bsGot = $bsPartial }
-    if ([System.IO.File]::ReadAllText($bsGot, $utf8) -ne 'DLL-BS') { throw 'backslash zip did not yield HSDRaw.dll' }
+    if (Test-Path -LiteralPath $bsDll) { throw 'backslash zip: HSDRaw.dll was not left as .partial' }
+    if ([System.IO.File]::ReadAllText($bsPartial, $utf8) -ne 'DLL-BS') { throw 'backslash zip did not yield HSDRaw.dll' }
     $bsFighter = Join-Path $bsRoot 'toolchain\HSDRawViewer\Scripts\command_fighter.yml'
     $bsControls = Join-Path $bsRoot 'toolchain\HSDRawViewer\Scripts\command_controls.yml'
     if ([System.IO.File]::ReadAllText($bsFighter, $utf8) -ne 'fighter-bs') { throw 'backslash fighter name was not extracted' }
