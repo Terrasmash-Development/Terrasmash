@@ -1,0 +1,2 @@
+# cmd.exe expects CRLF; without this the ZIP that GitHub serves has LF launchers.
+*.bat text eol=crlf
