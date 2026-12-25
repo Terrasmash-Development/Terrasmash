@@ -316,6 +316,31 @@ Test-Case 'an invalid -Root is still an error, without asking' {
     Assert-True ($err -like 'Invalid data path*') "error was [$err]"
 }
 
+# --- -Clean cut short ---
+
+Test-Case 'a -Clean that cannot delete a busy file leaves no extraction marker' {
+    # The functions are read out of Build-MeleeCore.ps1: running the script would build.
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repoScripts 'native\Build-MeleeCore.ps1'), [ref]$null, [ref]$null)
+    foreach ($name in @('Remove-NativeBuild', 'Test-ExtractedOk')) {
+        $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $script:ExtractMarker = '.terrasmash-extracted'
+    $winlibs = Join-Path $script:data 'toolchain\winlibs'
+    $python = Join-Path $script:data 'toolchain\python'
+    foreach ($dir in @($winlibs, $python)) { Write-TestFile (Join-Path $dir '.terrasmash-extracted') 'id' }
+    $locked = Join-Path $winlibs 'mingw64\locked.bin'
+    Write-TestFile $locked
+    $held = [System.IO.File]::Open($locked, 'Open', 'Read', 'None')
+    $err = ''
+    try { Remove-NativeBuild -WorkRoot $script:data -DataRoot $script:data -Everything } catch { $err = $_.Exception.Message } finally { $held.Dispose() }
+    Assert-True ($err -like "STOP:*in use*$winlibs*") "error was [$err]"
+    Assert-True (-not (Test-ExtractedOk $winlibs 'id')) 'winlibs still counts as extracted'
+    Assert-True (-not (Test-ExtractedOk $python 'id')) 'python still counts as extracted'
+    Remove-NativeBuild -WorkRoot $script:data -DataRoot $script:data -Everything
+    Assert-True (-not (Test-Path -LiteralPath $winlibs)) 'the second -Clean did not finish'
+}
+
 # --- end ---
 if ($null -ne $savedHsd) { $env:TERRASMASH_HSDRAW = $savedHsd }
 Remove-Item -LiteralPath $script:sandbox -Recurse -Force -ErrorAction SilentlyContinue

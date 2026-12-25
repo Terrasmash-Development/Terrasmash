@@ -264,8 +264,17 @@ function Remove-NativeBuild {
             $targets.Add((Join-Path $WorkRoot $rel))
         }
     }
-    foreach ($t in $targets) {
-        if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Recurse -Force }
+    # The "fully extracted" markers go first: a delete that stops halfway (antivirus, a program with a file
+    # open) must not leave a marker that vouches for the half that stayed.
+    $markers = @($targets | ForEach-Object { Join-Path $_ $script:ExtractMarker })
+    foreach ($t in @($markers) + @($targets)) {
+        try {
+            if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction Stop }
+        } catch {
+            $busy = $t
+            if ((Split-Path -Leaf $t) -eq $script:ExtractMarker) { $busy = Split-Path -Parent $t }
+            throw "STOP: this folder is in use and could not be deleted: $busy. Close the programs that have a file open there, check that the antivirus is not holding one, and run again."
+        }
     }
     if ($Everything) {
         $nativeReal = Join-Path $DataRoot "native"
