@@ -248,10 +248,32 @@ function Get-ModFingerprint {
     return ($mod + ':' + $gen)
 }
 
+function Get-ModFileSha256 {
+    param([string]$Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
+
+function Write-ModStamp {
+    # Two lines: what was packed (the fingerprint of the code) and the SHA-256 of the .tmod that came out.
+    param([string]$StampFile, [string]$Fingerprint, [string]$Tmod)
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($StampFile, $Fingerprint + "`n" + (Get-ModFileSha256 $Tmod) + "`n", $utf8)
+}
+
 function Test-ModUpToDate {
-    # True when the .tmod is there and the code that was packed into it is the code of this checkout.
+    # True when the .tmod is the very file that was packed here, and from the code of this checkout. A stamp
+    # without the file hash (older scripts) is not current: the mod is packed once again.
     param([string]$Tmod, [string]$Fingerprint, [string]$StampFile)
     if (-not (Test-Path -LiteralPath $Tmod)) { return $false }
     if (-not [System.IO.File]::Exists($StampFile)) { return $false }
-    return (([System.IO.File]::ReadAllText($StampFile)).Trim() -eq $Fingerprint)
+    $lines = @(([System.IO.File]::ReadAllText($StampFile)).Trim() -split "`r?`n")
+    if ($lines.Count -ne 2 -or $lines[0] -ne $Fingerprint) { return $false }
+    try { return ($lines[1] -eq (Get-ModFileSha256 $Tmod)) } catch { return $false }
 }

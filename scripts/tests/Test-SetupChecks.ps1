@@ -165,7 +165,9 @@ Test-Case 'no SDK does not block when the .tmod is current, but -Rebuild needs i
     Write-TestFile (Join-Path $install.ModsDir 'MeleeTerraria.tmod')
     try {
         $fp = Get-ModFingerprint (Join-Path $script:RepoRoot 'source') (Join-Path $script:data 'build\generated') $install
-        Write-TestFile (Join-Path $script:data 'build\mod-fingerprint.txt') $fp
+        $stampFile = Join-Path $script:data 'build\mod-fingerprint.txt'
+        Write-TestFile $stampFile $fp
+        Write-ModStamp $stampFile $fp (Join-Path $install.ModsDir 'MeleeTerraria.tmod')
         $r = Invoke-SetupCapture
         Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
         $script:Rebuild = $true
@@ -339,6 +341,46 @@ Test-Case 'a -Clean that cannot delete a busy file leaves no extraction marker' 
     Assert-True (-not (Test-ExtractedOk $python 'id')) 'python still counts as extracted'
     Remove-NativeBuild -WorkRoot $script:data -DataRoot $script:data -Everything
     Assert-True (-not (Test-Path -LiteralPath $winlibs)) 'the second -Clean did not finish'
+}
+
+# --- a .tmod changed from outside ---
+
+Test-Case 'step 4 packs again when the .tmod is not the one it made' {
+    # The real Build-Terrasmash.ps1 in a copy, with tModLoader and the SDK replaced at the end of the
+    # helper it loads. The stand-in "SDK" is a .cmd that writes the .tmod.
+    $box = Join-Path $script:data 'repo'
+    $mods = Join-Path $script:data 'mods'
+    foreach ($rel in @('Build-Terrasmash.ps1', 'common\TModLoaderInstall.ps1', 'common\TerrasmashRoot.ps1')) {
+        Write-TestFile (Join-Path $box "scripts\$rel") ([System.IO.File]::ReadAllText((Join-Path $repoScripts $rel)))
+    }
+    Write-TestFile (Join-Path $box 'source\MeleeTerraria.csproj') '<Project />'
+    Write-TestFile (Join-Path $script:data 'tml\tMLMod.targets') '<Project><Target Name="BuildMod" /></Project>'
+    [System.IO.Directory]::CreateDirectory($mods) | Out-Null
+    $tmod = Join-Path $mods 'MeleeTerraria.tmod'
+    $sdk = Join-Path $script:data 'sdk.cmd'
+    Write-TestFile $sdk "@echo off`r`necho packed> `"$tmod`"`r`nexit /b 0`r`n"
+    [System.IO.File]::AppendAllText((Join-Path $box 'scripts\common\TModLoaderInstall.ps1'), @"
+
+function Test-TModLoaderRunning { return @() }
+function Get-TModLoaderInstall { return [pscustomobject]@{ Root = '$script:data\tml'; DotNet = '$script:data\tml\dotnet.exe'; Targets = '$script:data\tml\tMLMod.targets'; ModsDir = '$mods' } }
+function Get-DotNetSdk { param([string]`$BundledExe) return '$sdk' }
+function Get-DotNetSdkNote { param([string]`$Exe) return `$null }
+"@)
+    function Invoke-Step4 {
+        $out = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $box 'scripts\Build-Terrasmash.ps1') -SkipIfCurrent -DataRoot $script:data) -join "`n"
+        Assert-True ($LASTEXITCODE -eq 0) "Build-Terrasmash exit $LASTEXITCODE : $out"
+        return $out
+    }
+    Assert-True ((Invoke-Step4) -notlike '*Already done*') 'the first run did not build'
+    Assert-True ((Invoke-Step4) -like '*Already done*') 'the second run built again'
+    [System.IO.File]::WriteAllText($tmod, 'another version copied on top')
+    Assert-True ((Invoke-Step4) -notlike '*Already done*') 'a replaced .tmod was accepted'
+    [System.IO.File]::WriteAllText($tmod, '')
+    Assert-True ((Invoke-Step4) -notlike '*Already done*') 'a truncated .tmod was accepted'
+    $stampFile = Join-Path $script:data 'build\mod-fingerprint.txt'
+    [System.IO.File]::WriteAllText($stampFile, ([System.IO.File]::ReadAllLines($stampFile))[0] + "`n")
+    Assert-True ((Invoke-Step4) -notlike '*Already done*') 'an old stamp without the hash was accepted'
+    Assert-True ((Invoke-Step4) -like '*Already done*') 'the rebuilt .tmod was not recorded'
 }
 
 # --- end ---

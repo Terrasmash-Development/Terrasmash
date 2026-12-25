@@ -187,7 +187,7 @@ function Invoke-BuildTerrasmash {
 
     $sdk = Get-DotNetSdk $install.DotNet
     if (-not $sdk) {
-        throw ((Get-DotNetSdkReport $install.DotNet) + ' Without the SDK the mod is not packaged: the BuildMod target needs dotnet build and then -eac and -define. Install the .NET 8 SDK (the same net8.0 TargetFramework as tMLMod.targets) and run again.')
+        throw ((Get-DotNetSdkReport $install.DotNet) + ' Without the SDK the mod is not created. Install the .NET 8 SDK (x64) from Microsoft, https://dotnet.microsoft.com/download/dotnet/8.0 , and run again.')
     }
     $sdkNote = Get-DotNetSdkNote $sdk
     if ($sdkNote) { Write-Step $sdkNote }
@@ -229,7 +229,7 @@ function Invoke-BuildTerrasmash {
     if (-not (Test-Path -LiteralPath $tmod)) {
         throw "The build finished but $tmod is missing. Check the tModLoader message above."
     }
-    [System.IO.File]::WriteAllText($fingerprintFile, $fingerprint + "`n", $utf8)
+    Write-ModStamp $fingerprintFile $fingerprint $tmod
     Write-Step ''
     Write-Step "Done: $tmod"
     Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria (the internal name is MeleeTerraria).'
