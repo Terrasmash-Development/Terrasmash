@@ -169,6 +169,9 @@ function Get-TerrasmashRootProblem {
     if (-not (Test-TerrasmashRootAllowed $Full)) {
         return 'That folder cannot be used: it is the tModLoader Mods folder or it is inside ModSources. Choose another one.'
     }
+    if ($Full.StartsWith('\\')) {
+        return ("The data folder cannot be on a network share:`n  {0}`nChoose a folder on a local disk, for example {1}") -f $Full, (Get-TerrasmashAsciiSuggestion)
+    }
     if (-not (Test-TerrasmashAscii $Full)) {
         return ("The data folder path has characters outside plain ASCII (accents, symbols or letters of another alphabet):`n  {0}`n" +
             "The game engine reads the data folder as plain text and cannot open such a path, so the engine would not start in the game.`n" +
@@ -387,10 +390,9 @@ function Resolve-TerrasmashRoot {
         }
     }
     $full = Get-TerrasmashFullPath $chosen
-    if (-not $full) { throw "Invalid data path: $chosen" }
     # Refuse a folder the engine cannot use before anything is extracted or downloaded. A typed or saved
     # folder is asked for again (up to 5 times) when there is a console; -Root is never replaced silently.
-    $problem = Get-TerrasmashRootProblem $full $RepoRoot
+    if ($full) { $problem = Get-TerrasmashRootProblem $full $RepoRoot } else { $problem = "Invalid data path: $chosen" }
     $attempts = 0
     while ($problem -and -not $explicit -and $attempts -lt 5 -and (Test-TerrasmashInteractive)) {
         $attempts++

@@ -283,6 +283,39 @@ Test-Case 'developer notes go to setup.log, not to the screen' {
     Assert-True ($r.Screen -notlike '*GENERATE.md*') 'the missing GENERATE.md note is on screen'
 }
 
+# --- the data folder ---
+
+Test-Case 'a network share is refused with a message that says to use a local disk' {
+    $problem = Get-TerrasmashRootProblem '\\server\share\Terrasmash' $script:RepoRoot
+    Assert-True ($problem -like '*network share*local disk*') "problem was [$problem]"
+}
+
+Test-Case 'the native script refuses a network share too' {
+    $problem = & {
+        . (Join-Path $repoScripts 'native\TerrasmashRoot.ps1')
+        Get-TerrasmashRootAsciiProblem '\\server\share\Terrasmash'
+    }
+    Assert-True ($problem -like '*network share*local disk*') "problem was [$problem]"
+}
+
+Test-Case 'an invalid path typed at the question is asked again' {
+    $script:interactive = $true
+    $script:answers = New-Object System.Collections.Generic.Queue[string]
+    $script:answers.Enqueue('C:\bad|path')
+    $script:answers.Enqueue($script:data)
+    function Read-TerrasmashChoice { param([string]$Current) return $script:answers.Dequeue() }
+    $got = Resolve-TerrasmashRoot -ChangeRoot -RepoRoot $script:RepoRoot
+    Assert-True ($got -eq $script:data) "resolved [$got]"
+}
+
+Test-Case 'an invalid -Root is still an error, without asking' {
+    $script:interactive = $true
+    function Read-TerrasmashChoice { param([string]$Current) throw 'asked' }
+    $err = ''
+    try { $null = Resolve-TerrasmashRoot -Root 'C:\bad|path' -RepoRoot $script:RepoRoot } catch { $err = $_.Exception.Message }
+    Assert-True ($err -like 'Invalid data path*') "error was [$err]"
+}
+
 # --- end ---
 if ($null -ne $savedHsd) { $env:TERRASMASH_HSDRAW = $savedHsd }
 Remove-Item -LiteralPath $script:sandbox -Recurse -Force -ErrorAction SilentlyContinue

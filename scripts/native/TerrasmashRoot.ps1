@@ -80,6 +80,9 @@ function Get-TerrasmashDefaultRoot {
 function Get-TerrasmashRootAsciiProblem {
     # $null when the folder name is fine for the engine; otherwise the reason, in one sentence.
     param([string]$Path)
+    if ($Path.StartsWith('\\')) {
+        return ("the data folder cannot be on a network share: " + $Path + ". Choose a folder on a local disk, for example " + (Get-TerrasmashAsciiSuggestion))
+    }
     if (-not (Test-TerrasmashAscii $Path)) {
         return ("the data folder path has characters outside plain ASCII (accents, symbols or letters of another alphabet): " + $Path +
             ". The game engine cannot open such a path. Choose a short folder with only the letters A-Z, digits and common punctuation, for example " +
