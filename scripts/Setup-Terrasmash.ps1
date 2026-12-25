@@ -1017,7 +1017,7 @@ function Invoke-SetupSteps {
             Write-Step "The screens and fighter models were not converted in this run. Missing: $lacks."
             if (Test-Path -LiteralPath $dll) { Write-Step 'The engine DLL is already built.' }
             if ($install -and -not $sdk) { Write-Step (Get-DotNetSdkReport $install.DotNet) }
-            if (-not $hsd) { Write-Step 'Place HSDRaw.dll at <data>\toolchain\HSDRaw.dll or pass -HsdRaw <path>, and run again.' }
+            if (-not $hsd) { Write-Step ("Place HSDRaw.dll at {0} or pass -HsdRaw <path>, and run again." -f (Join-Path $data 'toolchain\HSDRaw.dll')) }
             if (-not $sdk) { Write-Step 'Install the .NET 8 SDK and run again. Setup does not install the .NET SDK for you.' }
             Add-Missing "screens and fighter models (needs $lacks)"
         } else {
@@ -1104,11 +1104,15 @@ function Invoke-SetupSteps {
                         Write-Step 'command_fighter.yml / command_controls.yml were not found next to HSDRaw. Converting the banners and skipping the poses.'
                         $resultArgs += '--no-poses'
                         $variant = 'noposes'
-                        Add-Missing 'results screen poses'
                     }
                     Invoke-Tool $runner $resultDll $resultArgs
                     Write-Stamp $data 'results.txt' (Get-ConverterStampValue 'results' $extractToken $variant)
-                    $ready.Add('results screen')
+                    if ($variant -eq 'noposes') {
+                        $ready.Add('results screen (without poses)')
+                        Add-Missing 'results screen poses'
+                    } else {
+                        $ready.Add('results screen')
+                    }
                 } catch {
                     Write-Step ("ERROR in results: " + $_.Exception.Message)
                     Add-Missing 'results screen (conversion failed, see above)'
