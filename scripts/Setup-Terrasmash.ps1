@@ -760,6 +760,17 @@ function Test-ExtractPresent {
         (Read-Stamp $DataRoot 'extract.txt') -and -not $script:Rebuild -and [string]::IsNullOrWhiteSpace($ImagePath))
 }
 
+function Test-ConversionsDone {
+    # True when no screen, model or result is left to convert from this disc, so HSDRaw.dll is not needed.
+    # Results without the poses do not count: HSDRaw's folder may bring what they lack.
+    param([string]$DataRoot, [string]$ExtractToken)
+    foreach ($name in @('css', 'hud', 'sss')) {
+        if (-not (Test-ConverterCurrent $DataRoot "$name.txt" (Join-Path $DataRoot "$name\convert_log.txt") $ExtractToken)) { return $false }
+    }
+    if (-not (Test-ModelLayoutCurrent $DataRoot (Join-Path $DataRoot 'models') $ExtractToken)) { return $false }
+    return (Test-ConverterCurrent $DataRoot 'results.txt' (Join-Path $DataRoot 'results\convert_log.txt') $ExtractToken 'poses')
+}
+
 function Get-SetupPeekRoot {
     # The data folder, when it is known without asking and without writing anything; $null otherwise.
     if (-not [string]::IsNullOrWhiteSpace($script:Root)) {
@@ -1001,7 +1012,8 @@ function Invoke-SetupSteps {
         # Find-HsdRawDll already prefers -HsdRaw, then TERRASMASH_HSDRAW, then <data>\toolchain\HSDRaw.dll.
         # Nothing is downloaded when one of those is a real file, or when -NoDownload was passed.
         $hsd = Find-HsdRawDll $HsdRaw $data
-        if (Test-HsdRawDownloadWanted $hsd ([bool]$NoDownload)) {
+        $conversionsDone = Test-ConversionsDone $data $extractToken
+        if (-not $conversionsDone -and (Test-HsdRawDownloadWanted $hsd ([bool]$NoDownload))) {
             $hsd = Install-HsdRawToolchain $data
         }
         $install = $null
@@ -1013,7 +1025,10 @@ function Invoke-SetupSteps {
             $runner = $install.DotNet
             if ($sdk) { $runner = $sdk }
         }
-        if (-not $hsd -or -not $sdk) {
+        if ($conversionsDone) {
+            Write-Step 'The screens, fighter models and results were already converted from this disc. Step skipped. Use -Rebuild to repeat.'
+            foreach ($what in @('character select screen', 'HUD', 'stage select screen', 'fighter models', 'results screen')) { $ready.Add($what) }
+        } elseif (-not $hsd -or -not $sdk) {
             $lacks = @()
             if (-not $hsd) { $lacks += 'HSDRaw.dll' }
             if (-not $sdk) { $lacks += 'the .NET SDK' }

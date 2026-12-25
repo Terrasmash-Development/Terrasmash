@@ -270,6 +270,24 @@ Test-Case 'what is missing is named, and the DLL is mentioned only when it is th
     Assert-True ($r.Screen -like '*engine DLL is already built*') $r.Screen
 }
 
+Test-Case 'a repeat with everything converted does not ask for HSDRaw.dll again' {
+    # First run with -HsdRaw, then a plain double click: HSDRaw.dll is not in the data folder.
+    Set-Step3
+    $token = Read-Stamp $script:data 'extract.txt'
+    foreach ($name in @('css', 'hud', 'sss', 'results')) { Write-TestFile (Join-Path $script:data "$name\convert_log.txt") }
+    foreach ($rel in @('Mr\PlMrNr.mtbm', 'effects\EfCoData\effects.json')) { Write-TestFile (Join-Path $script:data "models\$rel") }
+    foreach ($name in @('css', 'hud', 'sss')) { Write-Stamp $script:data "$name.txt" (Get-ConverterStampValue $name $token) }
+    Write-Stamp $script:data 'models.txt' (Get-ModelLayoutStampValue $token)
+    Write-Stamp $script:data 'results.txt' (Get-ConverterStampValue 'results' $token 'poses')
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Screen -notlike '*HSDRaw*') $r.Screen
+    Assert-True ($r.Screen -like '*Ready: *fighter models, results screen*') $r.Screen
+    # Results without the poses still need HSDRaw, to make them.
+    Write-Stamp $script:data 'results.txt' (Get-ConverterStampValue 'results' $token 'noposes')
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Screen -like '*HSDRaw.dll*') $r.Screen
+}
+
 Test-Case 'developer notes go to setup.log, not to the screen' {
     Set-Step3
     $doc = Join-Path $script:RepoRoot 'source\tools\GENERATE.md'
