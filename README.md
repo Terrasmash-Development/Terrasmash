@@ -264,11 +264,12 @@ Allow about 8 GiB free on the data drive. Setup checks that once, at the start, 
 - **The extract is short.** If `extract_iso.py` prints `short`, a file was shorter than the disc header said. Setup does not write the extract stamp and stops. Check the image and run again.
 - **The .NET 8 SDK is missing.** The mod is not created (exit code 1), and the pictures and models are not converted. Install the SDK and run setup again. Steps already finished are not repeated.
 - **HSDRaw.dll is missing.** Setup downloads it by itself (`-NoDownload` turns that off). If the download fails or you used `-NoDownload`, the pictures and models are not converted. The mod can still be created if you have the SDK (exit code 3). Pass `-HsdRaw <HSDRaw.dll>` or copy `HSDRaw.dll` to `<data>\toolchain\HSDRaw.dll` and run setup again.
+- **Messages that name `MeleeCommon.cs`, `GENERATE.md`, `gen_*.py`, `MoveCli`, `AnimCli`, `GlbCli` or `HudCli`.** These are notes for developers, not errors. You do not have to do anything.
 - **Build-MeleeCore.bat is missing.** Setup cannot build the DLL. Do not treat that as success.
 - **The mod does not appear enabled.** `enabled.json` is left untouched on purpose. Enable **Melee Terraria** in the Mods menu. The internal name is `MeleeTerraria`.
 - **Antivirus or a path with spaces.** The scripts use the full path. If a scanner locks `melee_core.dll` or the `.tmod`, allow the data folder and run the script again.
 
-Exit codes from setup: 0 finished. 3 the mod was created, but something extra is missing (pictures, models, poses, English audio or a generated file). 1 something required failed and setup stopped: no tModLoader, no Python to read the disc, bad disc, the engine did not build, or the mod was not created (for example, without the .NET SDK).
+Exit codes from setup: 0 finished. 3 the mod was created, but something extra is missing (pictures, models, poses, English audio or a generated file). 1 something required failed and setup stopped: no tModLoader, no Python to read the disc, bad disc, the engine did not build, or the mod was not created (for example, without the .NET SDK). With `-SkipMod` the mod is not created, even when the code is 0 or 3 and the message mentions the mod.
 
 ### Switches
 

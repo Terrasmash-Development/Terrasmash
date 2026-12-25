@@ -267,11 +267,12 @@ Deja unos 8 GiB libres en la unidad de datos. Setup lo comprueba una sola vez, a
 - **La extracción queda corta.** Si `extract_iso.py` imprime `short`, un fichero salió más corto de lo que dice la cabecera. Setup no escribe la marca de extracción y se detiene. Revisa la imagen y vuelve a ejecutar.
 - **Falta el SDK de .NET 8.** No se crea el mod (código de salida 1) y no se convierten las imágenes ni los modelos. Instala el SDK y vuelve a ejecutar setup. Los pasos ya terminados no se repiten.
 - **Falta HSDRaw.dll.** Setup la descarga solo (`-NoDownload` lo desactiva). Si la descarga falla o usaste `-NoDownload`, no se convierten las imágenes ni los modelos. El mod sí se puede crear si tienes el SDK (código de salida 3). Pasa `-HsdRaw <HSDRaw.dll>` o copia `HSDRaw.dll` a `<datos>\toolchain\HSDRaw.dll` y vuelve a ejecutar setup.
+- **Mensajes que nombran `MeleeCommon.cs`, `GENERATE.md`, `gen_*.py`, `MoveCli`, `AnimCli`, `GlbCli` o `HudCli`.** Son notas para desarrolladores, no errores. No tienes que hacer nada.
 - **Falta Build-MeleeCore.bat.** Setup no puede construir la DLL. Eso no es un éxito.
 - **El mod no queda activado.** `enabled.json` se deja a propósito como estaba. Activa **Melee Terraria** en el menú Mods. El nombre interno es `MeleeTerraria`.
 - **Antivirus o una ruta con espacios.** Los scripts usan la ruta completa. Si un antivirus bloquea `melee_core.dll` o el `.tmod`, permite la carpeta de datos y vuelve a ejecutar.
 
-Códigos de salida de setup: 0 terminó. 3 el mod se creó, pero falta algo extra (imágenes, modelos, poses, audio en inglés o un archivo generado). 1 falló algo obligatorio y setup se detuvo: no hay tModLoader, no hay Python para leer el disco, el disco no sirve, no se compiló el motor o no se creó el mod (por ejemplo, sin el SDK de .NET).
+Códigos de salida de setup: 0 terminó. 3 el mod se creó, pero falta algo extra (imágenes, modelos, poses, audio en inglés o un archivo generado). 1 falló algo obligatorio y setup se detuvo: no hay tModLoader, no hay Python para leer el disco, el disco no sirve, no se compiló el motor o no se creó el mod (por ejemplo, sin el SDK de .NET). Con `-SkipMod` no se crea el mod, aunque el código sea 0 o 3 y el mensaje hable del mod.
 
 ### Interruptores
 
