@@ -179,6 +179,8 @@ A fresh world, a copy of a world, or a custom map is the safe way to play.
 
 - Windows, 64-bit. *Terraria* + *tModLoader* (built for tModLoader 2026.08).
 - **Your own legitimate *Super Smash Bros. Melee* disc (NTSC-U 1.02, game ID GALE01)**, dumped by you.
+- **The .NET 8 SDK (or newer). Required:** without it the mod is not created.
+- **Python 3.8 or newer. Required:** without it your disc cannot be read.
 - A gamepad is recommended (keyboard works).
 - Optional: [Boss Checklist](https://steamcommunity.com/sharedfiles/filedetails/?id=2669644269) so mod bosses follow their
   progression order in Boss Rush. Other content mods (e.g. Calamity) work in Boss Rush but some may misbehave.
@@ -187,8 +189,9 @@ A fresh world, a copy of a world, or a custom map is the safe way to play.
 
 1. Install Terraria and tModLoader. Create a **new world** for Terrasmash.
 2. Dump **your own** Melee disc (NTSC-U 1.02) with your own hardware, as an uncompressed ISO.
-3. Run **`Setup-Terrasmash.bat`** (below).
-4. Enable **Melee Terraria** in tModLoader's Mods menu and enter your Terrasmash world: Melee's character select opens.
+3. Install the **.NET 8 SDK** (or newer) and **Python 3.8** (or newer).
+4. Run **`Setup-Terrasmash.bat`** (below).
+5. Enable **Melee Terraria** in tModLoader's Mods menu and enter your Terrasmash world: Melee's character select opens.
 
 `melee_core.dll` is **never** distributed by this project, in any form — each player builds their own.
 
@@ -208,7 +211,7 @@ That asks once where the generated files should live, then runs the other two sc
 
 - Windows, 64-bit. No administrator account.
 - Terraria and tModLoader from Steam, on the 2026.08 line (the mod is built with `TML_2026_08`). The script finds the Steam library from the registry and `libraryfolders.vdf`, including a library on another drive. It does not download tModLoader.
-- The .NET 8 SDK (version 8 or newer; SDK 6 and 7 are refused with a message). `dotnet build` needs an SDK. The `dotnet` folder inside tModLoader is the runtime used to pack the mod, not an SDK. With only SDK 9 or 10 installed the first build also downloads the .NET 8 targeting pack from NuGet, so it needs an internet connection once; the script says so.
+- The .NET 8 SDK (version 8 or newer). **It is required: without it the mod is not created.** Install it, the SDK and not only the "Runtime". The `dotnet` folder inside tModLoader is not enough. Versions 6 and 7 do not work. If you only have version 9 or 10, you need an internet connection the first time.
 - Python 3.8 or newer, available as `py -3` or `python`. Used to read your disc image. The script does not download Python.
 - Your own legitimate *Super Smash Bros. Melee* disc, NTSC-U 1.02. The image must be an uncompressed ISO or GCM whose header says `GALE01` and whose version byte is `0x02`, and the file must be 1,459,978,240 bytes. Compressed images (`.rvz`, `.ciso`, `.gcz`, `.wia`, `.wbfs`, `.nkit`) are refused. There is no download link.
 - `HSDRaw.dll` from [HSDLib](https://github.com/Ploaj/HSDLib) (Ploaj, MIT), for the character-select screen, HUD, stage select, results, and models. When that DLL is not already available, Setup downloads the upstream `HSDRAW.zip` release, checks its SHA256, and keeps only `HSDRaw.dll` plus `HSDRawViewer\Scripts\command_fighter.yml` and `command_controls.yml` (the pose descriptors). Pass `-NoDownload` to skip that download. `-HsdRaw <path>` or `TERRASMASH_HSDRAW`, when either points at a DLL, is used instead and nothing is downloaded. If the download fails, pass `-HsdRaw` or copy `HSDRaw.dll` to `<data>\toolchain\HSDRaw.dll`. Without the two descriptor files the result signs are still converted and the poses are skipped; Setup says so (exit code 3) and converts the poses on the first run that finds both files.
@@ -228,7 +231,7 @@ The folder path has to be plain ASCII (no accents or other letters outside A-Z) 
 1. The disc step checks the header (`GALE01`, version byte `0x02`). It does not compare a hash list. It extracts a flat file tree into `<data>\files` with `source\tools\extract_iso.py`, including `main.dol`. English sound banks go to `<data>\audio_us\audio\us`.
 2. `Build-MeleeCore.bat -Root <data>` builds `native\melee_core.dll`. It needs `<data>\files\main.dol` from step 1 (a few math tables are verified against your own executable). It runs on plain Windows: no WSL, no Git and no compiler installed; it downloads its own pinned, hash-checked toolchain into the data folder (or into `%LOCALAPPDATA%\Terrasmash\work` when the data path has spaces). A DLL that is already there is left as it is only when it was built from the same native sources and pinned versions as this copy of the repository (a record of that sits next to it, `native\melee_core.build-id`); otherwise it is built again, reusing the compiler that was downloaded.
 3. The converters write CSS, HUD, stage select, results, and models under the data folder. If `HSDRaw.dll` is not already available (`-HsdRaw`, `TERRASMASH_HSDRAW`, or `<data>\toolchain\HSDRaw.dll`), this step downloads the HSDLib release over HTTPS and keeps only that DLL and the two pose scripts. `-NoDownload` skips the download; a failed download does not stop the rest of setup. Each converter is built under `<data>\build\converters`. Each one is skipped when its output is already there for this same disc and was made by this same converter code (a converter that changes in an update runs again). Without the disc stamp (for example with `-SkipDisc` on a folder you extracted yourself) nothing proves the output belongs to those files, so the converters run every time. `source\tools\GENERATE.md`, when it exists, is the list of table generators. This script does not invent command lines for tools that are not in the repository.
-4. `Build-Terrasmash.bat` copies `source\` to `<data>\build\MeleeTerraria` (that folder name is the internal mod name) and packs `MeleeTerraria.tmod` into your tModLoader `Mods` folder, using tModLoader's own `BuildMod` target. Close tModLoader first, including a server. The script never edits `enabled.json`. After it finishes, open tModLoader, go to Mods, and enable **Melee Terraria**.
+4. `Build-Terrasmash.bat` copies `source\` to `<data>\build\MeleeTerraria` (that folder name is the internal mod name) and packs `MeleeTerraria.tmod` into your tModLoader `Mods` folder, using tModLoader's own `BuildMod` target. This step needs the .NET 8 SDK: without it, it fails (exit code 1). Close tModLoader first, including a server. The script never edits `enabled.json`. After it finishes, open tModLoader, go to Mods, and enable **Melee Terraria**.
 
 A second run skips a step that is already done. `-Rebuild` runs all four steps again.
 
@@ -257,14 +260,15 @@ Allow about 8 GiB free on the data drive. Setup checks that once, at the start, 
 - **The .tmod is read-only.** The script does not clear that flag and does not overwrite the file. Clear the flag yourself if you mean to replace the installed mod.
 - **The header is not GALE01, or the version byte is not 0x02.** That image is not NTSC-U 1.02. The script will not convert a compressed image; produce an uncompressed ISO or GCM from your own disc.
 - **The size is not 1,459,978,240 bytes.** The default is to stop. If you are sure the file is your own uncompressed dump, run again with `-AllowOddSize`.
-- **Python is missing.** Install Python 3.8 or newer. Disc extraction cannot continue without it. If Python disappears after a successful extract, the English audio and the Python generators are skipped. Picture conversion is skipped when the .NET SDK is missing, or when `HSDRaw.dll` is still missing after the automatic download (or with `-NoDownload`). The mod is still packed (exit code 3).
+- **Python is missing.** Install Python 3.8 or newer and run setup again. Without it your disc cannot be read and setup stops (exit code 1). If your disc was already extracted, setup goes on, but the English audio and some generated files are skipped.
 - **The extract is short.** If `extract_iso.py` prints `short`, a file was shorter than the disc header said. Setup does not write the extract stamp and stops. Check the image and run again.
-- **HSDRaw.dll or the .NET 8 SDK is missing.** Setup downloads HSDRaw by itself. Pass `-NoDownload` to opt out. The native DLL (when step 1 ran) and the mod can still be produced. The pictures and models are not, when the download failed or `-NoDownload` was set and no DLL was given. Pass `-HsdRaw <HSDRaw.dll>` or copy `HSDRaw.dll` to `<data>\toolchain\HSDRaw.dll`, install the .NET 8 SDK, and run setup again. Exit code 3 means the mod is ready and a conversion is not.
+- **The .NET 8 SDK is missing.** The mod is not created (exit code 1), and the pictures and models are not converted. Install the SDK and run setup again. Steps already finished are not repeated.
+- **HSDRaw.dll is missing.** Setup downloads it by itself (`-NoDownload` turns that off). If the download fails or you used `-NoDownload`, the pictures and models are not converted. The mod can still be created if you have the SDK (exit code 3). Pass `-HsdRaw <HSDRaw.dll>` or copy `HSDRaw.dll` to `<data>\toolchain\HSDRaw.dll` and run setup again.
 - **Build-MeleeCore.bat is missing.** Setup cannot build the DLL. Do not treat that as success.
 - **The mod does not appear enabled.** `enabled.json` is left untouched on purpose. Enable **Melee Terraria** in the Mods menu. The internal name is `MeleeTerraria`.
 - **Antivirus or a path with spaces.** The scripts use the full path. If a scanner locks `melee_core.dll` or the `.tmod`, allow the data folder and run the script again.
 
-Exit codes from setup: 0 finished, 3 the mod was packed but a conversion or a generator was skipped or failed, 1 a required step failed (no tModLoader, bad disc, native build failed, or the mod failed to pack).
+Exit codes from setup: 0 finished. 3 the mod was created, but something extra is missing (pictures, models, poses, English audio or a generated file). 1 something required failed and setup stopped: no tModLoader, no Python to read the disc, bad disc, the engine did not build, or the mod was not created (for example, without the .NET SDK).
 
 ### Switches
 
