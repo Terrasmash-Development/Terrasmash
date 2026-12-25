@@ -472,42 +472,13 @@ function Test-HsdRawDownloadWanted {
     return $true
 }
 
-function Lock-HsdRawToolchain {
-    # One installer per data folder: the download and the extract use fixed file names. The lock is the open
-    # handle (no sharing), so Windows drops it even if this process is killed; the file itself stays.
-    # Throws the player message when another window holds it. Any other failure (read-only folder, access
-    # denied) is thrown as it is.
-    param([string]$DataRoot)
-    $dir = Join-Path $DataRoot 'toolchain'
-    [System.IO.Directory]::CreateDirectory($dir) | Out-Null
-    try {
-        return [System.IO.File]::Open((Join-Path $dir '.hsdraw.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-    } catch {
-        $code = $_.Exception.GetBaseException().HResult -band 0xFFFF
-        if ($code -ne 32 -and $code -ne 33) { throw }
-        throw ("Another installation is already running in this folder ($DataRoot). Wait for it to finish or close the other window, then run Setup again.")
-    }
-}
-
 function Install-HsdRawToolchain {
     param([string]$DataRoot)
     $zip = Join-Path $DataRoot 'toolchain\HSDRAW.zip.download'
     $dllFinal = Join-Path $DataRoot 'toolchain\HSDRaw.dll'
     $dllPartial = $dllFinal + '.partial'
     $extracted = $false
-    $lock = $null
     try {
-        $lock = Lock-HsdRawToolchain $DataRoot
-    } catch {
-        # Busy: stop Setup, this window must not go on next to the other one. Anything else is a failed
-        # download like the others (the folder cannot be written).
-        if ($_.Exception.Message -like 'Another installation is already running*') { throw }
-        Write-Step (Get-HsdRawFailureMessage (Get-HsdRawErrorText $_))
-        return $null
-    }
-    try {
-        # Another window may have finished between the caller's search and the lock.
-        if ([System.IO.File]::Exists($dllFinal)) { return [System.IO.Path]::GetFullPath($dllFinal) }
         Write-Step 'HSDRaw.dll was not found. Downloading HSDLib HSDRAW.zip.'
         $expected = Get-HsdRawExpectedSha256
         Receive-HsdRaw -Url $script:HsdRawZipUrl -DestFile $zip | Out-Null
@@ -532,8 +503,6 @@ function Install-HsdRawToolchain {
     } finally {
         Remove-HsdRawFile $zip
         Remove-HsdRawFile ($zip + '.partial')
-        # Last: the cleanup above must run while the folder is still ours.
-        $lock.Dispose()
     }
 }
 
@@ -816,17 +785,44 @@ function Assert-SetupReady {
     }
 }
 
+function Lock-TerrasmashData {
+    # One Setup per data folder: the steps use fixed file names. The lock is the open handle (no sharing),
+    # so Windows drops it even if this process is killed; the file itself stays. The scripts Setup calls do
+    # not take it.
+    param([string]$DataRoot)
+    try {
+        return [System.IO.File]::Open((Join-Path $DataRoot '.setup.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+    } catch {
+        $base = $_.Exception.GetBaseException()
+        $code = $base.HResult -band 0xFFFF
+        if ($code -eq 32 -or $code -eq 33) {
+            throw ("Another installation is already running in this folder ($DataRoot). Wait for it to finish or close the other window, then run Setup again.")
+        }
+        throw ("Setup cannot create its lock file in $DataRoot ($($base.Message)) Check that you can write to that folder.")
+    }
+}
+
 function Invoke-Setup {
-    # $imagePath is a copy of the -Iso argument. Do not assign to $Iso in this function:
-    # PowerShell would then treat every $Iso read as that local.
-    $imagePath = $script:Iso
-    $script:ConverterHashCache = @{}
     Write-Step 'Terrasmash: player setup'
     $peek = Get-SetupPeekRoot
     if ($peek) { Assert-SetupReady $peek }
     $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot -RepoRoot $script:RepoRoot
-    # The folder was only known after asking for it.
-    if (-not $peek) { Assert-SetupReady $data }
+    $lock = Lock-TerrasmashData $data
+    try {
+        # The folder was only known after asking for it.
+        if (-not $peek) { Assert-SetupReady $data }
+        return (Invoke-SetupSteps $data)
+    } finally {
+        $lock.Dispose()
+    }
+}
+
+function Invoke-SetupSteps {
+    param([string]$data)
+    # $imagePath is a copy of the -Iso argument. Do not assign to $Iso in this function:
+    # PowerShell would then treat every $Iso read as that local.
+    $imagePath = $script:Iso
+    $script:ConverterHashCache = @{}
     $files = Join-Path $data 'files'
     $dll = Join-Path $data 'native\melee_core.dll'
 

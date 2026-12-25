@@ -183,6 +183,50 @@ Test-Case 'no Python does not block when the disc is already extracted' {
     Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
 }
 
+# --- one Setup per data folder ---
+
+function Set-Idle {
+    $script:SkipDisc = $true
+    $script:SkipConvert = $true
+}
+
+Test-Case 'a second Setup on the same folder is refused before any step' {
+    Set-Idle
+    [System.IO.Directory]::CreateDirectory($script:data) | Out-Null
+    $held = [System.IO.File]::Open((Join-Path $script:data '.setup.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    try { $r = Invoke-SetupCapture } finally { $held.Dispose() }
+    Assert-True ($r.Error -like 'Another installation is already running*') "error was [$($r.Error)], code $($r.Code)"
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $script:data 'children.txt'))) 'a build script was started'
+}
+
+Test-Case 'the lock covers the child build scripts, does not stop them, and is released' {
+    Set-Idle
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
+    $children = [System.IO.File]::ReadAllText((Join-Path $script:data 'children.txt'))
+    Assert-True ($children -eq "dll held`nmod held`n") "children saw [$children]"
+    ([System.IO.File]::Open((Join-Path $script:data '.setup.lock'), 'Open', 'ReadWrite', 'None')).Dispose()
+}
+
+Test-Case 'the lock is released when a step fails' {
+    Set-Idle
+    $script:SkipDll = $true
+    $script:SkipConvert = $false
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Error -like '*PlCo.dat does not exist*') "error was [$($r.Error)]"
+    ([System.IO.File]::Open((Join-Path $script:data '.setup.lock'), 'Open', 'ReadWrite', 'None')).Dispose()
+}
+
+Test-Case 'a lock file that cannot be opened is not reported as another installation' {
+    Set-Idle
+    $file = Join-Path $script:data '.setup.lock'
+    Write-TestFile $file
+    (Get-Item -LiteralPath $file -Force).IsReadOnly = $true
+    try { $r = Invoke-SetupCapture } finally { (Get-Item -LiteralPath $file -Force).IsReadOnly = $false }
+    Assert-True ($r.Error -like '*cannot create its lock file*') "error was [$($r.Error)], code $($r.Code)"
+    Assert-True ($r.Error -notlike '*Another installation*') $r.Error
+}
+
 # --- end ---
 if ($null -ne $savedHsd) { $env:TERRASMASH_HSDRAW = $savedHsd }
 Remove-Item -LiteralPath $script:sandbox -Recurse -Force -ErrorAction SilentlyContinue

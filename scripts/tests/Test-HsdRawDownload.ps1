@@ -356,37 +356,10 @@ try {
         return $DestFile
     }
 
-    # A second window while the first one holds the lock: refuse, and touch none of its files.
-    $busy = Join-Path $work 'data-busy'
-    $theirs = @(
-        'toolchain\HSDRAW.zip.download',
-        'toolchain\HSDRAW.zip.download.partial',
-        'toolchain\HSDRaw.dll.partial',
-        'toolchain\HSDRawViewer\Scripts\command_fighter.yml',
-        'toolchain\HSDRawViewer\Scripts\command_controls.yml'
-    ) | ForEach-Object { Join-Path $busy $_ }
-    [System.IO.Directory]::CreateDirectory((Join-Path $busy 'toolchain\HSDRawViewer\Scripts')) | Out-Null
-    foreach ($f in $theirs) { [System.IO.File]::WriteAllText($f, 'theirs', $utf8) }
-    $held = [System.IO.File]::Open((Join-Path $busy 'toolchain\.hsdraw.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
-    $refusal = $null
-    try {
-        try { Install-HsdRawToolchain $busy | Out-Null } catch { $refusal = $_.Exception.Message }
-    } finally { $held.Dispose() }
-    if ($refusal -notlike 'Another installation is already running*') { throw ("a second install was not refused: [{0}]" -f $refusal) }
-    if ($script:fakeDownloads -ne 0) { throw 'the refused install downloaded anyway' }
-    foreach ($f in $theirs) {
-        if (-not (Test-Path -LiteralPath $f) -or [System.IO.File]::ReadAllText($f, $utf8) -ne 'theirs') {
-            throw ("the refused install touched {0}" -f $f)
-        }
-    }
-
-    # With the lock released the install works, and a late caller does not download over the finished dll.
     $okRoot = Join-Path $work 'data-ok'
     $okDll = Join-Path $okRoot 'toolchain\HSDRaw.dll'
     $got = Install-HsdRawToolchain $okRoot
     if ([string]$got -ne [System.IO.Path]::GetFullPath($okDll)) { throw ("install returned [{0}]" -f $got) }
-    $again = Install-HsdRawToolchain $okRoot
-    if ([string]$again -ne [System.IO.Path]::GetFullPath($okDll)) { throw ("second install returned [{0}]" -f $again) }
     if ($script:fakeDownloads -ne 1) { throw ("downloads: {0}, expected 1" -f $script:fakeDownloads) }
 
     # The dll vanishes right after the rename (antivirus): a failure with cleanup, not a path to nothing.
@@ -407,8 +380,6 @@ try {
     foreach ($rel in @('toolchain\HSDRawViewer\Scripts\command_fighter.yml', 'toolchain\HSDRawViewer\Scripts\command_controls.yml', 'toolchain\HSDRaw.source.json')) {
         if (Test-Path -LiteralPath (Join-Path $goneRoot $rel)) { throw ("left behind after a failed install: {0}" -f $rel) }
     }
-    # The failure released the lock.
-    ([System.IO.File]::Open((Join-Path $goneRoot 'toolchain\.hsdraw.lock'), 'Open', 'ReadWrite', 'None')).Dispose()
 
     Write-Host 'Test-HsdRawDownload: OK'
     $code = 0
