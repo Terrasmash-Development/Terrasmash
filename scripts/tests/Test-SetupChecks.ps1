@@ -383,6 +383,18 @@ function Get-DotNetSdkNote { param([string]`$Exe) return `$null }
     Assert-True ((Invoke-Step4) -like '*Already done*') 'the rebuilt .tmod was not recorded'
 }
 
+Test-Case 'the pose files are found in the Scripts folder next to HSDRaw.dll' {
+    # The layout of HSDLib's release zip, unpacked by hand and passed with -HsdRaw.
+    $unpacked = Join-Path $script:sandbox 'unpacked zip'
+    $dll = Join-Path $unpacked 'HSDRaw.dll'
+    Write-TestFile $dll
+    Assert-True ($null -eq (Find-HsdScripts $dll)) 'found pose files that are not there'
+    Write-TestFile (Join-Path $unpacked 'Scripts\command_fighter.yml')
+    Assert-True ($null -eq (Find-HsdScripts $dll)) 'half of the pose files was accepted'
+    Write-TestFile (Join-Path $unpacked 'Scripts\command_controls.yml')
+    Assert-True ((Find-HsdScripts $dll) -eq (Join-Path $unpacked 'Scripts')) 'the Scripts folder next to HSDRaw.dll was not found'
+}
+
 # --- end ---
 if ($null -ne $savedHsd) { $env:TERRASMASH_HSDRAW = $savedHsd }
 Remove-Item -LiteralPath $script:sandbox -Recurse -Force -ErrorAction SilentlyContinue

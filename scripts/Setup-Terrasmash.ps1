@@ -234,15 +234,19 @@ function Find-HsdRawDll {
 
 function Find-HsdScripts {
     param([string]$HsdRawDll)
+    # HSDLib's release zip has Scripts\ next to HSDRaw.dll; its source tree and <data>\toolchain have HSDRawViewer\Scripts.
     $dir = [System.IO.Path]::GetDirectoryName($HsdRawDll)
+    $cands = @((Join-Path $dir 'Scripts'))
     for ($i = 0; $i -lt 8 -and $dir; $i++) {
-        $cand = Join-Path $dir 'HSDRawViewer\Scripts'
-        $fighter = Join-Path $cand 'command_fighter.yml'
-        $controls = Join-Path $cand 'command_controls.yml'
-        if ((Test-Path -LiteralPath $fighter) -and (Test-Path -LiteralPath $controls)) { return $cand }
+        $cands += (Join-Path $dir 'HSDRawViewer\Scripts')
         $parent = [System.IO.Path]::GetDirectoryName($dir)
         if ([string]::IsNullOrEmpty($parent) -or $parent -eq $dir) { break }
         $dir = $parent
+    }
+    foreach ($cand in $cands) {
+        $fighter = Join-Path $cand 'command_fighter.yml'
+        $controls = Join-Path $cand 'command_controls.yml'
+        if ((Test-Path -LiteralPath $fighter) -and (Test-Path -LiteralPath $controls)) { return $cand }
     }
     return $null
 }
