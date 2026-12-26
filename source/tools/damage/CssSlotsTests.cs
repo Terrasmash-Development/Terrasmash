@@ -35,13 +35,17 @@ sealed class Room : ISdlViews
 	public CssHost Host;
 	private CssRawInput _raw;
 	private int _down;
+	/// <summary>What a saved mapping (Controllers - Set up) makes of a controller's read, by name.</summary>
+	public readonly Dictionary<string, Func<GamepadSample, GamepadSample>> Mapping = new();
+	/// <summary>Steam's file; an XInput pad named "NAME@n" is Steam's virtual pad n of the controller NAME, and presses with it.</summary>
+	public string SteamFile = "";
 
 	/// <summary>XInput's controllers, by index (null: none there).</summary>
 	public Room(params string[] xinput)
 	{
 		Array.Copy(xinput, X, xinput.Length);
 		MeleeGamepads.Source = new SystemGamepadSource(() => true, (int i, out GamepadSample s) => Read(X, i, out s), (int i, out GamepadSample s) => Read(F, i, out s), () => _ms, this);
-		MeleeGamepads.Identifier = new PadIdentifier(Ids, i => F[i] != null && _guids.TryGetValue(F[i], out string g) ? g : "xinput", () => SteamVirtualPads.Parse(""));
+		MeleeGamepads.Identifier = new PadIdentifier(Ids, i => F[i] != null && _guids.TryGetValue(F[i], out string g) ? g : "xinput", () => SteamVirtualPads.Parse(SteamFile));
 		MeleeGamepads.ClockMs = () => _ms;
 		MeleeGamepads.Focused = () => true;
 		MeleeGamepads.ResetForTests();
@@ -66,11 +70,26 @@ sealed class Room : ISdlViews
 
 	public SdlView View(int i) => F[i] != null && _views.TryGetValue(F[i], out SdlView v) ? v : default;
 
-	private bool Ids(int i, out ushort v, out ushort p, out uint u, out ushort f) { v = 0x45E; p = 0x2FF; u = 0; f = 0; return X[i] != null; }
+	private bool Ids(int i, out ushort v, out ushort p, out uint u, out ushort f) 
+	{
+		int steam = X[i]?.IndexOf('@') ?? -1;
+		v = (ushort)(steam < 0 ? 0x45E : 0x28DE);
+		p = (ushort)(steam < 0 ? 0x2FF : 0x11FF);
+		u = steam < 0 ? 0 : uint.Parse(X[i].Substring(steam + 1));
+		f = 0;
+		return X[i] != null;
+	}
 
 	private bool Read(string[] pads, int i, out GamepadSample s)
 	{
-		s = pads[i] == null ? default : new GamepadSample { Connected = true, Buttons = Held.TryGetValue(pads[i], out GamepadButtons b) ? b : 0 };
+		s = pads[i] == null ? default : new GamepadSample { Connected = true, Buttons = Held.TryGetValue(pads[i].Split('@')[0], out GamepadButtons b) ? b : 0 };
+		if (s.Connected && Mapping.TryGetValue(pads[i].Split('@')[0], out var map))
+		{
+			PadPhysical own = PadPhysical.Of(s);
+			s = map(s);
+			s.ActionMapped = true;
+			s.Physical = own;
+		}
 		return s.Connected;
 	}
 
@@ -289,7 +308,7 @@ static class CssSlotsTests
 
 	private static int Main(string[] args)
 	{
-		foreach (Action test in new Action[] { Returns, ReturnsInSlots, NewControllers, JoinsAgain, CpuDoor, OtherDoorsStay, NobodyLosesHisPlace, Cancel, Refusals, AnyRoom, PairOnAutomaticSlots, OneReadServesTheScreen, CostumesComeBack, SheikOnTheStartFrame, FriendOnIndexZero,
+		foreach (Action test in new Action[] { Returns, ReturnsInSlots, NewControllers, JoinsAgain, CpuDoor, OtherDoorsStay, NobodyLosesHisPlace, Cancel, Refusals, AnyRoom, PairOnAutomaticSlots, OnePressOneDoor, SetUpController, OneReadServesTheScreen, CostumesComeBack, SheikOnTheStartFrame, FriendOnIndexZero,
 			PadPluggedOnAKeyboardScreen, FriendsPadsAtTheStart })
 			test();
 		if (args.Length > 0)
@@ -592,6 +611,67 @@ static class CssSlotsTests
 			r.Press("B", Pair);
 			Check(r.Host.Session.Notice == CssSession.NoDoorNotice, $"pair {mode}: with no door it is told why: " + r.Doors());
 		}
+	}
+
+	/// <summary>astra-m2: two DualSense, each shown by SDL and again by Steam Input (XInput's list).</summary>
+	private static void OnePressOneDoor()
+	{
+		foreach (bool charge in new[] { false, true })
+			foreach (GamepadButtons b in new[] { GamepadButtons.A, GamepadButtons.Start, Pair })
+			{
+				string file = "";
+				for (int i = 0; i < 2; i++)
+					file += $"[slot {i}]\r\nname=DualSense\r\nVID=0x054c\r\nPID=0x0ce6\r\ntype=ps5\r\nhandle={i + 5}\r\n";
+				var r = new Room("A@0", "B@1") { SteamFile = file };
+				r.DualSense("A", 2);
+				r.DualSense("B", 3);
+				r.World();
+				if (charge)
+					r.InCharge();
+				r.Setup.SetPortKind(1, PortKind.Closed);
+				if (charge)
+					r.Slots.Remove(1);
+				r.Open(TerrasmashMode.Terrasmash);
+				r.Frames(3);
+				string name = $"one press, {(charge ? "slots" : "automatic")} {b}: ";
+				int Humans() => Enumerable.Range(0, 4).Count(d => r.Kind(d) == PortKind.Human);
+				Check(ControllerSlots.ProvenTwin(MeleeGamepads.Devices, 0) < 0 && r.Setup.PadOf(0) == 0 && Humans() == 1, name + "P1 plays with Steam's entry of his pad: " + r.Doors());
+				if (b != GamepadButtons.Start)
+				{
+					r.Press("A", b);
+					r.Frames(10);
+					Check(Humans() == 1, name + "his press opens no door for his own pad: " + r.Doors());
+				}
+				r.Press("B", b);
+				r.Frames(10);
+				Check(Humans() == 2 && r.Kind(1) == PortKind.Human, name + "the second pad opens one door: " + r.Doors());
+			}
+	}
+
+	/// <summary>astra-m4: a controller set up with Y to attack and LB to pause, its A and B on no action, uses the screen with its own buttons.</summary>
+	private static void SetUpController()
+	{
+		var r = new Room("A", "B");
+		r.Mapping["B"] = s => new GamepadSample
+		{
+			Connected = true,
+			Buttons = (s.Held(GamepadButtons.Y) ? GamepadButtons.A : 0) | (s.Held(GamepadButtons.LeftShoulder) ? GamepadButtons.Start : 0),
+		};
+		r.Setup.SetPortKind(1, PortKind.Closed);
+		r.Open(TerrasmashMode.Terrasmash);
+		r.Press("B", GamepadButtons.Y);
+		Check(r.Kind(1) == PortKind.Closed, "set up controller: its attack button is not the screen's A: " + r.Doors());
+		r.Press("B");
+		Check(r.Plays(1, 1), "set up controller: its own A joins, although no action uses it: " + r.Doors());
+		// the button it pauses with must be up before the screen closes, or the match would start in the pause menu
+		r.Held["B"] = GamepadButtons.LeftShoulder;
+		r.Frames(2);
+		r.Host.Escape();
+		r.Frames(5);
+		Check(r.Host.IsOpen, "set up controller: the closing screen waits for its pause button");
+		r.Held.Remove("B");
+		r.Frames(3);
+		Check(!r.Host.IsOpen, "set up controller: ... and closes when it is up");
 	}
 
 	private static void OneReadServesTheScreen()

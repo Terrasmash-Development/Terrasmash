@@ -484,6 +484,8 @@ namespace MeleeTerraria.Common.Input
 
 		public int IndexOf(int port, IPadDeviceView view) => -1;
 
+		internal static GamepadButtons HeldOn(in GamepadSample pad, bool gameCube) => pad.Buttons;
+
 		// LocalPads.LinkPanelTerrarian (S20-H1): not under test here (panelpick runs it).
 		public void Confirm(long[] devices, int[] indices, bool[] plays, bool[] withController) { }
 

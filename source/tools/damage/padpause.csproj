@@ -36,6 +36,7 @@
 <Compile Include="../../tools/bossrush/CssStubs.cs"/>
 <Compile Include="../../Common/UI/Css/CssMenu.cs"/>
 <Compile Include="../../Common/UI/Css/CssMenuLabel.cs"/>
+<Compile Include="../../Common/UI/Css/CssTerrarianCell.cs"/>
 <Compile Include="../../Common/UI/Css/CssGeometry.cs"/>
 <Compile Include="../../Common/UI/Css/FightMusic.cs"/>
 <Compile Include="../../Common/BossRush/BossRushMenu.cs"/>

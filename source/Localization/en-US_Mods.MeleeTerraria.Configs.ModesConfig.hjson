@@ -2,16 +2,17 @@
 DisplayName: 2. Advanced - Damage Modes
 
 PercentKO: {
-	Label: Percent KO (no arena anchor)
+	Label: Percent KO (experimental)
 	Tooltip:
 		'''
 		Off (default): without an arena anchor you play Melee's stamina mode (HP, KO at 0).
-		On: percent with a KO at the threshold below (not in Melee; needs an engine build with mtb_respawn_percent).
+		On, without an arena anchor: percent with a KO at the threshold below (not in Melee; needs an engine build with mtb_respawn_percent).
+		Experimental: in Terrasmash the fighter can still move and attack during the 3 seconds before it comes back.
 		'''
 }
 
 PercentKOThreshold: {
-	Label: Percent KO threshold
+	Label: Percent KO threshold (experimental)
 	Tooltip: The percent that ends a life when Percent KO is on.
 }
 

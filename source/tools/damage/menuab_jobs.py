@@ -19,7 +19,7 @@ must FAIL (exit 1) over the mutant.
 def jobs(common):
     out = [("menuab-new", "menuab", [], 0)]
     # the Terraria-bound host files read as text (PauseMenuTests.Glue): each check cut out must fail
-    for check in ("saveexit", "saverun", "padmenu"):
+    for check in ("saveexit", "saverun", "padmenu", "maskopen", "maskarm"):
         out.append((f"menuab-glue-{check}-control", "pausemenu", ["glue", common, check], 1))
     return out
 

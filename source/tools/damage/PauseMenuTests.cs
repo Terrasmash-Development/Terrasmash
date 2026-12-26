@@ -497,6 +497,8 @@ static class PauseMenuTests
 		int backAt = css.IndexOf("private static void OnBack()", System.StringComparison.Ordinal);
 		string back = backAt < 0 ? "" : css.Substring(backAt, Math.Min(900, css.Length - backAt));
 		Check(Cut("bhback", back, "AnchorFlowSystem.Flow.BackLeavesScreens").Contains("AnchorFlowSystem.Flow.BackLeavesScreens"), "bhback: BACK asks whether the pause menu's character screen is up");
+		int leaves = back.IndexOf("BackLeavesScreens)", System.StringComparison.Ordinal), stays = back.IndexOf("_backToMenu = true;", System.StringComparison.Ordinal);
+		Check(leaves >= 0 && stays > leaves && Cut("bhmusic", back.Substring(leaves, stays - leaves), "_music?.FadeOut(30);").Contains("_music?.FadeOut(30);"), "bhmusic: that BACK also ends the menu song (no menu comes back to keep it)");
 		string flowSys = Cut("bhchat", Text("Terrasmash/AnchorFlowSystem.cs"), "!characterScreen && !pause");
 		Check(flowSys.Contains("if (!characterScreen && !pause)"), "bhchat: the pause menu's refused Main screen writes to client.log only");
 		// menu-ab: Save and exit is Terraria's own (IngameOptions.Draw's "Save & Exit": Steam play time, every mod system's PreSaveAndQuit, the menu mode, then
@@ -509,10 +511,28 @@ static class PauseMenuTests
 		Check(sPlay >= 0 && sPre > sPlay && sMode > sPre && sMenu > sMode && sSave > sMenu, "saveexit: Save and exit runs Terraria's own steps in its own order (play time, PreSaveAndQuit, menu mode, SaveAndQuit)");
 		string saveHook = Cut("saverun", Text("Terrasmash/PauseMenuSystem.cs"), "SaveAndExit = SaveAndExitNow,");
 		Check(saveHook.Contains("SaveAndExit = SaveAndExitNow,") && saveHook.Contains("hooks.Run(action)"), "saverun: the host hands the action to the hooks, Save and exit to SaveAndExitNow");
-		string cssPad = Cut("padmenu", css, "input.AddPad(MeleeGamepads.Get(k), MenuPad.MapForPad(k));");
-		Check(cssPad.Contains("input.AddPad(MeleeGamepads.Get(k), MenuPad.MapForPad(k));") && !cssPad.Contains("ToMeleePad(MeleeGamepads.Get(k), ButtonMapNow())"),
+		string cssPad = Cut("padmenu", css, "input.AddPad(MeleeGamepads.Get(k).Unmapped(), MenuPad.MapForPad(k));");
+		Check(cssPad.Contains("input.AddPad(MeleeGamepads.Get(k).Unmapped(), MenuPad.MapForPad(k));") && !cssPad.Contains("ToMeleePad(MeleeGamepads.Get(k), ButtonMapNow())"),
 			"padmenu: the mode menu and the boss picker read each controller through its own menu map (accept = the printed A)");
 
+
+		// astra-r2: what a player holds when the pause menu or the stage select closes does not reach the fighter (the padpause suite runs the mask)
+		foreach (var (file, from, read, close) in new[]
+		{
+			("Terrasmash/PauseMenuSystem.cs", "private static void StepMenu()", "ReadInput(out bool escape);", null),
+			("Terrasmash/PauseMenuSystem.cs", "private static void StepClosing()", "bool held = AnyButtonHeld();", "if (!_guard.Step(held, focus))"),
+			("Terrasmash/StageSelectSystem.cs", "public override void UpdateUI(", "StageInput input = ReadInput();", "private static void Finish()"),
+		})
+		{
+			string shutBody = Cut("maskarm", Cut("maskopen", Text(file), "PadReleaseMask.WhileOpen();"), "PadReleaseMask.Arm();");
+			shutBody = shutBody.Substring(Math.Max(0, shutBody.IndexOf(from, System.StringComparison.Ordinal)));
+			int polled = shutBody.IndexOf(read, System.StringComparison.Ordinal), whileOpen = shutBody.IndexOf("PadReleaseMask.WhileOpen();", System.StringComparison.Ordinal);
+			Check(polled >= 0 && whileOpen > polled && whileOpen - polled < 120, "maskopen: " + file + " " + from + " tells the mask what is held, right after its read");
+			if (close == null)
+				continue;
+			int shut = shutBody.IndexOf(close, System.StringComparison.Ordinal), arm = shutBody.IndexOf("PadReleaseMask.Arm();", System.StringComparison.Ordinal);
+			Check(shut >= 0 && arm > shut, "maskarm: " + file + " arms the mask when it closes");
+		}
 
 		string pauseSys = Cut("bhrefusal", Text("Terrasmash/PauseMenuSystem.cs"), "MatchEnvironmentSystem.StartRefusal()");
 		Check(pauseSys.Contains("BossFightHere.KindFor(TerrasmashSystem.Mode) == BossHereKind.KeepArenaRun") && pauseSys.Contains("MatchEnvironmentSystem.StartRefusal()"),

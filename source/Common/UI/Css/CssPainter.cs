@@ -329,7 +329,8 @@ namespace MeleeTerraria.Common.UI.Css
 		}
 
 		/// <summary>
-		/// The Terrarian cell: stand-in, the player's head, a grey veil only while an incompatible token is on it and no
+		/// The Terrarian cell: Melee's own look when it could be composed (<see cref="CssTerrarianCell"/>), and the same grey veil over it. Else the
+		/// stand-in, the player's head, a grey veil only while an incompatible token is on it and no
 		/// eligible token is, then the badge and the name on top of that veil. Tokens are drawn later, so the head does
 		/// not cover a token.
 		/// </summary>
@@ -337,13 +338,19 @@ namespace MeleeTerraria.Common.UI.Css
 		{
 			CssCell cell = CssGrid.Terrarian;
 			var (x, y, w, h) = v.ToScreen(cell.DrawBox, cell.DrawZ);
-			c.Rect(x, y, w, h, new CssColor(28, 36, 28, 235));
-			if (w > 4f && h > 4f)
-				c.Gradient(x + 2, y + 2, w - 4, h - 4, new CssColor(70, 110, 74), new CssColor(24, 40, 30));
-			PaintTerrarianHead?.Invoke(x, y, w, h);
+			bool picture = c.Image(CssTerrarianCell.Key, x, y, w, h, CssColor.White);   // head and name are in it
+			if (!picture)
+			{
+				c.Rect(x, y, w, h, new CssColor(28, 36, 28, 235));
+				if (w > 4f && h > 4f)
+					c.Gradient(x + 2, y + 2, w - 4, h - 4, new CssColor(70, 110, 74), new CssColor(24, 40, 30));
+				PaintTerrarianHead?.Invoke(x, y, w, h);
+			}
 			HandsOverTerrarian(s, out bool incompatible, out bool eligible);
 			if (TerrarianPick.ShowRefusal(incompatible, eligible))
 				c.Rect(x, y, w, h, new CssColor(12, 12, 16, 137));
+			if (picture)
+				return;
 			float badge = Math.Max(8f, h * 0.16f);
 			c.Text(TerrarianPick.Badge, x + w * 0.5f, y + h * 0.06f, badge, new CssColor(255, 214, 96), 0.5f, true);
 			DrawFittedName(c, TerrarianPick.Label, x + w * 0.5f, y + h * 0.72f, w * 0.9f, Math.Max(9f, h * 0.16f));

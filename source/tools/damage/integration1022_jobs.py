@@ -23,7 +23,7 @@ import os
 
 def jobs(common):
     out = [("terrasmash-only-glue", "pausemenu", ["glue", common], 0)]
-    for check in ("hit", "air", "flow", "pause", "toggle", "latch", "direct", "sticky", "audio", "bhkind", "bhorder", "bhpure", "bhai", "bhpad", "bhback", "bhchat", "bhff", "bhrefusal", "bhfloor", "bhmp", "bhneeds", "bhnochat", "bhtime", "bhlive", "bhstrict", "bhtip", "autotestinert", "autotestcallers"):
+    for check in ("hit", "air", "flow", "pause", "toggle", "latch", "direct", "sticky", "audio", "bhkind", "bhorder", "bhpure", "bhai", "bhpad", "bhback", "bhmusic", "bhchat", "bhff", "bhrefusal", "bhfloor", "bhmp", "bhneeds", "bhnochat", "bhtime", "bhlive", "bhstrict", "bhtip", "autotestinert", "autotestcallers"):
         if check.startswith("autotest") and not os.path.isdir(os.path.join(common, "Debug", "Autotest")):
             continue   # the published tree does not carry the lab's autotest
         out.append((f"terrasmash-only-glue-{check}-control", "pausemenu", ["glue", common, check], 1))

@@ -245,6 +245,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		private static void StepMenu()
 		{
 			PauseMenuInput input = ReadInput(out bool escape);
+			PadReleaseMask.WhileOpen();
 			if (escape)
 				_menu.Leave();
 			else
@@ -265,8 +266,11 @@ namespace MeleeTerraria.Common.Terrasmash
 		private static void StepClosing()
 		{
 			bool focus = Main.hasFocus && MeleeGamepads.LastPollFocused;
-			if (!_guard.Step(AnyButtonHeld(), focus))
+			bool held = AnyButtonHeld();
+			PadReleaseMask.WhileOpen();
+			if (!_guard.Step(held, focus))
 				return;
+			PadReleaseMask.Arm();   // a fight action still held (a saved mapping puts them on any button) is not the fighter's until it is let go
 			PauseAction action = _pending;
 			int port = _ownerPort, pad = _ownerPad;
 			bool keyboard = _ownerKeyboard;
@@ -411,7 +415,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			if (OwnerPadConnected)
 			{
 				ButtonMap map = UI.Prompts.MenuPad.MapForPad(_ownerPad);   // menu-ab: that controller's printed letters
-				GamepadSample g = MeleeGamepads.Get(_ownerPad);
+				GamepadSample g = MeleeGamepads.Get(_ownerPad).Unmapped();
 				MeleePad pad = GamepadMapping.ToMeleePad(g, map);
 				input.Up |= pad.StickY > 40 || (pad.Buttons & PadButton.DPadUp) != 0;
 				input.Down |= pad.StickY < -40 || (pad.Buttons & PadButton.DPadDown) != 0;
@@ -419,7 +423,8 @@ namespace MeleeTerraria.Common.Terrasmash
 				input.Right |= pad.StickX > 40 || (pad.Buttons & PadButton.DPadRight) != 0;
 				input.Confirm |= (pad.Buttons & PadButton.A) != 0;
 				input.Cancel |= (pad.Buttons & PadButton.B) != 0;
-				input.Start |= (pad.Buttons & PadButton.Start) != 0;
+				// the button a saved mapping gives to pause opened this menu, and closes it too
+				input.Start |= (pad.Buttons & PadButton.Start) != 0 || (pad.Buttons & (PadButton.A | PadButton.B)) == 0 && MeleeGamepads.Get(_ownerPad).Held(GamepadButtons.Start);
 				input.Toggle |= g.Held(GamepadButtons.Back);
 			}
 			input.Focus = MeleeGamepads.LastPollFocused;
@@ -458,9 +463,10 @@ namespace MeleeTerraria.Common.Terrasmash
 			if (OwnerPadConnected)
 			{
 				ButtonMap map = UI.Prompts.MenuPad.MapForPad(_ownerPad);   // menu-ab: that controller's printed letters
-				GamepadSample g = MeleeGamepads.Get(_ownerPad);
+				GamepadSample g = MeleeGamepads.Get(_ownerPad).Unmapped();
 				MeleePad pad = GamepadMapping.ToMeleePad(g, map);
-				held |= (pad.Buttons & (PadButton.A | PadButton.B | PadButton.Start)) != 0 || g.Held(GamepadButtons.Back);
+				held |= (pad.Buttons & (PadButton.A | PadButton.B | PadButton.Start)) != 0 || g.Held(GamepadButtons.Back)
+				        || MeleeGamepads.Get(_ownerPad).Held(GamepadButtons.Start);
 			}
 			return held;
 		}

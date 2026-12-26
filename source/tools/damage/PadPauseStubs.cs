@@ -243,7 +243,7 @@ namespace MeleeTerraria.Common.UI.Css
 	public static class CssSystem
 	{
 		public static int Asked;
-		public static bool CharacterScreenOpen => false;
+		public static bool CharacterScreenOpen;
 		public static bool Open(string why) { Asked++; return false; }
 	}
 }

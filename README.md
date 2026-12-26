@@ -34,7 +34,7 @@ in your Terraria world.
 
 ## Status
 
-**Early-access beta** (mod version 0.1.0, *beta v2*). One Terraria session on one PC, with up to four local players
+**Early-access beta** (mod version 0.1.0, *beta v2.2*). One Terraria session on one PC, with up to four local players
 on their own controllers. Expect bugs. Online play does not work yet.
 
 ## Known bugs

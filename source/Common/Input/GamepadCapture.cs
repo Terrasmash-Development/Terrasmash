@@ -311,7 +311,7 @@ namespace MeleeTerraria.Common.Input
 				case TerrarianPads.VanillaSource.Real:
 					return GamePad.GetState(index);
 				case TerrarianPads.VanillaSource.P1:
-					TerrarianPads.VanillaView v = TerrarianPads.ToVanilla(MeleeGamepads.Get(_p1Pad));
+					TerrarianPads.VanillaView v = TerrarianPads.ToVanilla(MeleeGamepads.Get(_p1Pad).Unmapped()); // tp1-own-buttons: a saved mapping knows no LB, B or Select
 					return new GamePadState(new GamePadThumbSticks(new Vector2(v.LeftX, v.LeftY), new Vector2(v.RightX, v.RightY)),
 						new GamePadTriggers(v.LeftTrigger, v.RightTrigger), new GamePadButtons((Buttons)v.Buttons),
 						new GamePadDPad(Pressed(v.DPadUp), Pressed(v.DPadDown), Pressed(v.DPadLeft), Pressed(v.DPadRight)));
@@ -371,7 +371,7 @@ namespace MeleeTerraria.Common.Input
 			if (change == PadLinks.Change.Linked)
 				ShowPadNotice($"{who} plays with controller {LocalPads.Links.IndexOf(changed, MeleeGamepads.Devices) + 1} now.", 2500);
 			else if (change == PadLinks.Change.Unlinked)
-				ShowPadNotice($"{who} has no controller (it is gone or was replaced). {(changed == 0 ? "P1" : who)}: hold LB + RB (L1 + R1) on yours to link it.", 8000);
+				ShowPadNotice($"{who} has no controller (it is gone or was replaced). {(changed == 0 ? "P1" : who)}: hold LB + RB (L1 + R1; GameCube: L + R) on yours to link it.", 8000);
 			else if (change == PadLinks.Change.Several)
 				ShowPadNotice("Several players lost their controllers. Pause and go back to the character select to pick them again.", 10000);
 			if (!_filterLogged || shown != _loggedPad || change != PadLinks.Change.None)

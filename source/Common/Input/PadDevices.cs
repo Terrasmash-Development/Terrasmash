@@ -160,7 +160,9 @@ namespace MeleeTerraria.Common.Input
 		}
 
 		/// <summary>A button, or a stick or trigger past half: somebody is holding this controller.</summary>
-		public static bool UsedSample(in GamepadSample s)
+		public static bool UsedSample(in GamepadSample s) => Used(s) || s.Physical.Known && Used(s.Unmapped());
+
+		private static bool Used(in GamepadSample s)
 			=> s.Connected && (s.Buttons != GamepadButtons.None || s.LeftTriggerSwitch || s.RightTriggerSwitch
 				|| Math.Abs(s.LeftX) >= 0.5f || Math.Abs(s.LeftY) >= 0.5f || Math.Abs(s.RightX) >= 0.5f
 				|| Math.Abs(s.RightY) >= 0.5f || s.LeftTrigger >= 0.5f || s.RightTrigger >= 0.5f);

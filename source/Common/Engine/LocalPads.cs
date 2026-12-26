@@ -173,7 +173,7 @@ namespace MeleeTerraria.Common.Engine
 			if (!TerrarianMatch(plan))
 				return -1;
 			for (int i = 0; i < _held.Length; i++)
-				_held[i] = MeleeGamepads.Get(i).Buttons;
+				_held[i] = PadLinks.HeldOn(MeleeGamepads.Get(i), MeleeGamepads.IdentityOf(i).IsGameCube);
 			change = Links.Step(MeleeGamepads.Devices, _held, out port);
 			return Links.ReadIndex(0, MeleeGamepads.Devices);
 		}

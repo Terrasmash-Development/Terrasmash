@@ -130,6 +130,8 @@ namespace MeleeTerraria.Common.UI.Css
 		private readonly UnassignedJoins _unassigned = new();
 		private readonly PadButton[] _unHeld = new PadButton[UnassignedJoins.Pads];
 		private readonly bool[] _unPair = new bool[UnassignedJoins.Pads];
+		private readonly JoinEcho _echo = new();
+		private readonly CssInput.FreePadJoin[] _freeAction = new CssInput.FreePadJoin[MeleeGamepads.MaxPads];
 
 		/// <summary>controllers-screen: the slots' version while they are in charge, 0 otherwise (MeleeMatchSetup.Slots.Version). Null: 0.</summary>
 		public Func<long> SlotsVersion;
@@ -228,6 +230,7 @@ namespace MeleeTerraria.Common.UI.Css
 			}
 			_slotsSeen = SlotsVersion?.Invoke() ?? 0;
 			LookAtPresent();
+			_echo.Reset();
 			_unassigned.Prime(MeleeGamepads.PresentMask, _unHeld, _unPair);
 			s.Open();
 			Events.AddRange(s.Events);
@@ -405,7 +408,7 @@ namespace MeleeTerraria.Common.UI.Css
 		{
 			if (!MeleeGamepads.IsConnected(k))
 				return PadButton.None;
-			MeleePad raw = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k), MapOf(k));
+			MeleePad raw = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k).Unmapped(), MapOf(k));
 			return raw.Buttons & (PadButton.A | PadButton.Start);
 		}
 
@@ -413,7 +416,7 @@ namespace MeleeTerraria.Common.UI.Css
 		{
 			if (!MeleeGamepads.IsConnected(k))
 				return PadButton.None;
-			MeleePad raw = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k), MapOf(k));
+			MeleePad raw = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k).Unmapped(), MapOf(k));
 			return raw.Buttons & (PadButton.A | PadButton.B | PadButton.X | PadButton.Y | PadButton.Start);
 		}
 
@@ -432,27 +435,46 @@ namespace MeleeTerraria.Common.UI.Css
 			_connectedPrev = connected;
 			_asked &= connected;
 			bool slots = SlotJoin != null && SlotsInCharge && s.HumansMayJoin;
+			int edges = LookAtPresent();
+			int asks = _unassigned.Step(MeleeGamepads.PresentMask, MeleeGamepads.ConnectedMask, _unHeld, _unPair); // css-unassigned
 			for (int k = 0; k < _freePrev.Length; k++)
 			{
 				bool free = (_freeMask & (1 << k)) != 0;
 				PadButton held = free ? HeldStartOrA(k) : PadButton.None;
 				bool newlyFree = free && (_freeMaskPrev & (1 << k)) == 0;
-				CssInput.FreePadJoin action = CssInput.FreePadAction(free, held, _freePrev[k], newlyFree, (plugged & (1 << k)) != 0, s.MultiplayerAllowed);
+				_freeAction[k] = CssInput.FreePadAction(free, held, _freePrev[k], newlyFree, (plugged & (1 << k)) != 0, s.MultiplayerAllowed);
 				_freePrev[k] = held;
 				bool pair = free && MeleeGamepads.IsConnected(k) && ControllerSlots.HoldsPair(MeleeGamepads.Get(k));
 				bool pairPressed = pair && !_pairPrev[k] && !newlyFree;
 				_pairPrev[k] = pair;
-				if (action == CssInput.FreePadJoin.Pressed || pairPressed)
+				if (pairPressed)
+					_freeAction[k] = CssInput.FreePadJoin.Pressed; // css-pair: LB + RB asks like A, also with the automatic slots
+				if (_freeAction[k] == CssInput.FreePadJoin.Pressed)
+				{
+					asks |= 1 << k;
+					_freeAction[k] = CssInput.FreePadJoin.None;
+				}
+			}
+			int playing = 0;
+			foreach (int k in _hands)
+				if (k >= 0)
+					playing |= 1 << k;
+			asks = _echo.Step(MeleeGamepads.Devices, edges, asks, playing); // css-echo
+			for (int k = 0; k < _freePrev.Length; k++)
+			{
+				if ((_freeMask & (1 << k)) == 0)
+					continue;
+				CssInput.FreePadJoin action = (asks & (1 << k)) != 0 ? CssInput.FreePadJoin.Pressed : _freeAction[k];
+				asks &= ~(1 << k);
+				if (action == CssInput.FreePadJoin.Pressed)
 					_asked |= 1 << k; // pad-asked
 				if (slots)
 				{
 					// controllers-screen: the slots decide (A, Start or LB + RB on this free controller asks for the lowest free slot)
-					if (action == CssInput.FreePadJoin.Pressed || pairPressed)
+					if (action == CssInput.FreePadJoin.Pressed)
 						AskSlots(s, k, SlotJoin); // slots-join
 					continue; // slots-noplug
 				}
-				if (pairPressed)
-					action = CssInput.FreePadJoin.Pressed; // css-pair: LB + RB asks like A, also with the automatic slots
 				if (action == CssInput.FreePadJoin.None)
 					continue;
 				// fix-1225-aa: with a P1 who never had a controller a plugged one may be his own: it asks for a door with a button.
@@ -473,7 +495,7 @@ namespace MeleeTerraria.Common.UI.Css
 				}
 				OpenDoor(s, door, k, byPlayer: action == CssInput.FreePadJoin.Pressed);   // a plug-in alone opens the door, it does not make it used
 			}
-			JoinUnassigned(s);
+			JoinUnassigned(s, asks & ~connected);
 			_freeMaskPrev = _freeMask;
 		}
 
@@ -522,25 +544,29 @@ namespace MeleeTerraria.Common.UI.Css
 			Log?.Invoke($"controller {k} cannot join: {why}");
 		}
 
-		/// <summary>The present controllers' A / Start (through each one's own menu map) and LB + RB, assigned or not (the unassigned ones have to be seen to ask).</summary>
-		private void LookAtPresent()
+		/// <summary>The present controllers' A / Start (through each one's own menu map) and LB + RB, assigned or not (the unassigned ones have to be seen to ask). Returns the ones with a new press (bits).</summary>
+		private int LookAtPresent()
 		{
+			int edges = 0;
 			for (int k = 0; k < _unHeld.Length; k++)
 			{
 				bool on = MeleeGamepads.IsPresent(k);
-				_unHeld[k] = on ? GamepadMapping.ToMeleePad(MeleeGamepads.GetRaw(k), MapOf(k)).Buttons & (PadButton.A | PadButton.Start) : PadButton.None;
-				_unPair[k] = on && ControllerSlots.HoldsPair(MeleeGamepads.GetRaw(k));
+				PadButton held = on ? GamepadMapping.ToMeleePad(MeleeGamepads.GetRaw(k).Unmapped(), MapOf(k)).Buttons & (PadButton.A | PadButton.Start) : PadButton.None;
+				bool pair = on && ControllerSlots.HoldsPair(MeleeGamepads.GetRaw(k));
+				if ((held & ~_unHeld[k]) != PadButton.None || pair && !_unPair[k])
+					edges |= 1 << k;
+				_unHeld[k] = held;
+				_unPair[k] = pair;
 			}
+			return edges;
 		}
 
 		/// <summary>
 		/// Round 2 (Sol S2): a present controller that does not play (<see cref="UnassignedJoins"/>) joins with A, Start or LB + RB through the slots,
 		/// the way the Controllers screen does. A mode of one player per PC only shows its notice, like a free controller's press.
 		/// </summary>
-		private void JoinUnassigned(CssSession s)
+		private void JoinUnassigned(CssSession s, int asks)
 		{
-			LookAtPresent();
-			int asks = _unassigned.Step(MeleeGamepads.PresentMask, MeleeGamepads.ConnectedMask, _unHeld, _unPair); // css-unassigned
 			for (int k = 0; asks != 0 && k < _unHeld.Length; k++)
 			{
 				if ((asks & (1 << k)) == 0)
@@ -702,7 +728,7 @@ namespace MeleeTerraria.Common.UI.Css
 			var frames = new CssPadFrame[4];
 			for (int i = 0; i < 4; i++)
 			{
-				GamepadSample pad = _hands[i] >= 0 ? MeleeGamepads.Get(_hands[i]) : default;
+				GamepadSample pad = _hands[i] >= 0 ? MeleeGamepads.Get(_hands[i]).Unmapped() : default;
 				// Port 0's select hand keeps the keyboard and the mouse (g76). The fighter option does not close this.
 				frames[i] = i == 0
 					? CssInput.Frame(pad, MapOf(_hands[i]), keyboard: true, keys, moved, px, py)
@@ -735,7 +761,8 @@ namespace MeleeTerraria.Common.UI.Css
 				if (!MeleeGamepads.IsConnected(k))
 					continue;
 				GamepadButtons watched = (hands & (1 << k)) != 0 ? WatchedButtons : GamepadButtons.Start;
-				if ((MeleeGamepads.Get(k).Buttons & watched) != GamepadButtons.None)
+				GamepadSample pad = MeleeGamepads.Get(k);
+				if (((pad.Buttons | pad.Unmapped().Buttons) & watched) != GamepadButtons.None) // the screen reads its own buttons, the fight its mapped ones
 					return true;
 			}
 			return false;

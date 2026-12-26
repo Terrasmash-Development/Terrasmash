@@ -188,6 +188,21 @@ namespace MeleeTerraria.Common.UI.Css
 				r.Crops.Clear();
 				r.LayoutError = $"{e.GetType().Name}: {e.Message}";
 			}
+			// The Terrarian's cell in Melee's look, out of the background's own frame, plate, band and letters.
+			DecodedPicture bg = r.Pictures.Find(p => p.Key == "bg");
+			if (bg != null)
+			{
+				byte[] panelPx = CssTerrarianCell.ComposePanel();
+				Premultiply(panelPx);
+				r.Pictures.Add(new DecodedPicture { Key = CssTerrarianCell.PanelKey, W = CssTerrarianCell.PanelWidth, H = CssTerrarianCell.PanelHeight, Rgba = panelPx });
+				if (CssTerrarianCell.TryCompose(bg.Rgba, bg.W, bg.H, out byte[] cellPx))
+				{
+					Premultiply(cellPx);
+					r.Pictures.Add(new DecodedPicture { Key = CssTerrarianCell.Key, W = CssTerrarianCell.Width, H = CssTerrarianCell.Height, Rgba = cellPx });
+				}
+				else
+					r.Refused.Add("the Terrarian's cell could not be composed from this background: its stand-in is drawn");
+			}
 			// Melee's own labels come out of the converter in Melee's label colours (black letters, outline in its label material's 0.6
 			// gray). Every menu label is drawn from a white base and tinted by the painter with one ink (ModeMenuPainter.LabelIdle /
 			// LabelSelected, both Melee's gray). The label composed below comes with its white base already, so it is added after this.

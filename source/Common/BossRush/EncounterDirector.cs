@@ -265,7 +265,7 @@ namespace MeleeTerraria.Common.BossRush
 		/// <summary>br-rounds-results: the tick Ready was seen ended in the Countdown phase (-1 = not yet).</summary>
 		private long _goTick = -1;
 		private readonly List<StageRecord> _records = new();
-		private bool _skipPending;
+		private bool _skipPending, _allDown;
 		private string _skipWhy;
 
 		public IReadOnlyList<BossStage> Stages { get; private set; } = Array.Empty<BossStage>();
@@ -334,7 +334,7 @@ namespace MeleeTerraria.Common.BossRush
 			_goTick = -1;
 			_records.Clear();
 			StagesSkipped = StagesVanished = 0;
-			_skipPending = false;
+			_skipPending = _allDown = false;
 			_skipWhy = null;
 		}
 
@@ -526,7 +526,11 @@ namespace MeleeTerraria.Common.BossRush
 				Cancel(why);
 				return;
 			}
-			if (_skipPending)
+			// Every fighter down is a defeat, not a round to leave: the skip waits for the answer. A tick that says nothing of the players
+			// (READY!, the engine coming back) is no answer.
+			if (input.PlayersKnown) // skip-known
+				_allDown = AllDown(in input);
+			if (_skipPending && !_allDown) // skip-not-down
 			{
 				string skipWhy = _skipWhy;
 				_skipPending = false;
@@ -576,10 +580,12 @@ namespace MeleeTerraria.Common.BossRush
 			}
 		}
 
+		/// <summary>Nobody standing and nobody able to come back, this tick.</summary>
+		private static bool AllDown(in DirectorInput input) => input.PlayersKnown && input.Participants > 0 && input.Standing <= 0 && !input.AnyoneCanRespawn;
+
 		private bool CheckDefeat(in DirectorInput input)
 		{
-			bool down = input.PlayersKnown && input.Participants > 0 && input.Standing <= 0 && !input.AnyoneCanRespawn;
-			if (!down)
+			if (!AllDown(in input))
 			{
 				_defeatSince = -1;
 				return false;
@@ -807,6 +813,7 @@ namespace MeleeTerraria.Common.BossRush
 			if (StageIndex + 1 < Stages.Count)
 			{
 				StageIndex++;
+				_skipPending = false; // skip-own-round: one that waited while its boss died is not the next round's
 				EnterPrepare(Tick);
 				return;
 			}
@@ -826,7 +833,7 @@ namespace MeleeTerraria.Common.BossRush
 		/// <summary>
 		/// The player skips the current round (the "next round" key). Applied at the next <see cref="Step"/>: the stage's NPCs are despawned,
 		/// the round ends as <see cref="StageEnd.Skipped"/> (no win, no lives back) and the next round begins as usual (its pause, the
-		/// reset, Ready / GO!); on the last stage the run ends. False, and nothing happens, when the round cannot be skipped now.
+		/// reset, Ready / GO!); on the last stage the run ends. While every fighter is down it waits: the run is being lost. False, and nothing happens, when the round cannot be skipped now.
 		/// </summary>
 		public bool RequestSkip(string why)
 		{

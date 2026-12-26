@@ -40,6 +40,7 @@ static partial class NeedsData
 		"P2 steps Human -> NA, never CPU (option True, export False), and says why only when the option is on and the engine has no CPU AI: Human ",
 		"P2's A on the Terrarian is refused; its fighter stays",
 		"P2's hand over the cell greys it",
+		"P2's hand greys the composed picture too",
 		"P2's token hovering the Terrarian keeps P2's fighter, and the reason shows",
 		"P3's A on the Terrarian is refused; its fighter stays",
 		"P4's A on the Terrarian is refused; its fighter stays",

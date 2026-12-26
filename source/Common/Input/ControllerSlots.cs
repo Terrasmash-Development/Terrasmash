@@ -183,7 +183,8 @@ namespace MeleeTerraria.Common.Input
 	/// connected native entry is that model (and that native entry has exactly one such virtual pad). Then only one of the two can hold a slot:
 	/// the other is refused (<see cref="JoinResult.Copy"/>) and shown as that player's Steam copy. When the facts cannot decide (the file
 	/// does not name the model, two pads of the model, no file at all), both entries are separate controllers and may both join; P1 removes a
-	/// duplicate with its X. No time window, no comparison of what the entries press.
+	/// duplicate with its X. No time window, no comparison of what the entries press. astra-m2: the screens compare presses before they ask
+	/// here, for two pads of one model, because one press took two slots (<see cref="JoinEcho"/>); it refuses that press only, never a controller.
 	///
 	/// The slots live for the session (device numbers mean nothing after a restart, and Astra's design forbids reusing a choice by model).
 	/// <see cref="Explicit"/> turns true at the first change the player makes; from then on the match setup follows the slots
@@ -748,9 +749,11 @@ namespace MeleeTerraria.Common.Input
 
 		/// <summary>
 		/// The controller holds LB and RB together (Nintendo's L + R on a Switch pad), or both triggers (a GameCube controller has no LB: its
-		/// L and R are the triggers).
+		/// L and R are the triggers). With a saved mapping: its two shields, or the controller's own LB and RB, which the mapping does not have.
 		/// </summary>
-		public static bool HoldsPair(in GamepadSample s)
+		public static bool HoldsPair(in GamepadSample s) => HoldsPairIn(s) || s.Physical.Known && HoldsPairIn(s.Unmapped());
+
+		private static bool HoldsPairIn(in GamepadSample s)
 			=> s.Connected && ((s.Buttons & Pair) == Pair || s.LeftTrigger >= PairTrigger && s.RightTrigger >= PairTrigger
 				|| s.LeftTriggerSwitch && s.RightTriggerSwitch); // pair-triggers
 
@@ -760,6 +763,99 @@ namespace MeleeTerraria.Common.Input
 			for (int s = 0; s < Count; s++)
 				parts[s] = $"P{s + 1}:{(_device[s] == 0 ? "-" : "#" + _device[s])}";
 			return string.Join(" ", parts) + (Explicit ? " explicit" : "") + (P1Auto ? " p1auto" : "");
+		}
+	}
+
+	/// <summary>
+	/// One press, one player (astra-m2). A controller Windows shows twice, by itself and through Steam Input, presses on both entries at once.
+	/// With two controllers of one model nothing proves which entry is whose (<see cref="ControllerSlots.ProvenTwin"/>), so the press tells:
+	/// an entry that asks to join within <see cref="Frames"/> frames of a press on an entry of the other kind (native / Steam's) and the same
+	/// model is that controller again, and asks nothing. The kind its players already use is taken first, else the native one, at once unless
+	/// the other kind plays too; the rest wait those frames for the other's press, and join when it does not come: a refusal is of one press,
+	/// never of a controller. Entries of one kind are always different controllers. An entry whose model has no other kind, or whose twin is
+	/// proven, is not looked at here. Pure, allocates nothing.
+	/// </summary>
+	public sealed class JoinEcho
+	{
+		public const int Frames = 6;
+
+		private const int Never = 1 << 20;
+		private readonly long[] _device = new long[PadDeviceTracker.Slots];
+		private readonly int[] _since = new int[PadDeviceTracker.Slots];
+		private readonly int[] _waited = new int[PadDeviceTracker.Slots];
+
+		public JoinEcho() => Reset();
+
+		public void Reset()
+		{
+			Array.Fill(_since, Never);
+			Array.Fill(_waited, -1);
+		}
+
+		/// <summary>
+		/// One frame, bits by index: the entries with a new press (<paramref name="edges"/>: A, Start or LB + RB, players' too), the ones that ask
+		/// to join with it (<paramref name="asks"/>) and the ones that play (<paramref name="seated"/>). Returns the requests to answer now.
+		/// </summary>
+		public int Step(IPadDeviceView view, int edges, int asks, int seated)
+		{
+			int go = 0;
+			for (int i = 0; i < _device.Length; i++)
+			{
+				long d = view?.DeviceAt(i) ?? 0;
+				if (d != _device[i])
+				{
+					_device[i] = d;
+					_since[i] = Never;
+					_waited[i] = -1;
+				}
+				_since[i] = (edges & (1 << i)) != 0 ? 0 : Math.Min(_since[i] + 1, Never);
+				if (_waited[i] >= 0)
+					_waited[i] = (seated & (1 << i)) != 0 ? -1 : _waited[i] + 1;
+				else if (d != 0 && (asks & (1 << i)) != 0)
+					_waited[i] = 0;
+			}
+			for (int i = 0; i < _device.Length; i++)
+				if (_waited[i] >= 0 && Answer(view, i, seated) is bool joins)
+				{
+					_waited[i] = -1;
+					if (joins)
+						go |= 1 << i;
+				}
+			return go;
+		}
+
+		/// <summary>Joins (true), is another entry's press (false), or waits (null).</summary>
+		private bool? Answer(IPadDeviceView view, int index, int seated)
+		{
+			PadIdentity me = view.IdentityAt(index);
+			if (!me.Known || ControllerSlots.ProvenTwin(view, index) >= 0)
+				return true;
+			bool others = false, othersPlay = false, minePlay = false, pressed = false, playerPressed = false;
+			for (int i = 0; i < _device.Length; i++)
+			{
+				if (i == index || _device[i] == 0)
+					continue;
+				PadIdentity id = view.IdentityAt(i);
+				if (!id.Known || id.RealVendorId != me.RealVendorId || id.RealProductId != me.RealProductId)
+					continue;
+				bool plays = (seated & (1 << i)) != 0;
+				if (id.IsSteamVirtual == me.IsSteamVirtual)
+				{
+					minePlay |= plays;
+					continue;
+				}
+				bool now = _since[i] <= _waited[index] + Frames;
+				others = true;
+				othersPlay |= plays;
+				pressed |= now;
+				playerPressed |= now && plays;
+			}
+			if (!others)
+				return true;
+			bool first = me.IsSteamVirtual ? minePlay && !othersPlay : !othersPlay || minePlay;
+			if (first ? playerPressed : pressed) // join-echo
+				return false;
+			return first && !othersPlay || _waited[index] >= Frames ? true : null; // join-echo-wait
 		}
 	}
 

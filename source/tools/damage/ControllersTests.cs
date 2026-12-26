@@ -44,6 +44,7 @@ static class ControllersTests
 		Twins();
 		Glow();
 		Screen();
+		Echo();
 		MouseHand();
 		Allocations();
 		Pictures();
@@ -155,6 +156,55 @@ static class ControllersTests
 
 	static void Wizard()
 	{
+		// astra-o1
+		Check(WidescreenMath.AutoApplies(true, 0) && !WidescreenMath.AutoApplies(false, 0) && !WidescreenMath.AutoApplies(true, 1) && !WidescreenMath.AutoApplies(true, 2),
+			"16:9: switched in single player with the option on, never online");
+		// astra-m5: a controller plugged in (or back) with a stick or trigger held: its rest is not where it was held
+		{
+			var bound = new ControllerProfile { Bindings = new ControlBinding[ControllerProfile.Count] };
+			bound.Bindings[ControllerProfile.MoveX] = new ControlBinding(ControlKind.Axis, 0, 1);
+			bound.Bindings[ControllerProfile.MoveY] = new ControlBinding(ControlKind.Axis, 1, -1);
+			bound.Bindings[ControllerProfile.Shield] = new ControlBinding(ControlKind.Axis, 4, 1);
+			bound.Bindings[ControllerProfile.OtherShield] = new ControlBinding(ControlKind.Axis, 5, -1);
+			var first = new ControllerRawInput();
+			first.Axes[0] = -30000;   // the stick held left and up, and L
+			first.Axes[1] = -30000;
+			first.Axes[4] = 32767;
+			first.Axes[5] = 32767;    // R rests at this end
+			short[] rest = bound.RestOf(first);
+			GamepadSample held = bound.Sample(first, rest, false);
+			Array.Clear(first.Axes, 0, 5);
+			GamepadSample free = bound.Sample(first, rest, false);
+			Check(held.LeftX < -0.9f && held.LeftY > 0.9f && held.LeftTrigger > 0.9f && held.RightTrigger == 0f, "rest: held at the first read, the stick and the trigger already act");
+			Check(free.LeftX == 0f && free.LeftY == 0f && free.LeftTrigger == 0f && free.RightTrigger == 0f, "rest: ... and let go they are still, nobody walks the other way");
+			first.Axes[0] = 3000;     // a worn stick, off its middle
+			rest = bound.RestOf(first);
+			// astra-r2: XInput: held a quarter of the way or less at the first read, it still rests in the middle once let go
+			first.FromXInput(new GamepadSample { Connected = true, LeftX = 0.24f, LeftTrigger = 0.3f });
+			held = bound.Sample(first, ControllerProfile.XInputRest, false);
+			first.FromXInput(new GamepadSample { Connected = true });
+			free = bound.Sample(first, ControllerProfile.XInputRest, false);
+			Check(Math.Abs(held.LeftX - 0.24f) < 0.001f && Math.Abs(held.LeftTrigger - 0.3f) < 0.001f && free.LeftX == 0f && free.LeftTrigger == 0f,
+				"rest: XInput's is known, whatever is held when it is plugged in");
+			first.Axes[0] = 3000;
+			Check(bound.Sample(first, rest, false).LeftX == 0f && rest[5] == 32767, "rest: a stick a little off its middle and a trigger at its far end rest where they are");
+		}
+		// astra-m4: Select stays Select unless an action was taught to it; as pause it is the menus' Start
+		{
+			var bound = new ControllerProfile { Bindings = new ControlBinding[ControllerProfile.Count] };
+			var read = new GamepadSample { Connected = true, Buttons = GamepadButtons.Back | GamepadButtons.LeftShoulder, LeftX = 0.5f };
+			PadPhysical own = bound.Own(read, ControllerProfile.XInputBack);
+			Check(own.Known && own.Buttons == read.Buttons && own.LeftX == 0.5f, "own buttons: the whole read is kept beside the mapping, Select too");
+			bound.Bindings[ControllerProfile.Grab] = new ControlBinding(ControlKind.Button, ControllerProfile.XInputBack, 0);
+			Check(bound.Own(read, ControllerProfile.XInputBack).Buttons == GamepadButtons.LeftShoulder, "own buttons: Select taught to grab is no longer Select");
+			bound.Bindings[ControllerProfile.Grab] = default;
+			bound.Bindings[ControllerProfile.Pause] = new ControlBinding(ControlKind.Button, ControllerProfile.XInputBack, 0);
+			Check(bound.Own(read, ControllerProfile.XInputBack).Buttons == (GamepadButtons.Start | GamepadButtons.LeftShoulder), "own buttons: Select taught to pause is Start");
+			Check(bound.Own(read, -1).Buttons == read.Buttons, "own buttons: where Select is unknown nothing changes");
+			var used = new GamepadSample { Connected = true, ActionMapped = true, Physical = PadPhysical.Of(read) };
+			Check(PadDeviceTracker.UsedSample(used) && !PadDeviceTracker.UsedSample(new GamepadSample { Connected = true, ActionMapped = true }),
+				"own buttons: a button no action uses counts as using the controller (the Start links it to its player)");
+		}
 		// a trigger that read 0 when the wizard began and rests at -32768 once it was touched (some drivers do that)
 		var raw = new ControllerRawInput();
 		var w = new ControllerMappingWizard(raw);
@@ -598,6 +648,103 @@ static class ControllersTests
 			S.HandX = x;
 			S.HandY = y;
 		}
+	}
+
+	/// <summary>astra-m2: two Xbox pads (21, 22) that Steam Input shows a second time (31, 32). One press takes one slot.</summary>
+	static void Echo()
+	{
+		const GamepadButtons A = GamepadButtons.A;
+		// indices: 0 and 1 the pads themselves, 2 and 3 Steam's copies of them
+		static Rig Room(int p1 = -1)
+		{
+			var r = new Rig();
+			r.V.Put(0, 21, Xbox).Put(1, 22, Xbox).Put(2, 31, SteamOfXbox).Put(3, 32, SteamOfXbox2);
+			Array.Fill(r.Fam, PromptFamily.Xbox);
+			r.Step();
+			r.Slots.Remove(0);
+			if (p1 >= 0)
+				r.Slots.TryJoin(p1, r.V);
+			Idle(r);
+			return r;
+		}
+		static void Idle(Rig r) { for (int i = 0; i < 20; i++) r.Step(); }
+		// the entries press on their own frame (late: bits that press a frame or more after the others) and let go
+		static void Tap(Rig r, int now, int late = 0, int delay = 1)
+		{
+			for (int f = 0; f < delay + 3; f++)
+			{
+				var pads = new GamepadSample[4];
+				for (int k = 0; k < 4; k++)
+					if ((now & (1 << k)) != 0 && f < 3 || (late & (1 << k)) != 0 && f >= delay)
+						pads[k] = new GamepadSample { Connected = true, Buttons = A };
+				r.Step(pads);
+			}
+			Idle(r);
+		}
+		static int Taken(Rig r) => Enumerable.Range(0, ControllerSlots.Count).Count(s => r.Slots.DeviceOf(s) != 0);
+		static bool In(Rig r, params long[] devices) => Taken(r) == devices.Length && devices.All(d => r.Slots.SlotOf(d) >= 0);
+
+		var r = Room();
+		Check(ControllerSlots.ProvenTwin(r.V, 0) < 0 && ControllerSlots.ProvenTwin(r.V, 2) < 0, "echo: with two pads of the model nothing proves which copy is whose");
+		Tap(r, Bits(0, 2));
+		Check(In(r, 21), "echo: one press on a pad shown twice takes one slot, the pad's own entry");
+		Tap(r, Bits(0, 2));
+		Check(In(r, 21), "echo: ... and its player's next presses take no other");
+		Tap(r, Bits(1, 3));
+		Check(In(r, 21, 22), "echo: the second pad's press takes the second slot, one");
+		r = Room();
+		Tap(r, Bits(2), Bits(0));
+		Check(In(r, 21), "echo: Steam's entry a frame before the pad's own: one slot");
+		r = Room();
+		Tap(r, Bits(0), Bits(2), delay: 3);
+		Check(In(r, 21), "echo: Steam's entry three frames after: one slot");
+		r = Room();
+		Tap(r, Bits(0, 1, 2, 3));
+		Check(In(r, 21, 22), "echo: two people pressing in the same frame both join, once each");
+
+		// P1 was given Steam's entry (XInput's list): his own pad's other entry never takes P2
+		r = Room(p1: 2);
+		Tap(r, Bits(0, 2));
+		Tap(r, Bits(0), Bits(2), delay: 2);
+		Tap(r, Bits(2), Bits(0), delay: 2);
+		Check(In(r, 31), "echo: P1 on Steam's entry: his presses give his own pad no second slot, whichever arrives first");
+		Tap(r, Bits(1, 3));
+		Check(In(r, 31, 32), "echo: ... the second pad joins, once");
+		r = Room(p1: 2);
+		Tap(r, Bits(0, 1, 2, 3));
+		Check(In(r, 31, 32), "echo: ... also while P1 presses in the same frame");
+
+		// never refused for ever: a pad Steam does not wrap beside one it does, and one Windows shows only through Steam
+		r = Room(p1: 2);
+		Tap(r, Bits(1));
+		Check(In(r, 31, 22), "echo: a pad that presses alone joins although Steam's entries of the model exist");
+		r = Room(p1: 0);
+		Tap(r, Bits(3));
+		Check(In(r, 21, 32), "echo: ... and so does one that only presses through Steam");
+		r = Room(p1: 0);
+		Tap(r, Bits(0, 3));
+		Check(In(r, 21), "echo: pressing together with P1 it may be P1's copy: not this time");
+		Tap(r, Bits(3));
+		Check(In(r, 21, 32), "echo: ... it joins when it presses again");
+		// mashing A does not start the wait over
+		r = Room(p1: 0);
+		for (int f = 0; f < 12; f++)
+		{
+			var pads = new GamepadSample[4];
+			if (f % 2 == 0)
+				pads[3] = new GamepadSample { Connected = true, Buttons = A };
+			r.Step(pads);
+		}
+		Check(In(r, 21, 32), "echo: tapping A quickly joins too");
+		// other models join at once, as before
+		r = new Rig();
+		r.V.Put(1, 12, DualSense).Put(2, 31, SteamOfXbox).Put(3, 32, SteamOfXbox2);
+		r.Step();
+		r.Step();
+		var one = new GamepadSample[4];
+		one[1] = new GamepadSample { Connected = true, Buttons = A };
+		r.Step(one);
+		Check(r.Slots.SlotOf(12) == 1, "echo: a controller nothing repeats joins on the frame of its press");
 	}
 
 	static void Screen()
@@ -1377,6 +1524,35 @@ static class ControllersTests
 		Check(css.Contains("_menu.Prime(menuInput);"), "glue prime: back on the list, held buttons are not presses");
 		css = Cut(which, "cssjoin", css, "Host.SlotJoin = ControllerSlotsSystem.CssJoin;");
 		Check(css.Contains("Host.SlotJoin = ControllerSlotsSystem.CssJoin;"), "glue cssjoin: the select screen joins by the slots' order");
+
+		// astra-o1: the world entry asks for the net mode; what it switched comes back whatever the net mode is by then
+		{
+			string wide = Read(common, "Multiplayer", "WidescreenSystem.cs");
+			if (which == "widescreen")
+				wide = wide.Replace("WidescreenMath.AutoApplies(wanted, Main.netMode)", "wanted");
+			Check(wide.Contains("bool enabled = WidescreenMath.AutoApplies(wanted, Main.netMode);") && wide.Split("Main.netMode").Length == 2,
+				"glue widescreen: only the world entry asks for the net mode, the way back does not");
+		}
+
+		// astra-r2: an XInput controller's mapping is read from XInput's own rest, never from its first read
+		string reader = Cut(which, "xinput-rest", Read(common, "Input", "MeleeGamepads.cs"), "ControllerProfile.XInputRest");
+		Check(reader.Contains("s = profile.Sample(raw, ControllerProfile.XInputRest, gameCube: false); // xinput-rest") && !reader.Contains("RestOf("),
+			"glue xinput-rest: the XInput reader measures no rest");
+
+		// astra-m4: every menu and Select read a set up controller's own buttons; the fight reads its mapped ones
+		foreach (var (file, read) in new[]
+		{
+			("UI/Css/CssSystem.cs", "input.AddPad(MeleeGamepads.Get(k).Unmapped(), "), ("UI/Css/CssSystem.cs", "input.Pads[k] = MeleeGamepads.GetRaw(k).Unmapped();"),
+			("UI/Css/CssHost.cs", "MeleeGamepads.Get(_hands[i]).Unmapped()"), ("UI/Css/CssHost.cs", "MeleeGamepads.GetRaw(k).Unmapped()"),
+			("Terrasmash/StageSelectSystem.cs", "StagePadFold.Read(MeleeGamepads.Get(i).Unmapped(), "), ("Terrasmash/AnchorFlowSystem.cs", "ToMeleePad(MeleeGamepads.Get(i).Unmapped(), "),
+			("Terrasmash/PauseMenuSystem.cs", "GamepadSample g = MeleeGamepads.Get(_ownerPad).Unmapped();"), ("UI/Results/ResultsSystem.cs", "MeleeGamepads.Get(index).Unmapped()"),
+			("Modes/ModesSystem.cs", "MeleeGamepads.Get(local).Unmapped().Held(GamepadButtons.Back)"), ("Modes/ModesSystem.cs", "MeleeGamepads.Get(k).Unmapped().Held(GamepadButtons.Back)"),
+			("Input/MeleeControls.cs", "PadReleaseMask.Filter(index, MeleeGamepads.Get(index))"), ("Engine/LocalPads.cs", "PadReleaseMask.Filter(index, MeleeGamepads.Get(index))"),
+		})
+		{
+			string text = Read(common, file.Split('/'));
+			Check((which == "unmapped" ? text.Replace(".Unmapped()", "") : text).Contains(read), "glue unmapped: " + file + " reads " + read);
+		}
 
 		string host = Read(common, "UI", "Css", "CssHost.cs");
 		host = Cut(which, "noplug", host, "continue; // slots-noplug");

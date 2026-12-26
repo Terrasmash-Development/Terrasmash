@@ -142,6 +142,7 @@ namespace MeleeTerraria.Common.Input
 			}
 			if (!s.ActionMapped)
 				s.Buttons = ToPositional(s.Buttons, _face[index].Delivery);
+			s.Physical.Buttons = ToPositional(s.Physical.Buttons, _face[index].Delivery);
 			s.Labels = _face[index].Labels;
 			return changed;
 		}

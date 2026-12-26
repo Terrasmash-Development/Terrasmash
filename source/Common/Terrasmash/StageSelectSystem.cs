@@ -203,6 +203,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			var (mx, my, mw, mh) = StageSelectPainter.MapWindow(v);
 			_session.ViewX = mx; _session.ViewY = my; _session.ViewW = mw; _session.ViewH = mh;
 			StageInput input = ReadInput();
+			PadReleaseMask.WhileOpen();
 			if (_closing)
 			{
 				if (!input.Focus || !MeleeGamepads.LastPollFocused)
@@ -306,6 +307,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			}
 			else
 				Log("back to the character select");
+			PadReleaseMask.Arm();   // as the pause menu's: a fight action still held is not the fighter's
 			Close();
 			if (confirmed)
 				onConfirm?.Invoke(plan);
@@ -393,7 +395,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			{
 				if (!MeleeGamepads.IsConnected(i))
 					continue;
-				StagePadFold.Result fold = StagePadFold.Read(MeleeGamepads.Get(i), MenuPad.MapForPad(i), offerTime);
+				StagePadFold.Result fold = StagePadFold.Read(MeleeGamepads.Get(i).Unmapped(), MenuPad.MapForPad(i), offerTime);
 				physicalX |= fold.PhysicalX;
 				if (Math.Abs(fold.StickX) > Math.Abs(input.StickX)) input.StickX = fold.StickX;
 				if (Math.Abs(fold.StickY) > Math.Abs(input.StickY)) input.StickY = fold.StickY;

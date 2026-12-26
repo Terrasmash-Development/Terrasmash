@@ -24,7 +24,11 @@ static partial class Program
 		/// <summary>Fna: SDL's pads, which play only through a slot once the slots are in charge (as beside XInput's list).</summary>
 		public GamepadRoute Route = GamepadRoute.XInput;
 		public float LeftTrigger;
+		/// <summary>What a saved mapping makes of controller 0 (Controllers - Set up).</summary>
+		public Func<GamepadSample, GamepadSample> Mapping;
 		public bool Plugged = true, FourthPlugged;
+		/// <summary>Three controllers of one model: 1 and 2 as Windows shows them, 3 through Steam (<see cref="Fourth"/>).</summary>
+		public bool OneModel;
 		public int Reads;
 
 		public GamepadRoute ReadAll(GamepadSample[] pads, ulong tick)
@@ -34,16 +38,26 @@ static partial class Program
 			if (!Plugged)
 				return GamepadRoute.None;
 			pads[0] = new GamepadSample { Connected = true, Buttons = Held, LeftTrigger = LeftTrigger };
-			if (FourthPlugged)
+			if (Mapping != null)
+			{
+				PadPhysical own = PadPhysical.Of(pads[0]);
+				pads[0] = Mapping(pads[0]);
+				pads[0].Physical = own;
+			}
+			if (OneModel)
+				pads[1] = pads[2] = new GamepadSample { Connected = true };
+			if (FourthPlugged || OneModel)
 				pads[3] = new GamepadSample { Connected = true, Buttons = Fourth };
 			return Route;
 		}
 	}
 
-	sealed class Ids : IPadIdentifier
+	sealed class Ids(Pad pad) : IPadIdentifier
 	{
 		public PadIdentity Identify(GamepadRoute route, int index)
-			=> index == 3 ? PadIdentity.FromFnaGuid("4c05e60c") : PadIdentity.FromXInput(0x045E, 0x0B12, 0, 0, null);
+			=> index > 0 && pad.OneModel ? index < 3 ? PadIdentity.FromXInput(0x2DC8, 0x3106, 0, 0, null)
+				: new PadIdentity(PadOrigin.SteamVirtual, 0x28DE, 0x11FF, 1, 7, 0x2DC8, 0x3106, null)
+			: index == 3 ? PadIdentity.FromFnaGuid("4c05e60c") : PadIdentity.FromXInput(0x045E, 0x0B12, 0, 0, null);
 	}
 
 	sealed class Game
@@ -64,6 +78,7 @@ static partial class Program
 		/// <summary>The same for controller 3, and controller 0's analog trigger.</summary>
 		public GamepadButtons EngineFourth, EngineFourthPressed;
 		public float EngineTrigger;
+		public bool EngineSwitch;
 		public int Steps;
 		/// <summary>Buttons that went down between two engine steps (what the fighter takes for a new press).</summary>
 		public GamepadButtons EnginePressed;
@@ -85,7 +100,8 @@ static partial class Program
 			PadReleaseMask.Reset();
 			MeleeGamepads.ResetForTests();
 			MeleeGamepads.Source = Pad;
-			MeleeGamepads.Identifier = new Ids();
+			MeleeGamepads.Identifier = new Ids(Pad);
+			MeleeTerraria.Common.UI.Css.CssSystem.CharacterScreenOpen = false;
 			MeleeGamepads.ClockMs = () => Ms;
 			MeleeGamepads.Focused = () => Main.hasFocus;
 			MeleeGamepads.Log = null;
@@ -158,6 +174,7 @@ static partial class Program
 				GamepadSample engine = PadReleaseMask.Filter(0, MeleeGamepads.Get(0));   // MeleeControls.ReadController
 				GamepadButtons now = engine.Buttons;
 				EngineTrigger = engine.LeftTrigger;
+				EngineSwitch = engine.LeftTriggerSwitch;
 				PadReleaseMask.StepAll();                                                 // LocalPads.Feed: every controller, then the live ones
 				GamepadButtons fourth = FourthLive ? PadReleaseMask.Filter(3, MeleeGamepads.Get(3)).Buttons : GamepadButtons.None;
 				EngineFourthPressed |= fourth & ~EngineFourth;
@@ -200,8 +217,10 @@ static partial class Program
 		ClosingButtonStaysOffTheFighter();
 		TheOtherControllers();
 		ClosingWithoutAButton();
+		TheModsOwnMenus();
 		WhoseStart();
 		FirstStartOfAPadThatIsBack();
+		ARequestDoesNotOutliveTheScreen();
 		Console.WriteLine($"PADPAUSE TESTS {total - failed}/{total}, failures {failed}");
 		return failed == 0 ? 0 : 1;
 	}
@@ -481,6 +500,49 @@ static partial class Program
 		Check(game.EnginePressed == GamepadButtons.B, "a world unloaded forgets the filter");
 	}
 
+	/// <summary>
+	/// astra-r2: the mod's pause menu and the stage select close when the buttons they read are up. A controller set up with Y to attack and LB to
+	/// shield is still holding a fight action then: not the fighter's until it is let go. Their calls, in their order (PauseMenuTests reads them).
+	/// </summary>
+	static void TheModsOwnMenus()
+	{
+		foreach (var (button, action) in new[] { (GamepadButtons.Y, GamepadButtons.A), (GamepadButtons.LeftShoulder, GamepadButtons.None) })
+		{
+			var game = new Game();
+			game.Pad.Mapping = s => new GamepadSample
+			{
+				Connected = true, ActionMapped = true, HasTriggerSwitches = true, Buttons = s.Held(GamepadButtons.Y) ? GamepadButtons.A : GamepadButtons.None,
+				LeftTrigger = s.Held(GamepadButtons.LeftShoulder) ? 1f : 0f, LeftTriggerSwitch = s.Held(GamepadButtons.LeftShoulder),
+			};
+			bool Plays() => action != GamepadButtons.None ? game.EnginePad == action : game.EngineTrigger > 0f || game.EngineSwitch;
+			void Menu(int frames, GamepadButtons held)
+			{
+				game.OtherPause = true;
+				for (int i = 0; i < frames; i++)
+				{
+					game.Frame(held);
+					PadReleaseMask.WhileOpen();
+				}
+				PadReleaseMask.Arm();
+				game.OtherPause = false;
+			}
+			game.Frames(10);
+			game.Frame(button);
+			Check(Plays(), $"setup: {button} plays its action");
+			game.Frames(3);
+			Menu(5, button);
+			game.EnginePressed = GamepadButtons.None;
+			game.Frames(20, button);
+			Check(!Plays() && game.EnginePressed == GamepadButtons.None, $"the mod's menu closed with {button} pressed in it: the fighter gets nothing while it stays down");
+			game.Frame();
+			game.Frame(button);
+			Check(Plays(), $"... and its next press plays ({button})");
+			Menu(5, button);
+			game.Frame(button);
+			Check(Plays(), $"held since before the menu, {button} goes on");
+		}
+	}
+
 	/// <summary>fix-1225-t (O16-H2): a player's controller that dropped and is back pauses with Start; only a new one's Start opens the select screen.</summary>
 	static void WhoseStart()
 	{
@@ -532,6 +594,66 @@ static partial class Program
 			Check(MeleeTerraria.Common.UI.Css.CssSystem.Asked == 0, "... and no select screen");
 			Check(ControllerSlotsSystem.Slots.IndexOfSlot(1, MeleeGamepads.Devices) == 3, "... and it has its slot again");
 		}
+	}
+}
+
+static partial class Program
+{
+	/// <summary>
+	/// astra-r2: an LB + RB for a slot whose controller is gone waits a few frames for the same press on the other kind of entry (JoinEcho). A
+	/// screen that opens meanwhile answers the joins itself: the request does not come true after it, nor does a pair pressed on it.
+	/// </summary>
+	static void ARequestDoesNotOutliveTheScreen()
+	{
+		const GamepadButtons Pair = GamepadButtons.LeftShoulder | GamepadButtons.RightShoulder;
+		Game Lost()
+		{
+			var game = new Game();
+			game.Pad.FourthPlugged = true;
+			game.Frames(10);
+			Check(ControllerSlotsSystem.Slots.TryJoin(3, MeleeGamepads.Devices) == ControllerSlots.JoinResult.Joined, "setup: the fourth pad holds a slot");
+			game.Pad.FourthPlugged = false;
+			game.Frames(30);
+			game.Pad.OneModel = true;
+			game.Frames(30);
+			return game;
+		}
+		bool Took() => ControllerSlotsSystem.Slots.IndexOfSlot(1, MeleeGamepads.Devices) == 3;
+
+		Game g = Lost();
+		Check(!Took(), "setup: the slot waits for a controller");
+		g.Pad.Fourth = Pair;
+		g.Frames(3);
+		Check(!Took(), "setup: the request waits for its echo");
+		g.Frames(JoinEcho.Frames + 2);
+		Check(Took(), "LB + RB takes the waiting slot when no echo comes");
+
+		g = Lost();
+		g.Pad.Fourth = Pair;
+		g.Frames(3);
+		g.Pad.Fourth = GamepadButtons.None;
+		MeleeTerraria.Common.UI.Css.CssSystem.CharacterScreenOpen = true;
+		g.Frames(20);
+		MeleeTerraria.Common.UI.Css.CssSystem.CharacterScreenOpen = false;
+		g.Frames(20);
+		Check(!Took(), "a request that waited when the select screen opened takes no slot after it");
+		g.Pad.Fourth = Pair;
+		g.Frames(JoinEcho.Frames + 5);
+		Check(Took(), "... and a new press does");
+
+		g = Lost();
+		ControllerSlotsSystem.ScreenOpen = true;
+		g.Frames(5);
+		g.Pad.Fourth = Pair;
+		g.Frames(5);
+		ControllerSlotsSystem.ScreenOpen = false;
+		g.Frames(20);
+		Check(!Took(), "LB + RB pressed on the Controllers screen and still held when it closes takes no slot");
+		g.Pad.Fourth = GamepadButtons.None;
+		g.Frames(3);
+		g.Pad.Fourth = Pair;
+		g.Frames(JoinEcho.Frames + 5);
+		Check(Took(), "... let go and pressed again it does");
 	}
 }
 

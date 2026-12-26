@@ -77,7 +77,10 @@ namespace MeleeTerraria.Common.Input
 				return;
 			_frame++;
 			if (ScreenOpen)
+			{
+				LetGo();
 				return;   // the Controllers screen steps them
+			}
 			try
 			{
 				StepOutside(cssOpen: CssSystem.CharacterScreenOpen);
@@ -147,6 +150,15 @@ namespace MeleeTerraria.Common.Input
 				Log($"a player's controller is back in its slot; slots {Slots}");
 		}
 
+		private static readonly JoinEcho Echo = new();
+
+		/// <summary>Another screen answers the joins now: a request that waited here dies, and an LB + RB held when that screen closes is not a new one.</summary>
+		private static void LetGo()
+		{
+			Echo.Reset(); // outside-echo-reset
+			_pairWas = PairMask(); // outside-pair-held
+		}
+
 		private static void StepOutside(bool cssOpen)
 		{
 			// the controllers as last read (the game reads them once per tick right before the engine; nothing is read here)
@@ -159,11 +171,19 @@ namespace MeleeTerraria.Common.Input
 				Log($"{e}; slots {Slots}");
 			TakeBackReturning();
 			if (!Slots.Explicit || cssOpen)
+			{
+				LetGo();
 				return;
+			}
 			// LB + RB on any controller that holds no slot takes back a slot whose controller is gone. Empty slots are only taken on the
 			// Controllers screen and the select screen.
+			int seated = 0;
 			for (int k = 0; k < MeleeGamepads.MaxPads; k++)
-				if ((rising & (1 << k)) != 0 && Slots.SlotOfIndex(k, MeleeGamepads.Devices) < 0)
+				if (Slots.SlotOfIndex(k, MeleeGamepads.Devices) >= 0)
+					seated |= 1 << k;
+			int asks = Echo.Step(MeleeGamepads.Devices, rising, rising & ~seated, seated); // outside-echo
+			for (int k = 0; k < MeleeGamepads.MaxPads; k++)
+				if ((asks & (1 << k)) != 0)
 				{
 					ControllerSlots.JoinResult r = Slots.TryJoin(k, MeleeGamepads.Devices, goneOnly: true);
 					if (r == ControllerSlots.JoinResult.Joined || r == ControllerSlots.JoinResult.Copy)

@@ -43,6 +43,7 @@
 <Compile Include="../../Common/UI/Css/CssPrompt.cs"/>
 <Compile Include="../../Common/UI/Prompts/PromptText.cs"/>
 <Compile Include="../../Common/UI/Css/CssMenuLabel.cs"/>
+<Compile Include="../../Common/UI/Css/CssTerrarianCell.cs"/>
 <Compile Include="../../Common/UI/Css/CssInput.cs"/>
 <Compile Include="../../Common/UI/Css/CssGeometry.cs"/>
 <Compile Include="../../Common/UI/Css/CssGrid.cs"/>

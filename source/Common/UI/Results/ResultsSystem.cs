@@ -716,7 +716,7 @@ namespace MeleeTerraria.Common.UI.Results
 				int index = ports != null && port < ports.Length ? ports[port].XInputIndex : -1;
 				if (port == _localPort && index < 0)
 					index = MeleeMatchSetup.ResolveLocalPad(MeleeMatchSetup.Current, MeleeControls.PreferredControllerIndex);
-				GamepadSample g = index >= 0 ? MeleeGamepads.Get(index) : default;
+				GamepadSample g = index >= 0 ? MeleeGamepads.Get(index).Unmapped() : default;
 				MeleePad pad = g.Connected ? GamepadMapping.ToMeleePad(g, global::MeleeTerraria.Common.UI.Prompts.MenuPad.MapForPad(index)) : default;   // menu-ab: that controller's printed letters
 				PadButton b = pad.Buttons;
 				bool kb = port == _localPort && focus;

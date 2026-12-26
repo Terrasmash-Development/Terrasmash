@@ -432,6 +432,14 @@ namespace MeleeTerraria.Common.Camera
 		public static double Truncate(double s) => (int)s;
 
 		/// <summary>
+		/// Terraria moved the screen on this axis after the camera asked for it (ClampScreenPositionToWorld at a world edge, or another mod).
+		/// The asked position reaches Terraria as a float: far from x = 0 a fraction near 1 rounds up to the next whole pixel (78408.9985 ->
+		/// 78409), so the comparison is with what that float truncates to. Against the double it read as a clamp, and one draw of the arena
+		/// was dragged after a fighter that was out of the picture.
+		/// </summary>
+		public static bool ScreenMoved(double asked, double final) => Math.Abs(final - Truncate((float)asked)) >= 1.0; // cam-float-ask
+
+		/// <summary>
 		/// The fraction of the camera that Terraria's truncation dropped, for the world matrix: in (-1, 1) (negative when the
 		/// screen position is negative: (int) truncates towards zero), or 0 when the final position is a whole pixel or more
 		/// away from the asked one (ClampScreenPositionToWorld moved it at a world edge, or another mod did).

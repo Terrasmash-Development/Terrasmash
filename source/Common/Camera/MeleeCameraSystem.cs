@@ -772,8 +772,8 @@ namespace MeleeTerraria.Common.Camera
 			if (_frame.Active && _asked && _frame.Zoom > 0)
 			{
 				Player body = Main.LocalPlayer;
-				bool clampedX = Math.Abs(Main.screenPosition.X - CameraRig.Truncate(_askedX)) >= 1.0;
-				bool clampedY = Math.Abs(Main.screenPosition.Y - CameraRig.Truncate(_askedY)) >= 1.0;
+				bool clampedX = CameraRig.ScreenMoved(_askedX, Main.screenPosition.X);
+				bool clampedY = CameraRig.ScreenMoved(_askedY, Main.screenPosition.Y);
 				bool keepX = !_canonicalFrame || clampedX, keepY = !_canonicalFrame || clampedY;
 				if (body != null && body.active && !Terrasmash.TerrarianStock.Waiting && !CameraSubjects.LocalFighterOut && (keepX || keepY))
 				{

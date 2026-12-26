@@ -446,7 +446,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			{
 				if (!MeleeGamepads.IsConnected(i))
 					continue;
-				MeleePad pad = GamepadMapping.ToMeleePad(MeleeGamepads.Get(i), UI.Prompts.MenuPad.MapForPad(i));   // menu-ab: that controller's printed letters
+				MeleePad pad = GamepadMapping.ToMeleePad(MeleeGamepads.Get(i).Unmapped(), UI.Prompts.MenuPad.MapForPad(i));   // menu-ab: that controller's printed letters
 				left |= pad.StickX < -40 || (pad.Buttons & PadButton.DPadLeft) != 0;
 				right |= pad.StickX > 40 || (pad.Buttons & PadButton.DPadRight) != 0;
 				confirm |= (pad.Buttons & (PadButton.A | PadButton.Start)) != 0;

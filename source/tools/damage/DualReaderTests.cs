@@ -1455,8 +1455,8 @@ static class DualReaderTests
 		string css = Read(common, "UI", "Css", "CssSystem.cs");
 		css = Cut(which, "screen-mask", css, "ConnectedMask = MeleeGamepads.PresentMask,");
 		Check(css.Contains("ConnectedMask = MeleeGamepads.PresentMask,"), "glue screen-mask: the Controllers screen sees every present controller");
-		css = Cut(which, "screen-raw", css, "input.Pads[k] = MeleeGamepads.GetRaw(k);");
-		Check(css.Contains("input.Pads[k] = MeleeGamepads.GetRaw(k);") && css.Contains("if (!MeleeGamepads.IsPresent(k))"), "glue screen-raw: ... and reads their raw samples (an unassigned entry has to be seen to join)");
+		css = Cut(which, "screen-raw", css, "input.Pads[k] = MeleeGamepads.GetRaw(k).Unmapped();");
+		Check(css.Contains("input.Pads[k] = MeleeGamepads.GetRaw(k).Unmapped();") && css.Contains("if (!MeleeGamepads.IsPresent(k))"), "glue screen-raw: ... and reads their raw samples (an unassigned entry has to be seen to join)");
 
 		string system = Read(common, "Input", "ControllerSlotsSystem.cs");
 		system = Cut(which, "admit", system, "MeleeGamepads.Admitted = Admits;");
@@ -1467,6 +1467,8 @@ static class DualReaderTests
 		Check(system.Contains("public static bool Admits(long device) => device != 0 && Slots.SlotOf(device) >= 0; // dr-admit"), "glue admits-rule: the slots decide who plays");
 		system = Cut(which, "pair", system, "MeleeGamepads.IsPresent(k) && ControllerSlots.HoldsPair(MeleeGamepads.GetRaw(k))");
 		Check(system.Contains("MeleeGamepads.IsPresent(k) && ControllerSlots.HoldsPair(MeleeGamepads.GetRaw(k))"), "glue pair: LB + RB on an unassigned entry is seen (it takes back a waiting slot)");
+		system = Cut(which, "outside-echo", system, "int asks = Echo.Step(MeleeGamepads.Devices, rising, rising & ~seated, seated); // outside-echo");
+		Check(system.Contains("int asks = Echo.Step(MeleeGamepads.Devices, rising, rising & ~seated, seated); // outside-echo"), "glue outside-echo: a player's own pad seen twice does not take a waiting slot (astra-m2)");
 		system = Cut(which, "update", system, "Slots.Update(MeleeGamepads.Devices, MeleeGamepads.PresentMask, P1Index());");
 		Check(system.Contains("Slots.Update(MeleeGamepads.Devices, MeleeGamepads.PresentMask, P1Index());"), "glue update: the slots look at the whole inventory");
 
@@ -1486,7 +1488,7 @@ static class DualReaderTests
 
 		string host = Read(common, "UI", "Css", "CssHost.cs");
 		host = Cut(which, "css-unassigned", host, "_unassigned.Step(MeleeGamepads.PresentMask, MeleeGamepads.ConnectedMask, _unHeld, _unPair); // css-unassigned");
-		Check(host.Contains("_unassigned.Step(MeleeGamepads.PresentMask, MeleeGamepads.ConnectedMask, _unHeld, _unPair); // css-unassigned") && host.Contains("JoinUnassigned(s);"),
+		Check(host.Contains("_unassigned.Step(MeleeGamepads.PresentMask, MeleeGamepads.ConnectedMask, _unHeld, _unPair); // css-unassigned") && host.Contains("JoinUnassigned(s, asks & ~connected);"),
 			"glue css-unassigned: the select screen reads the requests of the controllers that do not play");
 		host = Cut(which, "css-unassigned-join", host, "AskSlots(s, k, SlotJoinUnassigned); // css-unassigned-join");
 		Check(host.Contains("AskSlots(s, k, SlotJoinUnassigned); // css-unassigned-join"), "glue css-unassigned-join: ... and passes them through the slots");

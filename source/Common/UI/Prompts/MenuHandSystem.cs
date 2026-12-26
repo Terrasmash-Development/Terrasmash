@@ -78,7 +78,7 @@ namespace MeleeTerraria.Common.UI.Prompts
 					return;
 				}
 				for (int i = 0; i < Samples.Length; i++)
-					Samples[i] = MeleeGamepads.IsConnected(i) ? MeleeGamepads.Get(i) : default;
+					Samples[i] = MeleeGamepads.IsConnected(i) ? MeleeGamepads.Get(i).Unmapped() : default;
 				bool padUsed = Pads.Step(Samples);
 				MouseState m = Mouse.GetState();
 				Policy.Step(m.X, m.Y, padUsed, Main.hasFocus, Environment.TickCount64);

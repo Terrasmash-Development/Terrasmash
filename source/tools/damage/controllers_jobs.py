@@ -7,6 +7,7 @@ their own blocks beside this one.
  2. P1's hand: an X on every taken card removes that player (P1 too); B / Circle goes back from P1 ONLY (P2-P4's B does nothing).
  3. Steam Input's copy: two entries are one controller only when facts prove it (Steam's file names the model its virtual pad wraps and
     exactly one native entry is that model); then only one of them holds a slot. No timing (round 2, Sol S1 / S2).
+    With two pads of the model nothing proves it: one press on both kinds of entry is one request (astra-m2, JoinEcho).
  4. A card lights up and grows only while its controller shows input (a three-frame fade; round 2, Sol S7).
  5. The match setup follows the slots once the player set them; the select screen joins by their order.
  6. The prompts follow P1 only; the menus' mouse hand shows only after the mouse MOVES, starts over on every screen, and is the cursor of
@@ -23,7 +24,7 @@ checked by cutting one needle (controllers-glue-<check>-control).
 def jobs(common):
     out = [("controllers-new", "controllers", [common], 0)]
     for check in ("escape", "open", "paint", "follow", "prime", "cssjoin", "noplug", "p1family", "p1device", "vanilla", "handdraw", "screen",
-                  "results", "stage", "csshand", "label", "link", "pictures", "point", "credits"):
+                  "results", "stage", "csshand", "label", "link", "pictures", "point", "credits", "unmapped", "widescreen", "xinput-rest"):
         out.append((f"controllers-glue-{check}-control", "controllers", [common, check], 1))
     return out
 
@@ -47,6 +48,18 @@ def mutations():
         ("ctl-copy-refused", suite, slots, "if (twin >= 0 && SlotOf(view.DeviceAt(twin)) >= 0) // copy-refused", "if (false) // copy-refused"),
         # a pair proven without checking that it is the only candidate (two Xbox pads and one Steam Xbox would be "one controller")
         ("ctl-twin-exactly-one", suite, slots, "return natives == 1 && virtuals == 1 ? other : -1; // twin-exactly-one", "return other; // twin-exactly-one"),
+        # astra-o1: the automatic 16:9 switch online too
+        ("ctl-widescreen-online", suite, "Common/Multiplayer/WidescreenMath.cs", "=> option && netMode == 0; // widescreen-online", "=> option; // widescreen-online"),
+        # astra-m5: the first read is the rest position, whatever is held then
+        ("ctl-rest-held", suite, "Common/Input/ControllerProfiles.cs", "if (away > HeldAtFirst) // rest-held", "if (false) // rest-held"),
+        # astra-m4: Select taught to an action still is Select
+        ("ctl-own-select", suite, "Common/Input/ControllerProfiles.cs", "if (Bindings[i] == button) // own-select", "if (false) // own-select"),
+        # astra-m2: one press on a pad Windows shows twice takes two slots: on the screen, in the rule, or when one of the two arrives later;
+        # and a press refused for ever instead of once
+        ("ctl-screen-echo", suite, screen, "asks = _echo.Step(view, edges, asks, seated); // screen-echo", "_echo.Step(view, edges, asks, seated); // screen-echo"),
+        ("ctl-join-echo", suite, slots, "if (first ? playerPressed : pressed) // join-echo", "if (false) // join-echo"),
+        ("ctl-join-echo-wait", suite, slots, "|| _waited[index] >= Frames ? true : null; // join-echo-wait", "|| true ? true : null; // join-echo-wait"),
+        ("ctl-join-echo-ever", suite, slots, "|| _waited[index] >= Frames ? true : null; // join-echo-wait", "? true : _waited[index] >= Frames ? false : null; // join-echo-wait"),
         # P1 keeps following the game's controller after the player changed the slots (Sol S3)
         ("ctl-explicit-p1", suite, slots, "P1Auto = false; // explicit-p1", "{ } // explicit-p1"),
         ("ctl-p1-keep", suite, slots, "if (!P1Auto || StateOf(0, view) == SlotState.Connected) // p1-keep", "if (StateOf(0, view) == SlotState.Connected) // p1-keep"),

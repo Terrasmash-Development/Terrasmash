@@ -121,7 +121,10 @@ namespace MeleeTerraria.Common.Multiplayer
 			_configText = ReadText(_configPath);
 
 			var cfg = ModContent.GetInstance<EngineConfig>();
-			bool enabled = cfg?.AutoWidescreen16x9 ?? true;
+			bool wanted = cfg?.AutoWidescreen16x9 ?? true;
+			bool enabled = WidescreenMath.AutoApplies(wanted, Main.netMode);
+			if (wanted && !enabled)
+				Mod.Logger.Info("[16:9] an online world: the resolution is left alone (Auto Widescreen 16x9 does not apply)");
 			// agent:g6-camera-viewport (D01, correction R2): with the 4:3 game area chosen (Camera > Aspect ratio) the resolution is
 			// never switched to 16:9; the 4:3 area is cut from the user's own backbuffer. Whether this option should default to off
 			// is the user's call (the report asks); its default is unchanged here.

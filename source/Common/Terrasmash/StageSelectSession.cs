@@ -612,9 +612,12 @@ namespace MeleeTerraria.Common.Terrasmash
 			var r = new Result();
 			if (!raw.Connected)
 				return r;
-			bool physicalX = offerTime && raw.Held(GamepadButtons.X);
+			// A joystick only its saved mapping can read (GamepadSample.Unmapped gives the mapped one): it has the fight's actions and no B, so
+			// special goes back, grab changes the stage and jump is the time of day.
+			bool actions = raw.ActionMapped && !raw.GameCubeTriggerUnits; // stage-actions
+			bool physicalX = offerTime && raw.Held(actions ? GamepadButtons.Y : GamepadButtons.X);
 			GamepadSample sample = raw;
-			if (physicalX)
+			if (physicalX && !actions)
 				sample.Buttons &= ~GamepadButtons.X;
 			MeleePad pad = GamepadMapping.ToMeleePad(sample, map);
 			r.PhysicalX = physicalX;
@@ -626,14 +629,14 @@ namespace MeleeTerraria.Common.Terrasmash
 			// Xbox: physical X writes Melee's X and is also TIME OF DAY, so the cycle is the free face the hint names.
 			GamepadButtons cycle = MenuButtonHints.StageCycleButton(map, offerTime);
 			GamepadButtons mapped = MenuButtonHints.ButtonOf(map, GameCubeButton.X);
-			r.ToggleFd = cycle != GamepadButtons.None && cycle != mapped
-				? raw.Held(cycle)
+			r.ToggleFd = actions ? raw.Held(GamepadButtons.RightShoulder)
+				: cycle != GamepadButtons.None && cycle != mapped ? raw.Held(cycle)
 				: (pad.Buttons & PadButton.X) != 0;
 			r.ZoomIn = pad.TriggerR > MeleePad.TriggerMax / 2;
 			r.ZoomOut = pad.TriggerL > MeleePad.TriggerMax / 2;
 			r.NudgeX = ((pad.Buttons & PadButton.DPadRight) != 0 ? 1 : 0) - ((pad.Buttons & PadButton.DPadLeft) != 0 ? 1 : 0);
 			r.NudgeY = ((pad.Buttons & PadButton.DPadUp) != 0 ? 1 : 0) - ((pad.Buttons & PadButton.DPadDown) != 0 ? 1 : 0);
-			if (offerTime && XIsOnlyBack(map))
+			if (offerTime && !actions && XIsOnlyBack(map))
 			{
 				GamepadButtons spare = SpareBack(map);
 				if (spare != GamepadButtons.None && raw.Held(spare)) r.Cancel = true;

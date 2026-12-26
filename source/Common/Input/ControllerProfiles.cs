@@ -82,6 +82,54 @@ namespace MeleeTerraria.Common.Input
 			}
 		}
 
+		/// <summary>
+		/// Each axis's rest position on a joystick SDL reads, from its first read (XInput's is known: <see cref="XInputRest"/>). One
+		/// already past a quarter of its travel the way an action uses it was held (GameCubeUsbPad.Rest): its rest is the middle, or letting go would move the fighter the other way until the next connection.
+		/// Any other keeps what it read: a stick a little off its middle, a trigger resting at its far end.
+		/// </summary>
+		internal short[] RestOf(ControllerRawInput first)
+		{
+			var rest = (short[])first.Axes.Clone();
+			for (int i = 0; i < Bindings.Length; i++)
+			{
+				ControlBinding binding = Bindings[i];
+				if (binding.Kind != ControlKind.Axis)
+					continue;
+				int away = first.Axes[binding.Index] * (Stick(i) ? Math.Sign((int)first.Axes[binding.Index]) : binding.Direction);
+				if (away > HeldAtFirst) // rest-held
+					rest[binding.Index] = 0;
+			}
+			return rest;
+		}
+
+		private const int HeldAtFirst = 8192;
+
+		/// <summary>XInput's axes rest at 0, sticks and triggers: nothing to measure, so nothing held at the first read can be taken for it.</summary>
+		internal static readonly short[] XInputRest = new short[32];
+
+		/// <summary>XInput's Back in <see cref="ControllerRawInput.FromXInput"/>.</summary>
+		internal const int XInputBack = 7;
+
+		/// <summary>
+		/// The controller's own read beside the mapped one (GamepadSample.Unmapped), for the menus and Select. Select
+		/// (<paramref name="back"/>: its button in the raw input, -1 unknown) taught to an action is no longer Select; taught to pause, it is Start.
+		/// </summary>
+		internal PadPhysical Own(in GamepadSample read, int back)
+		{
+			PadPhysical own = PadPhysical.Of(read);
+			if (back < 0 || (own.Buttons & GamepadButtons.Back) == 0)
+				return own;
+			var button = new ControlBinding(ControlKind.Button, back, 0);
+			for (int i = 0; i < Bindings.Length; i++)
+				if (Bindings[i] == button) // own-select
+				{
+					own.Buttons &= ~GamepadButtons.Back;
+					if (i == Pause)
+						own.Buttons |= GamepadButtons.Start;
+				}
+			return own;
+		}
+
 		internal GamepadSample Sample(ControllerRawInput raw, short[] center, bool gameCube)
 		{
 			var sample = new GamepadSample

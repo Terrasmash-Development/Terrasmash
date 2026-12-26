@@ -35,6 +35,10 @@ static partial class Program
 		/// <summary>true: a summon spawns one core of the stage's first core type; false: the test spawns what it wants from <see cref="OnSummon"/>.</summary>
 		public bool AutoSpawn = true;
 		public Action<RoundSim> OnSummon, EveryTick;
+		/// <summary>Participants standing (of one, who never comes back).</summary>
+		public int Standing = 1;
+		/// <summary>The referee could count the players this tick (not during READY!, nor while the engine comes back).</summary>
+		public bool Known = true;
 		public int StageSkippedCommands, StageWonCommands, DespawnCommands;
 		public readonly List<string> SkippedTexts = new();
 
@@ -55,7 +59,7 @@ static partial class Program
 			for (int i = 0; i < ticks; i++)
 			{
 				Tick++;
-				var input = new DirectorInput { Tick = Tick, PlayersKnown = true, Participants = 1, Standing = 1, ReadyRunning = ReadyRunning };
+				var input = new DirectorInput { Tick = Tick, PlayersKnown = Known, Participants = Known ? 1 : 0, Standing = Known ? Standing : 0, ReadyRunning = ReadyRunning };
 				D.Step(in input, key => _alive.Contains(key));
 				Drain();
 				EveryTick?.Invoke(this);

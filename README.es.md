@@ -34,7 +34,7 @@ contra tus amigos, en tu mundo de Terraria.
 
 ## Estado
 
-**Beta de acceso anticipado** (versión del mod 0.1.0, *beta v2*). Una sesión de Terraria en un PC, con hasta cuatro
+**Beta de acceso anticipado** (versión del mod 0.1.0, *beta v2.2*). Una sesión de Terraria en un PC, con hasta cuatro
 jugadores locales, cada uno con su mando. Habrá errores. El juego en línea todavía no funciona.
 
 ## Errores conocidos

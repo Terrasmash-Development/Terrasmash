@@ -210,6 +210,27 @@ static class Program
 		}
 	}
 
+	// cam-float-ask: the lab's own numbers of 2026-12-26 (Boss Rush, a P1 out of the picture): one draw at 79020 instead of 78809.
+	static void FloatAsk()
+	{
+		T.Section("cam-float-ask: the float Terraria truncates is no clamp");
+		static double Shown(double asked) => (int)(float)asked;   // ModifyScreenPosition's float, then DoDraw_UpdateCameraPosition's (int)
+		T.Check(Shown(78408.99850845337) == 78409, "the lab's position rounds up as a float");
+		T.Check(!CameraRig.ScreenMoved(78408.99850845337, Shown(78408.99850845337)), "the lab's position is not a clamp");
+		var rng = new Random(1226);
+		int moved = 0, missed = 0;
+		for (int n = 0; n < 200000; n++)
+		{
+			double asked = rng.NextDouble() * 134400 - 2000;
+			if (n % 4 == 0) asked = Math.Floor(asked) + 1 - rng.NextDouble() * 0.01;   // near the next whole pixel, where the float rounds up
+			double shown = Shown(asked);
+			if (CameraRig.ScreenMoved(asked, shown)) moved++;
+			if (!CameraRig.ScreenMoved(asked, shown + 1) || !CameraRig.ScreenMoved(asked, shown - 1)) missed++;
+		}
+		T.Check(moved == 0, $"an untouched position never reads as moved ({moved})");
+		T.Check(missed == 0, $"a real clamp of one pixel always does ({missed})");
+	}
+
 	static int Main(string[] args)
 	{
 		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -220,6 +241,7 @@ static class Program
 			: mode == "control-r3" ? "CONTROL R3: the round-2 rules, before review R1's fixes (must fail)"
 			: mode == "control-r4" ? "CONTROL R4: the round-3 rules, before review R2's fix (must fail)"
 			: mode == "control-r5" ? "CONTROL R5: a KO'd fighter stays a camera subject, before camera-dead-focus (must fail)" : "the real rules");
+		FloatAsk();
 		TerrarianFrames();
 		ContentRects();
 		AutoFourThree();

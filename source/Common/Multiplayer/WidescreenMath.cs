@@ -90,6 +90,9 @@ namespace MeleeTerraria.Common.Multiplayer
 	/// </summary>
 	public static class WidescreenMath
 	{
+		/// <summary>Auto Widescreen 16x9 acts only in single player (NetmodeID.SinglePlayer, 0): the mod's match does not play online, so joining a server leaves the resolution alone.</summary>
+		public static bool AutoApplies(bool option, int netMode) => option && netMode == 0; // widescreen-online
+
 		public const double NativeAspect = 73.0 / 60.0;
 		public const double Aspect16x9 = 16.0 / 9.0;
 		public const double WidenFactor16x9 = 320.0 / 219.0;

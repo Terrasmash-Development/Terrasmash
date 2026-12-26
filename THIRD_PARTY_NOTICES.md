@@ -169,6 +169,8 @@ source/Assets/UI/InputPrompts/tilemap_packed.png (unchanged) and its License.txt
 
 ## Controller pictures
 source/Assets/UI/Controllers/*.png (xbox, playstation, switch, gamecube, generic, keyboard): pixel art made for Terrasmash by the project author.  
+source/icon.png, source/icon_small.png: the Terrasmash logo by the project author, over background art from *Terraria* (Re-Logic; not covered by this project's license).  
+source/Common/UI/Css/CssTerrarianCell.cs: the Terrarian drawn on the character select screen follows the classic character sprite of *Terraria* (Re-Logic; not covered by this project's license).  
 
 ## Images and fonts in this repository
 Assets/Blank_Head.png, Blank_Body.png, Blank_Legs.png are handmade  

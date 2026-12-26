@@ -119,6 +119,8 @@ namespace MeleeTerraria.Common.Input
 			private ControllerProfile _profile;
 			private ControllerRawInput _raw;
 			private short[] _center;
+			private const int Unasked = -2;
+			private int _back = Unasked;
 
 			public bool Present, InFna;
 			public bool HasStick => _profile != null || _controller != IntPtr.Zero && SdlJoystickNative.SDL_GameControllerHasAxis(_controller, 0) != 0;
@@ -213,11 +215,21 @@ namespace MeleeTerraria.Common.Input
 				if (_gameCubeModel && EmptyGameCubeReport())
 				{
 					_center = null;
+					_gameCube = null;
 					_used = false;
 					return false;
 				}
-				_center ??= (short[])_raw.Axes.Clone();
+				_center ??= _profile.RestOf(_raw);
+				if (_mayflash && sample.Connected)
+				{
+					MayflashClicks(joystick, out bool left, out bool right);
+					(_gameCube ??= new GameCubeUsbPad()).Apply(ref sample, left, right);
+				}
+				if (sample.Connected && _back == Unasked)
+					_back = SdlJoystickNative.BackButton(Id);
+				PadPhysical own = _profile.Own(sample, _back);   // FNA's read; none for a joystick only the mapping can read
 				sample = _profile.Sample(_raw, _center, _gameCubeModel);
+				sample.Physical = own; // pad-unmapped-sdl
 				if (!_gameCubeModel)
 					return true;
 				if (_mayflash)
@@ -228,6 +240,12 @@ namespace MeleeTerraria.Common.Input
 				}
 				_used |= PadDeviceTracker.UsedSample(sample) || sample.LeftTriggerSwitch || sample.RightTriggerSwitch;
 				return _used;
+			}
+
+			private static void MayflashClicks(IntPtr joystick, out bool left, out bool right)
+			{
+				left = joystick != IntPtr.Zero && SdlJoystickNative.SDL_JoystickGetButton(joystick, GameCubeUsbPad.MayflashLeftClick) != 0;
+				right = joystick != IntPtr.Zero && SdlJoystickNative.SDL_JoystickGetButton(joystick, GameCubeUsbPad.MayflashRightClick) != 0;
 			}
 
 			private bool EmptyGameCubeReport()
@@ -241,8 +259,7 @@ namespace MeleeTerraria.Common.Input
 			{
 				if (!_mayflash)
 					return true;
-				bool left = joystick != IntPtr.Zero && SdlJoystickNative.SDL_JoystickGetButton(joystick, GameCubeUsbPad.MayflashLeftClick) != 0;
-				bool right = joystick != IntPtr.Zero && SdlJoystickNative.SDL_JoystickGetButton(joystick, GameCubeUsbPad.MayflashRightClick) != 0;
+				MayflashClicks(joystick, out bool left, out bool right);
 				bool buttons = sample.Buttons != GamepadButtons.None || left || right;
 				// Some ports report the endpoint's HID minimum on every stick axis when empty.
 				if (!buttons && sample.LeftX <= -0.995f && sample.LeftY >= 0.995f && sample.RightX <= -0.995f && sample.RightY >= 0.995f)
@@ -280,6 +297,23 @@ namespace MeleeTerraria.Common.Input
 		[DllImport(Library, CallingConvention = Cdecl)] internal static extern int SDL_GameControllerHasAxis(IntPtr controller, int axis);
 		[DllImport(Library, CallingConvention = Cdecl)] private static extern short SDL_GameControllerGetAxis(IntPtr controller, int axis);
 		[DllImport(Library, CallingConvention = Cdecl)] private static extern byte SDL_GameControllerGetButton(IntPtr controller, int button);
+
+		[DllImport(Library, CallingConvention = Cdecl)] private static extern IntPtr SDL_GameControllerFromInstanceID(int id);
+		[DllImport(Library, CallingConvention = Cdecl)] private static extern ButtonBind SDL_GameControllerGetBindForButton(IntPtr controller, int button);
+
+		/// <summary>SDL_GameControllerButtonBind: type 1 is a joystick button, whose number comes first in the union.</summary>
+		[StructLayout(LayoutKind.Sequential)]
+		private struct ButtonBind { public int Type, Value, HatMask; }
+
+		/// <summary>The joystick button SDL reads as Back on an open controller, or -1.</summary>
+		internal static int BackButton(int id)
+		{
+			IntPtr controller = SDL_GameControllerFromInstanceID(id);
+			if (controller == IntPtr.Zero)
+				return -1;
+			ButtonBind bind = SDL_GameControllerGetBindForButton(controller, Array.IndexOf(Buttons, GamepadButtons.Back));
+			return bind.Type == 1 ? bind.Value : -1;
+		}
 
 		private static readonly GamepadButtons[] Buttons =
 		{

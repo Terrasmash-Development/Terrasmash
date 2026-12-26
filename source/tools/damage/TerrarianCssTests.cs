@@ -761,6 +761,7 @@ static class TerrarianCssTests
 		public readonly Dictionary<string, (ushort vid, ushort pid, uint slot)> XIds = new();   // missing: XInputGetCapabilitiesEx fails (xinput1_3)
 		public readonly Dictionary<string, string> Guid = new();   // missing: GetGUIDEXT says "xinput"
 		public readonly Dictionary<string, GamepadButtons> Held = new();   // by physical controller (the name before '@')
+		public readonly Dictionary<string, Func<GamepadSample, GamepadSample>> Shape = new();   // by physical controller: its saved mapping, its triggers
 		public string SteamFile = "";
 		public bool XInputAvailable = true, Focused = true, Throw;
 		public long Ms = 1000;
@@ -809,6 +810,8 @@ static class TerrarianCssTests
 				return false;
 			string physical = slots[i].Split('@')[0];
 			s = new GamepadSample { Connected = true, Buttons = Held.TryGetValue(physical, out var b) ? b : GamepadButtons.None };
+			if (Shape.TryGetValue(physical, out var shape))
+				s = shape(s);
 			return true;
 		}
 
@@ -861,7 +864,7 @@ static class TerrarianCssTests
 		for (int i = 0; i < 4; i++)
 		{
 			mod[i] = MeleeGamepads.Get(i);
-			held[i] = mod[i].Buttons;
+			held[i] = PadLinks.HeldOn(mod[i], MeleeGamepads.IdentityOf(i).IsGameCube);
 		}
 		change = links.Step(MeleeGamepads.Devices, held, out port);
 		int pad = links.ReadIndex(0, MeleeGamepads.Devices);
@@ -1340,6 +1343,65 @@ static class TerrarianCssTests
 		d.Held["P2"] = d.Held["third"] = PadLinks.Gesture;
 		Check(HoldFor(d, links, 60) == -1, "two free controllers holding at once: nothing linked");
 
+		// astra-m1: ... and with a controller set up in Controllers (its mapping has no LB), a GameCube one or a joystick only its mapping reads.
+		var profile = new ControllerProfile { Bindings = new ControlBinding[ControllerProfile.Count] };
+		for (int i = 0; i < 4; i++)
+			profile.Bindings[i] = new ControlBinding(ControlKind.Button, i, 0);   // A, B, X, Y: attack, special, jump, grab
+		profile.Bindings[ControllerProfile.Shield] = new ControlBinding(ControlKind.Axis, 4, 1);   // LT; the second shield skipped
+		profile.Bindings[ControllerProfile.Pause] = new ControlBinding(ControlKind.Button, 6, 0);
+		profile.Bindings[ControllerProfile.MoveX] = new ControlBinding(ControlKind.Axis, 0, 1);
+		profile.Bindings[ControllerProfile.MoveY] = new ControlBinding(ControlKind.Axis, 1, 1);
+		Check(profile.Valid, "setup: a saved mapping without the second shield");
+		GamepadSample Mapped(GamepadSample s)
+		{
+			var raw = new ControllerRawInput();
+			raw.FromXInput(s);
+			PadPhysical own = PadPhysical.Of(s);
+			s = profile.Sample(raw, new short[32], gameCube: false);
+			s.Physical = own;
+			return s;
+		}
+		static GamepadSample Shields(GamepadSample s) => new() { Connected = true, ActionMapped = true, HasTriggerSwitches = true, LeftTrigger = 1f, LeftTriggerSwitch = true, RightTrigger = 0.8f };
+		static GamepadSample Triggers(GamepadSample s) => new() { Connected = true, LeftTrigger = 1f, RightTrigger = 1f };
+		int Relink(string what, ushort vid, ushort pid, GamepadButtons press, Func<GamepadSample, GamepadSample> shape, out int who)
+		{
+			d = TwoOnXInput(out links);
+			d.XInput[1] = null;
+			d.Ticks();
+			Tick(links, out change, out port);
+			Check(change == PadLinks.Change.Unlinked && port == 1, what + ": P2 lost his controller");
+			d.XInput[1] = "P2";
+			d.XIds["P2"] = (vid, pid, 0);
+			d.Shape["P2"] = shape;
+			d.Held["P2"] = press;
+			d.Ticks(40);
+			int at = HoldFor(d, links, 40, out who);
+			Check(at < 0 || !PartnerReads(links, 1).Connected, what + ": the linking hold does not reach his fighter");
+			d.Shape.Remove("P2");
+			d.Held.Remove("P2");
+			d.Ticks();
+			Tick(links);
+			Check(at < 0 || PartnerReads(links, 1).Connected, what + ": let go, he plays");
+			return at;
+		}
+		Check(Relink("a controller set up", 0x2DC8, 0x3106, PadLinks.Gesture, Mapped, out linkedPort) == PadLinks.HoldTicks && linkedPort == 1 && Index(links, 1) == 1,
+			"a controller set up in Controllers: its own LB + RB for 30 ticks links it again");
+		Check(Relink("a joystick only its mapping reads", 0x2DC8, 0x3106, GamepadButtons.None, Shields, out linkedPort) == PadLinks.HoldTicks && linkedPort == 1,
+			"a joystick only its mapping can read: both shields for 30 ticks link it again");
+		Check(Relink("a GameCube controller", 0x057E, 0x0337, GamepadButtons.None, Triggers, out linkedPort) == PadLinks.HoldTicks && linkedPort == 1,
+			"a GameCube controller: L + R, its triggers, for 30 ticks link it again");
+		// astra-r2: its Z arrives as RB; its L and R are told by what it is, not by the letters shown
+		static GamepadSample LandZ(GamepadSample s) => new() { Connected = true, Buttons = GamepadButtons.RightShoulder, LeftTrigger = 1f };
+		static GamepadSample Adapter(GamepadSample s) => new() { Connected = true, ActionMapped = true, GameCubeTriggerUnits = true, Buttons = GamepadButtons.RightShoulder, LeftTrigger = 1f };
+		foreach (var (what, shape) in new (string, Func<GamepadSample, GamepadSample>)[] { ("through SDL", LandZ), ("on Nintendo's adapter", Adapter) })
+			Check(Relink("a GameCube controller " + what, 0x057E, 0x0337, GamepadButtons.None, shape, out _) == -1, "a GameCube controller " + what + ": L + Z links nothing");
+		PadFacesOptions.Publish(false, PadFacesOptions.SteamNintendoLayout);
+		Check(Relink("a GameCube controller without its own letters", 0x057E, 0x0337, GamepadButtons.None, Triggers, out linkedPort) == PadLinks.HoldTicks && linkedPort == 1,
+			"a GameCube controller, Own letters off: L + R link it too");
+		PadFacesOptions.Publish(true, PadFacesOptions.SteamNintendoLayout);
+		Check(Relink("a normal controller", 0x2DC8, 0x3106, GamepadButtons.None, Triggers, out _) == -1,
+			"a normal controller: LT + RT link nothing, only LB + RB, as before");
+
 		// P1 on the keyboard never has a controller to lose; the Start links a device once; a dropped port frees its device.
 		d = new Desk();
 		d.XInput[0] = "P2";
@@ -1742,7 +1804,8 @@ static class TerrarianCssTests
 		public void Line(float x0, float y0, float x1, float y1, float thickness, CssColor c) { }
 		public void Text(string s, float x, float y, float sizePx, CssColor c, float align, bool outline) { if (s != null) Lines.Add(s); }
 		public float TextWidth(string s, float sizePx) => Math.Max(1f, (s == null ? 0 : s.Length) * sizePx * 0.5f);
-		public bool Image(string key, float x, float y, float w, float h, CssColor tint) => false;
+		public bool HasCell;
+		public bool Image(string key, float x, float y, float w, float h, CssColor tint) => HasCell && key == CssTerrarianCell.Key;
 		public void Clip(float x, float y, float w, float h) { }
 		public void Unclip() { }
 	}
@@ -1758,6 +1821,15 @@ static class TerrarianCssTests
 			CssPainter.Draw(canvas, s, new CssView(0f, 0f, 1440f, 1080f), 1440, 1080);
 			Check(heads == 1 && canvas.Lines.Contains(TerrarianPick.Label) && canvas.Lines.Contains(TerrarianPick.Badge),
 				"the cell is drawn in a 4:3 view with the character's head, TERRARIAN and P1 ONLY");
+			heads = 0;
+			var melee = new Rec { HasCell = true };
+			CssPainter.Draw(melee, Screen(TerrasmashMode.Terrasmash, p1Cell: Mario), new CssView(0f, 0f, 1920f, 1080f), 1920, 1080);
+			Check(heads == 0 && !melee.Lines.Contains(TerrarianPick.Label) && !melee.Lines.Contains(TerrarianPick.Badge),
+				"with the composed picture nothing of the stand-in is drawn over it");
+			Check(!CssTerrarianCell.TryCompose(null, 1920, 1080, out _) && !CssTerrarianCell.TryCompose(new byte[1920 * 1080 * 4], 1920, 1080, out _)
+				&& !CssTerrarianCell.TryCompose(new byte[64 * 64 * 4], 64, 64, out _), "another background composes nothing (the stand-in stays)");
+			Check(CssTerrarianCell.PanelKey == CssPainter.PortraitKey(TerrarianPick.CellIndex, 0)
+				&& CssTerrarianCell.ComposePanel().Length == CssTerrarianCell.PanelWidth * CssTerrarianCell.PanelHeight * 4, "the panel's picture answers to the Terrarian's own cell");
 			var over = Screen(TerrasmashMode.Terrasmash, p1Cell: Mario, others: new[] { Fox });
 			over.Ports[1].Present = true;
 			over.Ports[1].CursorX = CellHandX;
@@ -1765,6 +1837,9 @@ static class TerrarianCssTests
 			var grey = new Rec();
 			CssPainter.Draw(grey, over, new CssView(0f, 0f, 1920f, 1080f), 1920, 1080);
 			Check(grey.Grey, "P2's hand over the cell greys it");
+			var greyPicture = new Rec { HasCell = true };
+			CssPainter.Draw(greyPicture, over, new CssView(0f, 0f, 1920f, 1080f), 1920, 1080);
+			Check(greyPicture.Grey, "P2's hand greys the composed picture too");
 			over.Ports[0].Present = true;
 			over.Ports[0].CursorX = CellHandX;
 			over.Ports[0].CursorY = CellHandY;
@@ -1804,7 +1879,7 @@ static class TerrarianCssTests
 		Check(capture.Contains("TerrarianPads.ShouldCapture(Main.dedServ, Main.gameMenu, Main.ingameOptionsWindow, Main.inFancyUI")
 			&& !Regex.IsMatch(Between(capture, "private static bool ShouldCapture()", "// ------"), @"ingameOptionsWindow\s*\|\|"), "GamepadCapture: the capture is TerrarianPads.ShouldCapture (the fallback before the options window)");
 		string pad = Between(capture, "public static GamePadState VanillaPadState(PlayerIndex index)", "private static ButtonState Pressed");
-		Check(pad.Contains("TerrarianPads.SourceOf(") && pad.Contains("TerrarianPads.ToVanilla(MeleeGamepads.Get(_p1Pad))") && !pad.Contains("GetState(index, ") && !capture.Contains("FnaIndexOf"),
+		Check(pad.Contains("TerrarianPads.SourceOf(") && pad.Contains("TerrarianPads.ToVanilla(MeleeGamepads.Get(_p1Pad).Unmapped())") && !pad.Contains("GetState(index, ") && !capture.Contains("FnaIndexOf"),
 			"GamepadCapture: Terraria's index 0 is P1's controller as the mod read it; nothing guesses FNA's order");
 		string modes = File.ReadAllText(Path.Combine(common, "Modes", "MeleeModes.cs"));
 		string core = Between(modes, "private static bool AfterStepCore(EngineSession s)", "MeleeModesNative.ReadSlotMatch(0, out var sm)");
@@ -1834,6 +1909,11 @@ static class TerrarianCssTests
 		Check(r61(pads), "LocalPads: next to the Terrarian every human player reads his linked device (R6-1), and P1's is held back from the partners");
 		Check(!r61(pads.Replace("index = byDevice ? Links.ReadIndex(port, MeleeGamepads.Devices)", "index = byDevice ? PadOfPort(port, setup, plan)")),
 			"glue control: a partner reading his port's index fails the check");
+		Func<string, bool> heldOn = c => c.Contains("_held[i] = PadLinks.HeldOn(MeleeGamepads.Get(i), MeleeGamepads.IdentityOf(i).IsGameCube);");
+		Check(heldOn(pads) && !heldOn(pads.Replace("PadLinks.HeldOn(MeleeGamepads.Get(i), MeleeGamepads.IdentityOf(i).IsGameCube)", "MeleeGamepads.Get(i).Buttons")),
+			"LocalPads: the linking hold reads each controller's own buttons, not only its mapped actions (astra-m1)");
+		Check(capture.Contains("hold LB + RB (L1 + R1; GameCube: L + R) on yours to link it."),
+			"GamepadCapture: the notice names a GameCube controller's L + R");
 		Func<string, bool> linkAtStart = c => Order(Between(c, "private static void StartTerrarian(", "private sealed class PadStartLinks"),
 				"PadStartLinks links = PadStartLinks.Of(matchPlan);", "TerrarianStart.Run(new TerrarianHost(Host, links)")
 			&& Between(c, "public static PadStartLinks Of(TerrasmashMatchPlan plan)", "private sealed class TerrarianHost").Contains("MeleeGamepads.ConfirmableDevice(links.Indices[p])")

@@ -302,13 +302,13 @@ static void Handovers()
     var samples = new GamepadSample[4];
     var views = new SdlView[4];
     Predicate<int> only = device => device == id;
-    void Fill(bool fna = false)
+    void Fill(bool fna = false, GamepadButtons held = GamepadButtons.None)
     {
         Array.Clear(samples);
         Array.Clear(views);
         if (fna)
         {
-            samples[0] = new GamepadSample { Connected = true };
+            samples[0] = new GamepadSample { Connected = true, Buttons = held };
             views[0] = SdlView.From("virtual", 'v', id, 0x1234, 0x1113);
         }
         inventory.Fill(samples, views, only);
@@ -329,7 +329,43 @@ static void Handovers()
     Fill();
     Require(samples[0].Connected && samples[0].ActionMapped && SDL_GameControllerFromInstanceID(id) == IntPtr.Zero,
         "a remapped controller is read as a joystick and its game controller handle is closed");
+    Fill(fna: true, held: GamepadButtons.LeftShoulder | GamepadButtons.Back);
+    Require(samples[0].ActionMapped && samples[0].Buttons == GamepadButtons.None
+        && samples[0].Unmapped() is { Connected: true, ActionMapped: false, Buttons: GamepadButtons.LeftShoulder | GamepadButtons.Back },
+        "a remapped controller FNA reads keeps its own buttons beside the mapped ones");
     Detach(id);
+    // plugged in again with the stick held: let go, it rests
+    id = Attach(0x1234, 0x1113, "Handover fixture");
+    SDL_JoystickSetVirtualAxis(Handles[id], 0, 30000);
+    SDL_JoystickUpdate();
+    Array.Clear(samples);
+    Array.Clear(views);
+    inventory.Fill(samples, views, device => device == id);
+    Require(samples[0].ActionMapped && samples[0].LeftX > 0.9f, "a stick held while its controller is plugged in moves");
+    SDL_JoystickSetVirtualAxis(Handles[id], 0, 0);
+    SDL_JoystickUpdate();
+    Array.Clear(samples);
+    Array.Clear(views);
+    inventory.Fill(samples, views, device => device == id);
+    Require(samples[0].LeftX == 0f, $"and rests when it is let go: {samples[0].LeftX}");
+    Detach(id);
+    // Select taught to pause: Start for the menus, no longer Select; taught to nothing, Select
+    foreach (int pause in new[] { 5, 4 })
+    {
+        id = Attach(0x1234, (ushort)(0x1114 + pause), "Select fixture");
+        Map(id, "a:b1,back:b5,leftx:a0,lefty:a1");
+        bindings[ControllerProfile.Pause] = new ControlBinding(ControlKind.Button, pause, 0);
+        bindings[ControllerProfile.Shield] = new ControlBinding(ControlKind.Button, 7, 0);
+        profiles.Save(ControllerSetupDevice.SdlModel(SdlJoystickNative.SDL_JoystickGetDeviceGUID(Index(id)).ToByteArray()), new ControllerProfile { Bindings = bindings });
+        IntPtr fnas = SdlJoystickNative.SDL_GameControllerOpen(Index(id));
+        Array.Clear(samples);
+        samples[0] = new GamepadSample { Connected = true, Buttons = GamepadButtons.Back };
+        views[0] = SdlView.From("virtual", 'v', id, 0x1234, 0x1114 + pause);
+        inventory.Fill(samples, views, device => device == id);
+        Require(samples[0].Unmapped().Buttons == (pause == 5 ? GamepadButtons.Start : GamepadButtons.Back), $"Select with pause on button {pause}: {samples[0].Unmapped().Buttons}");
+        SdlJoystickNative.SDL_GameControllerClose(fnas);
+        Detach(id);
+    }
     Console.WriteLine("TEST PASS handles: FNA takes over, FNA lets go, remap");
 }
 

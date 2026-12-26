@@ -740,6 +740,7 @@ namespace MeleeTerraria.Common.UI.Css
 			{
 				// the pause menu's "Back to character selection": BACK leaves the screens and the snapshot is put back (AnchorFlow.BackLeavesScreens)
 				_backToMenu = false;
+				_music?.FadeOut(30);   // no menu comes back here, so its song ends with the screen
 				Log("BACK: the pause menu's character screen closes (once the buttons are released); nothing was started, so what the screen changed is put back");
 				return;
 			}
@@ -1566,7 +1567,7 @@ namespace MeleeTerraria.Common.UI.Css
 				if (!MeleeGamepads.IsConnected(k) || _menuOnlyPad != -1 && k != _menuOnlyPad)
 					continue;
 				// menu-ab: through that controller's MENU map (accept = its printed A, back = its printed B), the one place the mode menu and the boss picker read a pad
-				input.AddPad(MeleeGamepads.Get(k), MenuPad.MapForPad(k));
+				input.AddPad(MeleeGamepads.Get(k).Unmapped(), MenuPad.MapForPad(k));
 			}
 			return input;
 		}
@@ -1662,7 +1663,7 @@ namespace MeleeTerraria.Common.UI.Css
 			{
 				if (!MeleeGamepads.IsPresent(k))
 					continue;
-				input.Pads[k] = MeleeGamepads.GetRaw(k);
+				input.Pads[k] = MeleeGamepads.GetRaw(k).Unmapped();
 				MeleePad pad = GamepadMapping.ToMeleePad(input.Pads[k], MenuPad.MapForPad(k));
 				input.MenuButtons[k] = pad.Buttons;
 				input.StickX[k] = pad.StickX;

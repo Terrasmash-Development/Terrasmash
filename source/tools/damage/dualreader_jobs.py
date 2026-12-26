@@ -23,7 +23,7 @@ cutting one needle (dualreader-glue-<check>-control).
 def jobs(common):
     out = [("dualreader-new", "dualreader", [common], 0)]
     for check in ("screen-mask", "screen-raw", "admit", "admits-rule", "pair", "update", "family", "mech", "primary", "dual-source", "keys", "system-bridge",
-                  "css-unassigned", "css-unassigned-join", "css-hook", "legacy", "join-any"):
+                  "css-unassigned", "css-unassigned-join", "css-hook", "legacy", "join-any", "outside-echo"):
         out.append((f"dualreader-glue-{check}-control", "dualreader", [common, check], 1))
     return out
 

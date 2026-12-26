@@ -279,6 +279,74 @@ static partial class Program
 			Check("skipping the LAST boss ends the run with results: Won (finished), 1 beaten, 1 skipped", sim.D.Phase == DirectorPhase.Ended && sim.D.Outcome == RunOutcome.Won && sim.D.StagesWon == 1 && sim.D.StagesSkipped == 1 && sim.D.Records[1].Result == StageEnd.Skipped);
 			Check("... and the host is told about the stage and the end (RunEnded)", sim.StageSkippedCommands == 1 && sim.Cmds.Any(c => c.Kind == CommandKind.RunEnded));
 		}
+		// astra-b1: skipping with every fighter down never saves the run
+		foreach (int stages in new[] { 1, 3 })
+		{
+			var sim = new RoundSim();
+			sim.Begin(RoundStages(stages));
+			sim.Run(5000, s => s.BossOut);
+			sim.Run(10);
+			sim.Standing = 0;
+			sim.Run(3);
+			long down = sim.Tick;
+			bool taken = sim.D.RequestSkip("with every fighter down");
+			sim.Run(5000, s => s.D.Phase == DirectorPhase.Ended);
+			Check($"skipping boss 1 of {stages} with every fighter down: the run is lost after its {EncounterDirector.DefeatConfirmTicks} ticks, no round is skipped",
+				taken && sim.D.Outcome == RunOutcome.Lost && sim.D.StagesSkipped == 0 && sim.StageSkippedCommands == 0 && sim.Tick - down < EncounterDirector.DefeatConfirmTicks,
+				$"{sim.D.Outcome}, skipped {sim.D.StagesSkipped}, {sim.Tick - down} ticks after the key");
+		}
+		{
+			var sim = new RoundSim();
+			sim.Begin(RoundStages(2));
+			sim.Run(5000, s => s.BossOut);
+			sim.Run(10);
+			sim.Standing = 0;
+			sim.Run(3);
+			sim.D.RequestSkip("down for a moment");
+			sim.Run(3);
+			bool waits = sim.D.StagesSkipped == 0 && sim.D.Phase == DirectorPhase.Active;
+			sim.Standing = 1;
+			sim.Run(2);
+			Check("... down for less than that and up again: the skip asked meanwhile is done", waits && sim.D.StagesSkipped == 1 && sim.D.Phase != DirectorPhase.Ended);
+		}
+		{   // astra-r2: the boss dies while the skip waits, and the next ticks say nothing of the players
+			var sim = new RoundSim();
+			sim.Begin(RoundStages(3));
+			sim.Run(5000, s => s.BossOut);
+			sim.Run(10);
+			sim.D.RequestSkip("the last fighter falls with the boss");
+			sim.Standing = 0;
+			sim.KillBoss();
+			sim.Run(1);
+			sim.Known = false;
+			sim.Run(5000, s => s.D.StageIndex == 1 && s.D.Phase == DirectorPhase.Prepare);
+			sim.Known = true;
+			sim.Standing = 1;
+			sim.Run(5000, s => s.BossOut && s.SummonTicks.Count == 2);
+			Check("a skip that waited while its boss died does not skip the next boss", sim.D.StageIndex == 1 && sim.D.StagesWon == 1 && sim.D.StagesSkipped == 0 && sim.BossOut,
+				$"stage {sim.D.StageIndex}, won {sim.D.StagesWon}, skipped {sim.D.StagesSkipped}");
+		}
+		{
+			var sim = new RoundSim();
+			sim.Begin(RoundStages(2));
+			sim.Run(5000, s => s.BossOut);
+			sim.Run(10);
+			sim.Standing = 0;
+			sim.Run(3);
+			sim.Known = false;
+			sim.D.RequestSkip("down, and then nothing is known");
+			sim.Run(5);
+			bool waits = sim.D.StagesSkipped == 0;
+			sim.Known = true;
+			sim.Standing = 1;
+			sim.Run(1);
+			Check("every fighter down and then ticks without a reading: the skip waits for one", waits && sim.D.StagesSkipped == 1, $"skipped {sim.D.StagesSkipped}, waited {waits}");
+			sim.Known = false;   // READY!: never known, and nobody was down
+			sim.Run(5000, s => s.D.Phase == DirectorPhase.Prepare);
+			sim.D.RequestSkip("not known, nobody down");
+			sim.Run(1);
+			Check("... and with nobody down before it, a tick without a reading skips at once, as during READY!", sim.D.StagesSkipped == 2, $"skipped {sim.D.StagesSkipped}");
+		}
 		{
 			var sim = new RoundSim();
 			sim.Begin(RoundStages(3));

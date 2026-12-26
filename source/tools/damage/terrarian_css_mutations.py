@@ -111,6 +111,12 @@ def mutations():
          "if (_plays[p] && IndexOf(p, view) < 0) // tp1-relink-keyboard"),
         ("tp1-relink-partner", suite, pads, "if (d == 0 || (taken & (1 << i)) != 0 // tp1-relink-partner", "if (d == 0 // tp1-relink-partner"),
         ("tp1-relink-hold", suite, pads, "if (candidate != 0 && ++_holdTicks >= HoldTicks) // tp1-relink-hold", "if (candidate != 0) // tp1-relink-hold"),
+        # astra-m1: a controller with a saved mapping has no LB / its own buttons are not kept
+        ("tp1-relink-mapped", suite, pads, "if (own.ActionMapped || gameCube) // tp1-relink-mapped", "if (false) // tp1-relink-mapped"),
+        # astra-r2: L + Z links like L + R / the letters shown say what the controller is
+        ("tp1-relink-z", suite, pads, "held &= ~Gesture; // tp1-relink-z", "// tp1-relink-z"),
+        ("tp1-relink-letters", suite, pads, "if (own.ActionMapped || gameCube) // tp1-relink-mapped", "if (own.ActionMapped || own.Labels == FaceLabels.GameCube) // tp1-relink-mapped"),
+        ("tp1-relink-own", suite, pads, "GamepadSample own = pad.Unmapped();\n\t\t\tGamepadButtons held", "GamepadSample own = pad;\n\t\t\tGamepadButtons held"),
         ("tp1-mute", suite, pads, "=> port >= 0 && port < Ports && _muted[port] ? -1 : IndexOf(port, view); // tp1-mute", "=> IndexOf(port, view); // tp1-mute"),
         # review 4, R4-3: a partial rebuild reported as a full one / the plan keeps naming who did not come back / identity not checked
         ("tp1-partial", suite, start, "if (lostFighterMatch == 0) // tp1-partial", "if (lostFighterMatch >= 0) // tp1-partial"),

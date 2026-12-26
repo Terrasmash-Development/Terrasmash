@@ -134,7 +134,7 @@ namespace MeleeTerraria.Common.UI.Prompts
 					Left = m.LeftButton == ButtonState.Pressed, Right = m.RightButton == ButtonState.Pressed, Middle = m.MiddleButton == ButtonState.Pressed,
 				};
 				for (int i = 0; i < PadFrame.Length; i++)
-					PadFrame[i] = MeleeGamepads.IsConnected(i) ? MeleeGamepads.Get(i) : default;
+					PadFrame[i] = MeleeGamepads.IsConnected(i) ? MeleeGamepads.Get(i).Unmapped() : default;
 				PublishAssignments();
 				if (Main.hasFocus)
 					Tracker.Step(keys, PadFrame);

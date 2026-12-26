@@ -259,7 +259,7 @@ namespace MeleeTerraria.Common.Modes
 					continue;
 				}
 				int k = s.IsHuman(slot) ? Engine.LocalPads.ControllerOfSlot(slot) : -1;
-				bool down = k >= 0 && k != local && MeleeGamepads.IsConnected(k) && MeleeGamepads.Get(k).Held(GamepadButtons.Back);
+				bool down = k >= 0 && k != local && MeleeGamepads.IsConnected(k) && MeleeGamepads.Get(k).Unmapped().Held(GamepadButtons.Back);
 				if (_otherSelect[slot].Step(down) == Terrasmash.SelectEdge.Tap && !tapped)
 				{
 					int p = Engine.CpuDummies.PortOfSlot(slot);
@@ -300,8 +300,8 @@ namespace MeleeTerraria.Common.Modes
 
 		/// <summary>
 		/// Select on the local fighter's pad only (port 0, the pad MeleeControls reads). Another port is a second player.
-		/// Keyboard-only port 0 has no Select; G and the Fast anchor key still work. Read from the raw sample: the Melee map
-		/// leaves Back as None. Holding it for half a second places the anchor; a shorter press follows the option.
+		/// Keyboard-only port 0 has no Select; G and the Fast anchor key still work. Read from the controller's own buttons: the Melee map
+		/// leaves Back as None, and a saved mapping has none. Holding it for half a second places the anchor; a shorter press follows the option.
 		/// A lost window or a text box cancels the gesture, so it is not a tap.
 		/// </summary>
 		private Terrasmash.SelectEdge ReadSelect()
@@ -314,7 +314,7 @@ namespace MeleeTerraria.Common.Modes
 			MeleeGamepads.Poll(Main.GameUpdateCount);
 			int local = MeleeMatchSetup.ResolveLocalPad(MeleeMatchSetup.Current, MeleeControls.PreferredControllerIndex);
 			bool down = AnchorSelect.Counts(local, local) && MeleeGamepads.IsConnected(local)
-			            && MeleeGamepads.Get(local).Held(GamepadButtons.Back);
+			            && MeleeGamepads.Get(local).Unmapped().Held(GamepadButtons.Back);
 			return _selectHold.Step(down);
 		}
 

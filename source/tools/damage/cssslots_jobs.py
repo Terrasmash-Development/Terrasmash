@@ -50,7 +50,12 @@ def mutations():
         ("cs-says", suite, host, "s.Say(why); // join-says", "// join-says"),
         ("cs-closed-says", suite, session, "Say(ClosedDoorNotice(hand.Index)); // closed-door-says", "{ } // closed-door-says"),
         # fix-1225-aa: LB + RB only with the slots in charge; the screen reads over the frame's read
-        ("cs-pair", suite, host, "action = CssInput.FreePadJoin.Pressed; // css-pair", "{ } // css-pair"),
+        ("cs-pair", suite, host, "_freeAction[k] = CssInput.FreePadJoin.Pressed; // css-pair", "{ } // css-pair"),
+        # astra-m2: one press on a pad Windows shows twice opens two doors
+        ("cs-echo", suite, host, "asks = _echo.Step(MeleeGamepads.Devices, edges, asks, playing); // css-echo", "_echo.Step(MeleeGamepads.Devices, edges, asks, playing); // css-echo"),
+        # astra-m4: the screen reads a set up controller's fight actions; or closes with its pause button held
+        ("cs-own-buttons", suite, host, "ToMeleePad(MeleeGamepads.Get(k).Unmapped(), MapOf(k))", "ToMeleePad(MeleeGamepads.Get(k), MapOf(k))"),
+        ("cs-mapped-pause", suite, host, "((pad.Buttons | pad.Unmapped().Buttons) & watched)", "(pad.Unmapped().Buttons & watched)"),
         ("cs-same-read", suite, host, "if (MeleeGamepads.Reads == _readSeen) // css-same-read", "if (true) // css-same-read"),
         # fix-1225-aa: the keyboard player's placeholder index is the friend's on the screen; and it is not given back afterwards
         ("cs-screen-p1", suite, setup, "_ports[0].XInputIndex = -1; // screen-keyboard-p1", "{ } // screen-keyboard-p1"),

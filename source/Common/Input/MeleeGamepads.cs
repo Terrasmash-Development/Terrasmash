@@ -73,8 +73,6 @@ namespace MeleeTerraria.Common.Input
 		private readonly Func<long> _clockMs;
 		private readonly ISdlViews _sdl;
 		private readonly ControllerRawInput[] _xRaw = new ControllerRawInput[XInputNative.MaxUsers];
-		private readonly short[][] _xCenter = new short[XInputNative.MaxUsers][];
-		private readonly ControllerProfile[] _xProfiles = new ControllerProfile[XInputNative.MaxUsers];
 
 		/// <summary>FNA indices (SDL's views SDL cannot be asked about) accepted as SDL-only controllers (XInput was asked on every slot and did not see them).</summary>
 		private int _fnaAccepted;
@@ -332,11 +330,10 @@ namespace MeleeTerraria.Common.Input
 						{
 							var raw = _xRaw[i] ??= new ControllerRawInput();
 							raw.FromXInput(s);
-							if (profile != _xProfiles[i] || _xCenter[i] == null)
-								_xCenter[i] = (short[])raw.Axes.Clone();
-							s = profile.Sample(raw, _xCenter[i], gameCube: false);
+							PadPhysical own = profile.Own(s, ControllerProfile.XInputBack);
+							s = profile.Sample(raw, ControllerProfile.XInputRest, gameCube: false); // xinput-rest
+							s.Physical = own; // pad-unmapped
 						}
-						_xProfiles[i] = profile;
 					}
 					pads[i] = s;
 					any = true;
@@ -344,7 +341,6 @@ namespace MeleeTerraria.Common.Input
 				}
 				else
 				{
-					_xCenter[i] = null;
 					_nextCheckMs[i] = now + RecheckDisconnectedMs;
 					if ((forceMask & (1 << i)) != 0)
 						_forcedNextMs[i] = now + SuspectRecheckMs;

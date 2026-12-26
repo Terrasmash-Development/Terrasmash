@@ -63,6 +63,9 @@ namespace MeleeTerraria.Common.Input
 		internal bool RightTriggerSwitch { get; set; }
 		internal bool ActionMapped { get; set; }
 
+		/// <summary>What the controller itself read before a player's saved mapping turned it into actions (<see cref="Unmapped"/>).</summary>
+		internal PadPhysical Physical;
+
 		public GamepadButtons Buttons;
 
 		/// <summary>
@@ -76,6 +79,20 @@ namespace MeleeTerraria.Common.Input
 		/// <summary>True when nothing is pressed and every axis is exactly at rest.</summary>
 		public bool IsNeutral => Buttons == GamepadButtons.None && !LeftTriggerSwitch && !RightTriggerSwitch && LeftX == 0f && LeftY == 0f && RightX == 0f
 		                         && RightY == 0f && LeftTrigger == 0f && RightTrigger == 0f;
+
+		/// <summary>
+		/// The controller's own buttons, sticks and triggers. A saved mapping (Controllers - Set up) only knows fight actions: it has no LB,
+		/// B or Select. Without a mapping, or when nothing but the mapping can read this joystick: this sample.
+		/// </summary>
+		internal readonly GamepadSample Unmapped()
+			=> !Physical.Known ? this : new GamepadSample
+			{
+				Connected = Connected, Labels = Labels, Buttons = Physical.Buttons,
+				LeftX = Physical.LeftX, LeftY = Physical.LeftY, RightX = Physical.RightX, RightY = Physical.RightY,
+				LeftTrigger = Physical.LeftTrigger, RightTrigger = Physical.RightTrigger,
+				GameCubeStickUnits = Physical.GameCubeStickUnits, HasTriggerSwitches = Physical.HasTriggerSwitches,
+				LeftTriggerSwitch = Physical.LeftTriggerSwitch, RightTriggerSwitch = Physical.RightTriggerSwitch,
+			};
 
 		/// <summary>XINPUT_GAMEPAD fields -> a sample. No dead zone (XInputGetState applies none either).</summary>
 		public static GamepadSample FromXInput(ushort buttons, byte leftTrigger, byte rightTrigger,
@@ -96,5 +113,20 @@ namespace MeleeTerraria.Common.Input
 
 		/// <summary>s16 / 32767 (the divisor SDL2 and FNA use), clamped so -32768 lands on -1.</summary>
 		public static float Axis(short v) => Math.Clamp(v / 32767f, -1f, 1f);
+	}
+
+	/// <summary>The read of a controller with a saved mapping, as it was before the mapping (GamepadSample.Unmapped).</summary>
+	internal struct PadPhysical
+	{
+		internal bool Known, GameCubeStickUnits, HasTriggerSwitches, LeftTriggerSwitch, RightTriggerSwitch;
+		internal GamepadButtons Buttons;
+		internal float LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger;
+
+		internal static PadPhysical Of(in GamepadSample s) => new()
+		{
+			Known = s.Connected, Buttons = s.Buttons, LeftX = s.LeftX, LeftY = s.LeftY, RightX = s.RightX, RightY = s.RightY,
+			LeftTrigger = s.LeftTrigger, RightTrigger = s.RightTrigger, GameCubeStickUnits = s.GameCubeStickUnits,
+			HasTriggerSwitches = s.HasTriggerSwitches, LeftTriggerSwitch = s.LeftTriggerSwitch, RightTriggerSwitch = s.RightTriggerSwitch,
+		};
 	}
 }

@@ -4,6 +4,7 @@
 <Compile Include="NeedsData.cs"/><Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs"/><Compile Include="../../Common/Configs/DiscData.cs"/><Compile Include="../../Common/Configs/StageDiscArchive.cs"/><Compile Include="DiscDataTestHost.cs"/><Compile Include="CssTeamTests.cs"/>
 <Compile Include="CssTestStubs.cs"/>
 <Compile Include="../../Common/UI/Css/CssMenuLabel.cs"/>
+<Compile Include="../../Common/UI/Css/CssTerrarianCell.cs"/>
 <Compile Include="../../Common/UI/Css/CssSession.cs"/>
 <Compile Include="../../Common/UI/Css/CssInput.cs"/>
 <Compile Include="../../Common/Input/GamepadMapping.cs"/>

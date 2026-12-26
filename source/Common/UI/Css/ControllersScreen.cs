@@ -80,6 +80,7 @@ namespace MeleeTerraria.Common.UI.Css
 		private readonly PadButton[] _held = new PadButton[PadDeviceTracker.Slots];
 		private readonly bool[] _pair = new bool[PadDeviceTracker.Slots];
 		private readonly bool[] _asks = new bool[PadDeviceTracker.Slots];
+		private readonly JoinEcho _echo = new();
 		private bool _prevClick, _prevRight, _primed;
 
 		public ControllersScreen(ControllerSlots slots) => Slots = slots ?? new ControllerSlots();
@@ -118,6 +119,7 @@ namespace MeleeTerraria.Common.UI.Css
 				Array.Copy(pair, _pairPrev, n);
 				_prevClick = input.Click;
 				_prevRight = input.RightClick;
+				_echo.Reset();
 				if (input.Focus)
 					Slots.Update(view, input.ConnectedMask, input.P1Index);
 				HandVisible = input.Focus && (Slots.IndexOfSlot(0, view) >= 0 || input.MouseHand);
@@ -155,13 +157,17 @@ namespace MeleeTerraria.Common.UI.Css
 			_prevRight = input.RightClick;
 
 			bool back = right;
+			int edges = 0, asks = 0, seated = 0;
 			for (int i = 0; i < n; i++)
 			{
 				PadButton pressed = held[i] & ~_prev[i];
 				bool pairNow = pair[i] && !_pairPrev[i];   // A and LB + RB have their own edges (round 2, Sol S1)
-				_asks[i] = false;
+				bool asked = (pressed & PadButton.A) != 0 || pairNow;
+				if (asked)
+					edges |= 1 << i;
 				if (Slots.SlotOfIndex(i, view) >= 0)
 				{
+					seated |= 1 << i;
 					// a player's controller: only P1's does anything here (its hand's A, its B)
 					if (i != p1)
 						continue; // b-p1-only
@@ -171,8 +177,12 @@ namespace MeleeTerraria.Common.UI.Css
 						clicked = true;
 					continue;
 				}
-				_asks[i] = (pressed & PadButton.A) != 0 || pairNow;
+				if (asked)
+					asks |= 1 << i;
 			}
+			asks = _echo.Step(view, edges, asks, seated); // screen-echo
+			for (int i = 0; i < n; i++)
+				_asks[i] = (asks & (1 << i)) != 0;
 			// the joins of this frame in a fixed order, never by timing: native entries first (a Steam copy and its controller pressing
 			// together leave the slot to the controller's own entry), then by index
 			for (int pass = 0; pass < 2; pass++)

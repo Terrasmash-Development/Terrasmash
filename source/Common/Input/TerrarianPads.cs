@@ -12,7 +12,7 @@ namespace MeleeTerraria.Common.Input
 	/// another player's LB + RB.
 	///
 	/// A player whose device is gone (unplugged, replaced by another, or not identifiable after a change) reads nothing. When he is the
-	/// ONLY player without a controller, he links one again by holding LB + RB (<see cref="Gesture"/>) for <see cref="HoldTicks"/> ticks
+	/// ONLY player without a controller, he links one again by holding LB + RB (<see cref="Gesture"/>, <see cref="HeldOn"/>) for <see cref="HoldTicks"/> ticks
 	/// on a connected controller nobody holds; one controller only, counting Steam's copy of a controller as the same (<see cref="Copies"/>). When two or more
 	/// players lost theirs, nobody can tell which controller is whose: no hold links anything, and the players pick their controllers
 	/// again on the character screen (<see cref="Change.Several"/>). A player who started without a controller (P1 on the keyboard) never
@@ -22,6 +22,8 @@ namespace MeleeTerraria.Common.Input
 	public sealed class PadLinks
 	{
 		public const int Ports = 4, HoldTicks = 30;
+		/// <summary>A trigger pulled this far is held (ControllerSlots.PairTrigger).</summary>
+		private const float TriggerHeld = 0.6f;
 		public const GamepadButtons Gesture = GamepadButtons.LeftShoulder | GamepadButtons.RightShoulder;
 
 		/// <summary>What a tick changed, for the notice and the log.</summary>
@@ -130,6 +132,27 @@ namespace MeleeTerraria.Common.Input
 			return ia.Known && ib.Known && ia.RealKey == ib.RealKey && ia.IsSteamVirtual != ib.IsSteamVirtual && held[a] == held[b];
 		}
 
+		/// <summary>
+		/// The buttons a controller holds, for the hold. A controller with a saved mapping shows its own (the mapping has no LB). A GameCube
+		/// controller (<paramref name="gameCube"/>: by its identity, whatever letters the options show) has no LB, and a joystick only its
+		/// mapping can read shows none: their L and R, the triggers, count as LB and RB, and what arrives as RB (Z, the grab) does not. Every
+		/// other controller: its buttons, the triggers never.
+		/// </summary>
+		internal static GamepadButtons HeldOn(in GamepadSample pad, bool gameCube)
+		{
+			GamepadSample own = pad.Unmapped();
+			GamepadButtons held = own.Buttons;
+			if (own.ActionMapped || gameCube) // tp1-relink-mapped
+			{
+				held &= ~Gesture; // tp1-relink-z
+				if (own.LeftTriggerSwitch || own.LeftTrigger >= TriggerHeld)
+					held |= GamepadButtons.LeftShoulder;
+				if (own.RightTriggerSwitch || own.RightTrigger >= TriggerHeld)
+					held |= GamepadButtons.RightShoulder;
+			}
+			return held;
+		}
+
 		/// <summary>Every index of a linked device, as bits: nobody else reads them.</summary>
 		public int TakenSlots(IPadDeviceView view)
 		{
@@ -151,7 +174,7 @@ namespace MeleeTerraria.Common.Input
 
 		/// <summary>
 		/// Once per tick while the match runs: the explicit link of the one player without a controller, the change for the notice
-		/// (<paramref name="port"/>: whose), and the end of a linking hold. <paramref name="held"/>: the buttons of controllers 0..3.
+		/// (<paramref name="port"/>: whose), and the end of a linking hold. <paramref name="held"/>: <see cref="HeldOn"/> of every controller.
 		/// </summary>
 		public Change Step(IPadDeviceView view, GamepadButtons[] held, out int port)
 		{

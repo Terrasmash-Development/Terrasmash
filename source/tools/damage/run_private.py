@@ -341,6 +341,11 @@ def main():
         # state / stocks not reset (or refilled) between rounds, the boss times lost, the results panel paging only Melee's three pages, and a
         # lost run shown as a winner.
         ("round-go-gate", BOSS_SUITE, "Common/BossRush/EncounterDirector.cs", "if (input.ReadyRunning && Tick - _phaseSince < CountdownMaxTicks)", "if (false && input.ReadyRunning && Tick - _phaseSince < CountdownMaxTicks)"),
+        # astra-b1: the "next round" key with every fighter down ends the run as won
+        ("round-skip-down", BOSS_SUITE, "Common/BossRush/EncounterDirector.cs", "if (_skipPending && !_allDown)", "if (_skipPending)"),
+        # astra-r2: a skip that waited goes on to the next round / a tick without a reading answers it
+        ("round-skip-carried", BOSS_SUITE, "Common/BossRush/EncounterDirector.cs", "_skipPending = false; // skip-own-round", "// skip-own-round"),
+        ("round-skip-unknown", BOSS_SUITE, "Common/BossRush/EncounterDirector.cs", "if (input.PlayersKnown) // skip-known", "// skip-known"),
         ("round-retry", BOSS_SUITE, "Common/BossRush/EncounterDirector.cs", "bool newRound = !_startCountdownStage && _retries == 0;", "bool newRound = !_startCountdownStage;"),
         ("round-first-boss", BOSS_SUITE, "Common/BossRush/EncounterDirector.cs", "if (!input.ReadyRunning && Tick - _phaseSince < StagePauseTicks)", "if (Tick - _phaseSince < StagePauseTicks)"),
         ("round-record-end", BOSS_SUITE, "Common/BossRush/EncounterDirector.cs", "won.EndTick = Tick;", "won.EndTick = -1;"),
@@ -1034,6 +1039,9 @@ def main():
         # no-xbox / no-key drop one of the two buttons. noon / midnight write the wrong hour. no-apply writes nothing.
         # boss offers the choice on Boss Rush and takes it off Stock. no-restore gives back the match clock.
         # nolabel draws the stage name where the time label goes. gap puts the label on top of the name. hint drops the control.
+        # astra-m4: a controller with a saved mapping: its own buttons lost, and a joystick only the mapping reads left without back or stage
+        ("stage-unmapped", "stage", "Common/Input/GamepadSample.cs", "=> !Physical.Known ? this :", "=> Connected || !Physical.Known ? this :"),
+        ("stage-actions", "stage", "Common/Terrasmash/StageSelectSession.cs", "bool actions = raw.ActionMapped && !raw.GameCubeTriggerUnits; // stage-actions", "bool actions = false; // stage-actions"),
         ("tod-stuck", "stage", "Common/Terrasmash/StageSelectSession.cs", "Day = !Day;", "Day = Day;"),
         ("tod-default-night", "stage", "Common/Terrasmash/StageSelectSession.cs", "public bool Day = true;", "public bool Day = false;"),
         ("tod-level", "stage", "Common/Terrasmash/StageSelectSession.cs", "input.ToggleTime && !_prevTime", "input.ToggleTime"),

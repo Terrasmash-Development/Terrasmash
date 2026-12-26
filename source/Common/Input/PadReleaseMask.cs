@@ -6,6 +6,8 @@ namespace MeleeTerraria.Common.Input
 	/// <summary>
 	/// Keeps a press made in Terraria's options window off the fighter. The window closes on a PRESS (B and Y, A on "Close Menu", or
 	/// whatever the player bound to a click), so the button is still down on the fighter's next step, which would read it as a new one.
+	/// The mod's pause menu and the stage select wait for the buttons THEY read (the controller's own); what a saved mapping makes of another
+	/// one is hidden here too.
 	///
 	/// When the window closes every controller is armed. On the next step, the inputs that are down and have not been down without a break
 	/// since the step before the window opened are hidden until each is let go. An input held since before the pause (a shield, a charge)
@@ -27,8 +29,8 @@ namespace MeleeTerraria.Common.Input
 			public static Inputs Of(in GamepadSample s) => new()
 			{
 				Buttons = s.Buttons,
-				Left = s.LeftTrigger > TriggerHeld,
-				Right = s.RightTrigger > TriggerHeld,
+				Left = s.LeftTrigger > TriggerHeld || s.LeftTriggerSwitch,
+				Right = s.RightTrigger > TriggerHeld || s.RightTriggerSwitch,
 			};
 		}
 
@@ -90,9 +92,15 @@ namespace MeleeTerraria.Common.Input
 			GamepadSample o = sample;
 			o.Buttons &= ~hidden.Buttons; // pp-hide
 			if (hidden.Left)
+			{
 				o.LeftTrigger = 0f;
+				o.LeftTriggerSwitch = false; // pp-switch
+			}
 			if (hidden.Right)
+			{
 				o.RightTrigger = 0f;
+				o.RightTriggerSwitch = false;
+			}
 			return o;
 		}
 	}
