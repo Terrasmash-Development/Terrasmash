@@ -109,7 +109,7 @@ namespace MeleeTerraria.Common.Engine
 
 		/// <summary>
 		/// Boss Rush, Stock, Time and Stamina show a match end. A give-up there ends the run
-		/// and drops a re-entry that was already requested. TERRASMASH! has no match end.
+		/// and drops a re-entry that was already requested. Terrasmash has no match end.
 		/// </summary>
 		public static bool EndScreenCancelsReentry(bool hasMatchEnd) => hasMatchEnd; // g72c-end
 

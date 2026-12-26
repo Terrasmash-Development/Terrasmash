@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TML>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TML><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn></PropertyGroup>
+<ItemGroup>
+<Compile Include="PadFacesTests.cs"/>
+<Compile Include="../../Common/Input/GamepadSample.cs"/>
+<Compile Include="../../Common/Input/GamepadMapping.cs"/>
+<Compile Include="../../Common/Input/MeleePad.cs"/>
+<Compile Include="../../Common/Input/PadFaces.cs"/>
+<Compile Include="../../Common/Input/PadFacesOptions.cs"/>
+<Compile Include="../../Common/Input/PadIdentity.cs"/>
+<Compile Include="../../Common/Input/PadDevices.cs"/>
+<Compile Include="../../Common/Input/XInputNative.cs"/>
+<Compile Include="../../Common/Input/MeleeGamepads.cs"/>
+<Compile Include="../../Common/Input/GameCubeUsbPad.cs"/>
+<Compile Include="../../Common/Input/SdlControllerInventory.cs"/>
+<Compile Include="../../Common/Input/ControllerProfiles.cs"/>
+<Compile Include="../../Common/Input/ControllerSetupDevice.cs"/>
+<Compile Include="../../Common/Input/Wup028Reader.cs"/>
+<Compile Include="../../Common/Input/WinUsbGameCubeSource.cs"/>
+<!-- MeleeGamepads.cs names FNA's types; the suite drives it through a fake source and fake identities -->
+<Reference Include="FNA"><HintPath>$(TML)/Libraries/FNA/1.0.0/FNA.dll</HintPath><Private>true</Private></Reference>
+</ItemGroup>
+</Project>

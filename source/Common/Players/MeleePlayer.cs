@@ -16,6 +16,7 @@ using MeleeTerraria.Common.Terrasmash;
 using MeleeTerraria.Common.Physics;
 using MeleeTerraria.Common.Moves;
 using MeleeTerraria.Common.Rendering;
+using MeleeTerraria.Common.UI.Css;
 
 namespace MeleeTerraria.Common.Players
 {
@@ -181,7 +182,7 @@ namespace MeleeTerraria.Common.Players
 			tag["fighter"] = SelectedFighterName;
 			tag["meleeMode"] = MeleeModeActive;
 			tag["engineFighter"] = EngineFighter;
-			tag["terrarianSelected"] = TerrarianSelected;
+			tag["terrarianSelected"] = _visit.Saved(TerrarianSelected); // tv-save
 		}
 
 		public override void LoadData(TagCompound tag)
@@ -217,7 +218,9 @@ namespace MeleeTerraria.Common.Players
 			// stays available on the K keybind and nothing opens it automatically.
 			SelectedFighterName = "Mario";
 			ResetFighterState();
+			TerrarianSelected = _visit.Enter(TerrarianSelected, Main.netMode == NetmodeID.SinglePlayer); // tv-enter
 			MeleeModeActive = !TerrarianSelected;
+			_tellMultiplayer = _visit.Active; // tv-tell-later: a client enters with the menu still up, and Terraria empties the chat as it closes
 			// The native engine creates the saved pick (Mario if none); the lab's MELEE_FIGHTER still wins over it.
 			if (MeleeModeActive)
 				EngineDriver.SelectFighter(MeleeRoster.ByName(EngineFighter).Css);
@@ -225,6 +228,11 @@ namespace MeleeTerraria.Common.Players
 
 		public override void PreUpdate()
 		{
+			if (_tellMultiplayer && !Terraria.Main.gameMenu && Player.whoAmI == Terraria.Main.myPlayer) // tv-tell
+			{
+				_tellMultiplayer = false;
+				TellVisit(TerrarianVisit.MultiplayerNotice);
+			}
 			// The select screens do not pause Terraria, so the player would stand there
 			// defenceless while choosing. Found the hard way: a zombie killed the test run.
 			// Stage select shares the return: EngineDriver.PreUpdate must not read this pad or step.
@@ -248,6 +256,8 @@ namespace MeleeTerraria.Common.Players
 			{
 				Movement.Release();
 				Attack.Cancel();
+				// Engine partners do not wait for him (lote GG). A death is not this: the death rule answers it first.
+				if (EngineConfig.Enabled && !Player.dead) EngineDriver.HoldLocal(Player);
 				return;
 			}
 
@@ -257,6 +267,8 @@ namespace MeleeTerraria.Common.Players
 			// Native engine hook (docs/ENGINE_BRIDGE.md). Off by default: then nothing in Common/Engine runs.
 			FirstRunNotice.ShowSetupIfMissing();
 			if (EngineConfig.Enabled && EngineDriver.PreUpdate(this))
+				return;
+			if (EngineDriver.NeverPlayed && StandInForTheEngine()) // tv-engine
 				return;
 
 			// The C# engine reads generated tables. Without them it must not run on zeros.
@@ -412,6 +424,15 @@ namespace MeleeTerraria.Common.Players
 		/// </summary>
 		public override void PostUpdateRunSpeeds()
 		{
+			// After CopyInto and SetControls, before Terraria moves the player. PreUpdate is too early:
+			// CopyInto puts the pad back, and this hook is where run speed and velocity are still ours.
+			if (TerrarianPick.HoldDuringReady(TerrarianSelected, CssMatchStart.TerrarianHeld))
+			{
+				Player.velocity = Vector2.Zero;
+				MeleeMovement.SuppressHostMovement(Player);
+				return;
+			}
+
 			if (!MeleeModeActive || CharacterSelectSystem.IsOpen || HostOwnsMovement)
 				return;
 
@@ -878,6 +899,13 @@ namespace MeleeTerraria.Common.Players
 
 		public override void SetControls()
 		{
+			// CopyInto has already written the pad. Clearing here is what stops movement and item use.
+			if (TerrarianPick.HoldDuringReady(TerrarianSelected, CssMatchStart.TerrarianHeld))
+			{
+				HoldTerrarianDuringReady();
+				return;
+			}
+
 			if (!MeleeModeActive || HostOwnsMovement)
 				return;
 

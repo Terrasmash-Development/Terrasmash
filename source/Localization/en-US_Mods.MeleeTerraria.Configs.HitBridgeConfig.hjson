@@ -1,12 +1,12 @@
-# agent:config-labels -- Mod Configuration > General - Hit Bridge (Common/Combat/HitBridgeConfig.cs; docs/HIT_BRIDGE.md, I.4). U04: the technical tuning is in HitBridgeAdvancedConfig.hjson.
+# agent:config-labels -- Mod Configuration > General - Hit Bridge (Common/Combat/HitBridgeConfig.cs; docs/HIT_BRIDGE.md, I.4). U04: the technical tuning is in HitBridgeAdvancedConfig.hjson (hitbridge-options: the Expert/Master multipliers and the knockback reaction choices went there too).
 
 DisplayName: 1. General - Hit Bridge
 
 Headers: {
 	General: General
 	MeleeHitsTerraria: Melee Hits Terraria
-	ExpertMaster: Expert And Master Worlds
-	ProjectileFlinch: Incoming Hit Reactions
+	FighterMechanics: Fighter Mechanics With Enemies
+	IncomingHits: What Hurts Me And How
 }
 
 EnableHitBridge: {
@@ -27,11 +27,6 @@ BlastZonesKONormalEnemies: {
 		An enemy that walks out on its own is never KO'd. An enemy that appears outside the arena is never KO'd for being there: it has to come in first, and only leaving afterwards counts. A teleport does not count as leaving.
 		Bosses, minibosses, boss parts, the Martian Probe, town NPCs, critters and enemies that cannot be hurt are never affected. Single player only. Nothing happens without the anchor.
 		'''
-}
-
-ExperimentalExtraFighterTargeting: {
-	Label: Experimental extra fighter targeting
-	Tooltip: Off by default. When on, in a single-player world, supported Terraria enemies can select, chase and hit local human fighters on ports 2, 3 and 4. Wall of Flesh is not supported. Your real character, its save and Melee health stay in charge. Other mods are not automatically supported.
 }
 
 FighterToNpcDamageScale: {
@@ -183,65 +178,14 @@ EnableDkBury: {
 		'''
 }
 
-ExpertOutgoingDamageScale: {
-	Label: Expert Outgoing Damage Multiplier
-	Tooltip: Multiplies normalized damage once, for normal enemies, bosses and parts. Default 1 keeps HP normalization. Classic is unchanged. Journey smoothly interpolates at difficulty 1/2/3 (Classic/Expert/Master).
-}
-
-MasterOutgoingDamageScale: {
-	Label: Master Outgoing Damage Multiplier
-	Tooltip: Same as Expert, but Master takes precedence (not multiplied together). Default 1. Zero disables outgoing bridge damage at this difficulty.
-}
-
-ExpertIncomingDamageScale: {
-	Label: Expert Incoming Damage Multiplier
-	Tooltip: Provisional default 0.75. Multiplies enemy contact and projectile damage BEFORE the percent curve. Classic, terrain, lava and fighter combat are unchanged. Journey smoothly interpolates at difficulty 1/2/3 (Classic/Expert/Master).
-}
-
-MasterIncomingDamageScale: {
-	Label: Master Incoming Damage Multiplier
-	Tooltip: Provisional default 0.60, before the percent curve. Master takes precedence over Expert. Defaults soften the increase without removing it in measured examples; tune after playing.
-}
-
-EnableProjectileFlinchless: {
-	Label: Three Incoming Hit Reactions
-	Tooltip:
-		'''
-		On with Legacy choices: small non-explosive projectiles deal damage without knockback or hitstun, even from bosses and at high damage.
-		All ordinary enemies use Falco laser knockback. Bosses, minibosses, large projectiles and explosives keep normal knockback.
-		Off: all incoming hits keep the original knockback. Damage, shields and immunity stay the same.
-		Full Melee knockback while an arena anchor is placed is on by default, so ordinary enemies give full Melee knockback (strong launches at high percent) while an arena anchor is placed. Off, they keep the choice below with or without an anchor.
-		'''
-}
-
 FullMeleeKnockbackWithAnchor: {
 	Label: Full Melee knockback while an arena anchor is placed
 	Tooltip:
 		'''
 		On (default): ordinary enemies give the fighter full Melee knockback (strong launches at high percent) while an arena anchor is placed and that stock match is running (not stamina, not a menu).
-		Off: ordinary enemies keep the knockback choice below, with or without an anchor.
+		Off: ordinary enemies keep their knockback choice (Advanced - Hit Bridge), with or without an anchor.
 		Bosses, minibosses and projectiles keep their own choices. A saved "Enable knockback when Smash mode (G)" value is ignored.
 		'''
-}
-
-NormalEnemyKnockback: {
-	Label: Normal Enemy Knockback
-	Tooltip: Legacy keeps Light (Falco laser). Choose Light, Normal, High or legacy None. High currently equals Normal (TODO pending a verified Melee preset). The normal type list takes precedence. The anchor option is on by default. With that option off, a placed anchor does not change this choice. Disabling incoming reactions restores Normal.
-}
-
-BossKnockbackReaction: {
-	Label: Boss Knockback On Fighter
-	Tooltip: Legacy keeps Normal. Light uses Falco laser; None keeps damage without flinching. High currently equals Normal (TODO pending a verified Melee preset). Applies to contact, not boss projectiles. Disabling incoming reactions restores Normal.
-}
-
-MinibossKnockback: {
-	Label: Miniboss Knockback On Fighter
-	Tooltip: Legacy keeps Normal. Uses the explicit miniboss type list, including roots; size alone is not a miniboss. High currently equals Normal (TODO pending a verified Melee preset). Disabling incoming reactions restores Normal.
-}
-
-ProjectileKnockback: {
-	Label: Projectile Knockback On Fighter
-	Tooltip: Legacy keeps small vanilla projectiles flinchless and other projectiles Normal. Explicit choices replace that size rule, also for boss projectiles. Strong type overrides win over weak overrides, then this choice. High currently equals Normal (TODO pending a verified Melee preset). Disabling incoming reactions restores Normal.
 }
 
 AnyTerrariaDamageGrantsInvulnerability: {
@@ -250,7 +194,7 @@ AnyTerrariaDamageGrantsInvulnerability: {
 		'''
 		On (default): damage from any Terraria source (thorny bushes, spikes, traps, tiles, as well as enemies and projectiles) starts the same invulnerability window, one shared timer. Lava neither starts nor respects this timer; it keeps the native acid timing.
 		Off: only enemy contacts and projectiles do. CPU fighters always keep the original rule.
-		The length of the window is Terraria Hit Invulnerability (frames) in Advanced - Hit Bridge.
+		The length of the window is Terraria Hit Invulnerability (frames), below.
 		'''
 }
 
@@ -263,15 +207,6 @@ ShieldBlocksTerrariaDamage: {
 		once; then for 1 second no Terraria hit counts, however many enemies attack (spikes and lava are blocked without a cost).
 		It stops when you release the shield, it breaks, or it is on its way down: hits land as usual then.
 		Off: only Melee's own shield rule applies (spikes and lava go through it, a small shield leaves the head and feet open).
-		'''
-}
-
-FastEnemiesHurtOnContact: {
-	Label: Fast Enemies Hurt On Contact
-	Tooltip:
-		'''
-		On (default): a boss or miniboss too fast for its wind-up to be read (a dashing one such as Duke Fishron) hurts as soon as it reaches your fighter, and one that crosses your fighter between two game ticks still counts as touching it. Ordinary enemies are never affected.
-		Off: every enemy runs the full wind-up before it can hurt, as before.
 		'''
 }
 
@@ -305,4 +240,18 @@ EnableCounters: {
 		Roy's counter hits for 1.5 x the hit, Marth's for its own damage, the Toad releases its spores. A countered hit is spent and gives no invulnerability.
 		Spikes, lava and other hazards are never countered. Needs the MTB v2.47 melee_core.dll; older DLLs ignore this option. CPU fighters never counter Terraria hits.
 		'''
+}
+
+NpcHitInvulnerabilityFrames: {
+	Label: Terraria Hit Invulnerability (frames)
+	Tooltip:
+		'''
+		After a Terraria hit lands on your fighter (an enemy or boss contact, a projectile, an attack by the Terrarian in PvP, and, with Any Terraria Damage Grants Invulnerability, spikes, thorny bushes, traps and lava) you are immune to those for this long, and the model blinks.
+		One shared timer: a hit during it is ignored, never stacked. Default 120 frames is two seconds; 0 disables it. Attacks between Melee fighters keep their own rules.
+		'''
+}
+
+LavaAsHit: {
+	Label: Lava Hurts Fighter
+	Tooltip: On by default: lava hits your fighter like Melee's Brinstar acid (14% fire damage straight up, through the shield, not while intangible, again only after 30 frames in it). Terraria's lava damage and On Fire! never apply. Off: lava does nothing to your fighter.
 }

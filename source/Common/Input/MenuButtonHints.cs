@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Collections.Generic;
+using MeleeTerraria.Common.UI.Prompts;
 
 namespace MeleeTerraria.Common.Input
 {
@@ -7,6 +8,9 @@ namespace MeleeTerraria.Common.Input
 	/// On-screen button hints for the menus, named as the PHYSICAL Xbox letters of the active <see cref="ButtonMap"/>.
 	/// Melee A selects and Melee B goes back; this class says which Xbox button writes that bit. Keyboard fragments
 	/// (ENTER, ESC, Q / E) stay as written. One helper, so a layout change cannot update one screen and leave another lying.
+	/// menu-ab: every line also comes for one device (<see cref="PromptDevice"/>): Pad names only the controller's buttons, as the MENU map has them (accept
+	/// is the button printed A, back the one printed B), Keyboard only the keyboard's and the mouse's. <see cref="PromptStyle.Device"/> says which one the
+	/// screens ask for; Both (the default, the tests') is the old combined wording.
 	/// </summary>
 	public static class MenuButtonHints
 	{
@@ -21,6 +25,7 @@ namespace MeleeTerraria.Common.Input
 		/// </summary>
 		public static string Note(in ButtonMap map)
 		{
+			if (map.MenuFace != 0) return "";   // menu-ab: the menus follow the controller's printed letters, whatever the layout option says: nothing to note
 			if (map.SameAs(ButtonMap.Nintendo)) return NintendoNote;
 			if (map.SameAs(ButtonMap.GameCube)) return GameCubeNote;
 			if (map.XboxA == GameCubeButton.A && map.XboxB == GameCubeButton.B
@@ -149,27 +154,78 @@ namespace MeleeTerraria.Common.Input
 			return letter is "A" or "B" or "X" or "Y" ? letter : "START";
 		}
 
-		public static string PressStart(in ButtonMap map) => "PRESS " + Start(map);
+		/// <summary>The line and, when the map has one, its layout note three spaces after (a menu map has none).</summary>
+		static string WithNote(string line, in ButtonMap map)
+		{
+			string note = Note(map);
+			return note.Length == 0 ? line : line + "   " + note;
+		}
 
-		public static string ModeMenu(in ButtonMap map)
-			=> $"UP / DOWN: CHOOSE   LEFT / RIGHT: CHANGE   {Select(map)} / ENTER: OK   {Back(map)} / ESC: BACK   {Note(map)}";
+		/// <summary>What the line says for the accept button: the printed-A letter of the map, or ENTER for the keyboard.</summary>
+		public static string AcceptWord(in ButtonMap map) => AcceptWord(map, PromptStyle.Device);
 
-		public static string CharacterSelect(in ButtonMap map)
-			=> $"{Select(map)}: PICK   {JumpX(map)} / {JumpY(map)} (Q / E): COLOR   {Back(map)}: BACK   {Start(map)}: FIGHT   {Note(map)}";
+		public static string AcceptWord(in ButtonMap map, PromptDevice device) => device == PromptDevice.Keyboard ? "ENTER" : Select(map);
+
+		/// <summary>What the line says for the back button: the printed-B letter of the map, or ESC for the keyboard.</summary>
+		public static string BackWord(in ButtonMap map) => BackWord(map, PromptStyle.Device);
+
+		public static string BackWord(in ButtonMap map, PromptDevice device) => device == PromptDevice.Keyboard ? "ESC" : Back(map);
+
+		public static string PressStart(in ButtonMap map) => PressStart(map, PromptStyle.Device);
+
+		public static string PressStart(in ButtonMap map, PromptDevice device) => device == PromptDevice.Keyboard ? "PRESS ENTER" : "PRESS " + Start(map);
+
+		public static string ModeMenu(in ButtonMap map) => ModeMenu(map, PromptStyle.Device);
+
+		public static string ModeMenu(in ButtonMap map, PromptDevice device) => device switch
+		{
+			PromptDevice.Keyboard => "UP / DOWN: CHOOSE   LEFT / RIGHT: CHANGE   ENTER: OK   ESC: BACK",
+			PromptDevice.Pad => WithNote($"UP / DOWN: CHOOSE   LEFT / RIGHT: CHANGE   {Select(map)}: OK   {Back(map)}: BACK", map),
+			_ => WithNote($"UP / DOWN: CHOOSE   LEFT / RIGHT: CHANGE   {Select(map)} / ENTER: OK   {Back(map)} / ESC: BACK", map),
+		};
+
+		public static string CharacterSelect(in ButtonMap map) => CharacterSelect(map, PromptStyle.Device);
+
+		public static string CharacterSelect(in ButtonMap map, PromptDevice device) => device switch
+		{
+			PromptDevice.Keyboard => "X: PICK   Q / E: COLOR   Z: BACK   ENTER: FIGHT",
+			PromptDevice.Pad => WithNote($"{Select(map)}: PICK   {JumpX(map)} / {JumpY(map)}: COLOR   {Back(map)}: BACK   {Start(map)}: FIGHT", map),
+			_ => WithNote($"{Select(map)}: PICK   {JumpX(map)} / {JumpY(map)} (Q / E): COLOR   {Back(map)}: BACK   {Start(map)}: FIGHT", map),
+		};
 
 		public static string Stage(in ButtonMap map, bool several)
-			=> StageLine(map, several, JumpX(map));
+			=> StageLine(map, several, JumpX(map), PromptStyle.Device);
 
 		/// <summary>The stage line, naming <see cref="StageCycle"/> so time of day and the cycle do not share a face.</summary>
 		public static string Stage(in ButtonMap map, bool several, bool time)
-			=> StageLine(map, several, StageCycle(map, time));
+			=> StageLine(map, several, StageCycle(map, time), PromptStyle.Device);
 
-		static string StageLine(in ButtonMap map, bool several, string cycle)
-			=> $"{Select(map)}: OK   {cycle}: {(several ? "STAGE / TERRAIN" : "FINAL DESTINATION ON / OFF")}   LT / RT: ZOOM   {Back(map)}: BACK   {Note(map)}";
+		public static string Stage(in ButtonMap map, bool several, bool time, PromptDevice device)
+			=> StageLine(map, several, StageCycle(map, time), device);
+
+		/// <summary>The words of the stage line's zoom clause for a device (StageSelectSession puts the time of day and the extra zoom fragments around it).</summary>
+		public static string ZoomClause(PromptDevice device) => device == PromptDevice.Keyboard ? "WHEEL: ZOOM" : "LT / RT: ZOOM";
+
+		static string StageLine(in ButtonMap map, bool several, string cycle, PromptDevice device)
+		{
+			string what = several ? "STAGE / TERRAIN" : "FINAL DESTINATION ON / OFF";
+			return device switch
+			{
+				PromptDevice.Keyboard => $"ENTER: OK   F: {what}   {ZoomClause(device)}   Z: BACK",
+				PromptDevice.Pad => WithNote($"{Select(map)}: OK   {cycle}: {what}   {ZoomClause(device)}   {Back(map)}: BACK", map),
+				_ => WithNote($"{Select(map)}: OK   {cycle}: {what}   {ZoomClause(device)}   {Back(map)}: BACK", map),
+			};
+		}
 
 		/// <summary>Five spaces between PAGE and the Start word, as the old results line had.</summary>
-		public static string Results(in ButtonMap map)
-			=> $"{Select(map)} / {Back(map)}: PAGE     {Start(map)}: READY   {Note(map)}";
+		public static string Results(in ButtonMap map) => Results(map, PromptStyle.Device);
+
+		public static string Results(in ButtonMap map, PromptDevice device) => device switch
+		{
+			PromptDevice.Keyboard => "X / Z: PAGE     ENTER: READY",
+			PromptDevice.Pad => WithNote($"{Select(map)} / {Back(map)}: PAGE     {Start(map)}: READY", map),
+			_ => WithNote($"{Select(map)} / {Back(map)}: PAGE     {Start(map)}: READY", map),
+		};
 
 		/// <summary>
 		/// The controller's Select, the anchor button: Nintendo minus, otherwise the pad's Back/View key.
@@ -181,7 +237,27 @@ namespace MeleeTerraria.Common.Input
 			return "BACK";
 		}
 
-		public static string Anchor(in ButtonMap map)
-			=> $"{Select(map)} / ENTER: OK   {Back(map)} / ESC: NO   G / {AnchorSelect(map)}   {Note(map)}";
+		public static string Anchor(in ButtonMap map) => Anchor(map, PromptStyle.Device);
+
+		public static string Anchor(in ButtonMap map, PromptDevice device) => device switch
+		{
+			PromptDevice.Keyboard => "ENTER: OK   ESC: NO",
+			PromptDevice.Pad => WithNote($"{Select(map)}: OK   {Back(map)}: NO", map),
+			_ => WithNote($"{Select(map)} / ENTER: OK   {Back(map)} / ESC: NO   G / {AnchorSelect(map)}", map),
+		};
+
+		/// <summary>The Terrasmash pause menu's controls line; <paramref name="main"/> is the first page (no LEFT / RIGHT: its rows are not values).</summary>
+		public static string PauseMenu(in ButtonMap map, bool main) => PauseMenu(map, main, PromptStyle.Device);
+
+		public static string PauseMenu(in ButtonMap map, bool main, PromptDevice device)
+		{
+			string change = main ? "" : "LEFT / RIGHT: CHANGE   ";
+			return device switch
+			{
+				PromptDevice.Keyboard => $"UP / DOWN: CHOOSE   {change}ENTER: OK   Z: BACK   G / ESC: CLOSE",
+				PromptDevice.Pad => $"UP / DOWN: CHOOSE   {change}{Select(map)}: OK   {Back(map)}: BACK   {AnchorSelect(map)}: CLOSE",
+				_ => $"UP / DOWN: CHOOSE   {change}{Select(map)} / ENTER: OK   {Back(map)}: BACK   {AnchorSelect(map)} / G / ESC: CLOSE",
+			};
+		}
 	}
 }

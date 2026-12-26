@@ -37,8 +37,10 @@ static class SelectMenuTests
 
 	static void Default()
 	{
-		Check(MainMenuButtonDefaults.Default == MainMenuButtonBehavior.MainMenu, "default is main menu");
-		Check(MainMenuButtonBehavior.FastAnchor != MainMenuButtonDefaults.Default, "fast anchor is not the default");
+		// pause-menu: the default became Pause menu; Main menu and Fast anchor stay as values (0 and 1).
+		Check(MainMenuButtonDefaults.Default == MainMenuButtonBehavior.PauseMenu, "default is the pause menu");
+		Check(MainMenuButtonBehavior.FastAnchor != MainMenuButtonDefaults.Default && MainMenuButtonBehavior.MainMenu != MainMenuButtonDefaults.Default,
+			"fast anchor and main menu are not the default");
 	}
 
 	static void Behavior()
@@ -200,10 +202,11 @@ static class SelectMenuTests
 		Check(page.Contains("hold it to place the anchor"), "the controller layout hint says holding Select places the anchor");
 		Check(HasLine(values, "\tLabel: Fast anchor"), "one value is Fast anchor");
 		Check(HasLine(values, "\tLabel: Main menu"), "one value is Main menu");
+		Check(HasLine(values, "\tLabel: Pause menu"), "one value is Pause menu");
 		Check(!values.Contains("Place arena here") && !values.Contains("Open main menu"), "the G74 value names are gone");
 		Check(HasLine(key, "DisplayName: Fast anchor"), "the keybind is named Fast anchor");
 		Check(modes.Contains("public const Keys DefaultFastAnchorKey = Keys.Insert;"), "Fast anchor defaults to Insert");
-		Check(modes.Contains("AnchorChord.Apply(decision, Fast, Menu)"), "G, Select and the dedicated key share one apply");
+		Check(modes.Contains("AnchorChord.Apply(decision, Fast, Menu, Pause)"), "G, Select and the dedicated key share one apply");
 		Check(Count(modes, "ToggleAnchor(") == 1, "the frame toggles the anchor in one place");
 		Check(!melee.Contains("FastAnchor"), "the Fast anchor key is not a fighter key");
 		Check(Free("Insert"), "Insert is free of Terraria defaults, this mod's keys and the private debug keys");

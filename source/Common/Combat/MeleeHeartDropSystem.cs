@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Reflection;
-using Mono.Cecil;
-using Mono.Cecil.Cil;
 using MonoMod.Cil;
 using MonoMod.RuntimeDetour;
 using Terraria;
@@ -22,7 +20,6 @@ namespace MeleeTerraria.Common.Combat
 	/// </summary>
 	public sealed class MeleeHeartDropSystem : ModSystem
 	{
-		private static readonly Guid ExpectedMvid = new("033e87cd-cefe-4dc6-a1fb-e14aa938bbb2");
 		private ILHook _common, _special;
 		private Hook _simulator;
 		private static int _simulation;
@@ -48,14 +45,11 @@ namespace MeleeTerraria.Common.Combat
 				_loaded = false;
 				SuppressedSites = 0;
 				_warn = message => Mod.Logger.Warn(message);
-				if (typeof(NPC).Module.ModuleVersionId != ExpectedMvid)
-					throw new InvalidOperationException("Unsupported Terraria loot assembly");
 				MethodInfo common = typeof(NPC).GetMethod("NPCLoot_DropCommonLifeAndMana", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 				MethodInfo special = typeof(NPC).GetMethod("NPCLoot_DropHeals", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 				if (common == null || special == null) throw new MissingMethodException("Vanilla heart loot methods are missing");
-				_common = new ILHook(common, SuppressHeartSites);
-				_special = new ILHook(special, SuppressHeartSites);
-				if (SuppressedSites < 1) throw new InvalidOperationException("No vanilla heart NewItem site matched");
+				_common = new ILHook(common, il => SuppressHeartSites(il, HeartLootSites.CommonHearts));
+				_special = new ILHook(special, il => SuppressHeartSites(il, HeartLootSites.SpecialHearts));
 				On_NPC.NPCLoot += AfterLoot;
 				MethodInfo sim = typeof(LootSimulator).GetMethod("TryGettingLootFor", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 				if (sim != null) _simulator = new Hook(sim, (SimHook)DuringSimulation);
@@ -70,7 +64,6 @@ namespace MeleeTerraria.Common.Combat
 
 		public override void Unload()
 		{
-			On_NPC.NPCLoot -= AfterLoot;
 			UnloadHooks();
 			RngOverride = null;
 			_warn = null;
@@ -78,12 +71,14 @@ namespace MeleeTerraria.Common.Combat
 
 		private void UnloadHooks()
 		{
+			On_NPC.NPCLoot -= AfterLoot;
 			_common?.Dispose();
 			_special?.Dispose();
 			_simulator?.Dispose();
 			_common = _special = null;
 			_simulator = null;
 			_loaded = false;
+			SuppressedSites = 0;
 			_simulation = 0;
 		}
 
@@ -165,26 +160,18 @@ namespace MeleeTerraria.Common.Combat
 			return HostileHeartPolicy.AnyoneNeeds(people[..count]);
 		}
 
-		private static void SuppressHeartSites(ILContext il)
+		private static void SuppressHeartSites(ILContext il, int known)
 		{
+			// Thrown out of the ILHook constructor: Load then removes every hook and vanilla's hearts stay whole.
+			if (!HeartLootSites.Supported(il.Instrs, known, out int sites, out int constants))
+				throw new InvalidOperationException($"{il.Method.Name} is not the heart loot this mod knows ({sites} calls for {constants} hearts)");
 			var cursor = new ILCursor(il);
-			while (cursor.TryGotoNext(MoveType.Before, IsHeartNewItem))
+			while (cursor.TryGotoNext(MoveType.Before, HeartLootSites.IsHeartCall))
 			{
 				cursor.Remove();
 				cursor.EmitDelegate<NewItemFn>(SuppressOrKeep);
 				SuppressedSites++;
 			}
-		}
-
-		private static bool IsHeartNewItem(Instruction instruction)
-		{
-			if (instruction.OpCode != OpCodes.Call || instruction.Operand is not MethodReference method || method.Name != "NewItem")
-				return false;
-			Instruction type = instruction.Previous;
-			for (int i = 0; i < 5 && type != null; i++) type = type.Previous;
-			if (type == null) return false;
-			int immediate = type.OpCode == OpCodes.Ldc_I4_S || type.OpCode == OpCodes.Ldc_I4 ? Convert.ToInt32(type.Operand) : int.MinValue;
-			return HostileHeartPolicy.ShouldReplaceNewItem(method.FullName, immediate);
 		}
 
 		private static int SuppressOrKeep(IEntitySource source, int x, int y, int width, int height, int type, int stack, bool noBroadcast, int prefix, bool noGrabDelay, bool reverseLookup)

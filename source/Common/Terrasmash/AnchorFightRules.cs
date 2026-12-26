@@ -11,6 +11,7 @@ namespace MeleeTerraria.Common.Terrasmash
 	///  - A Terraria boss active: nothing else ends it (the fight goes on until the last player standing falls).
 	///  - No boss: Melee's own end (gm_GetFFAOutcome, as the original modes' referee CpuDummyRules.Judge): over when at most one
 	///    fighter is left standing (with teams: at most one team), any port. With two players that is the first one out.
+	///  - Everybody on one team (a cooperative party): nobody to beat, so only the first rule ends it.
 	/// THIS FILE IS TERRARIA-FREE (the synthetic tests compile it with CpuDummyRules.cs).
 	/// </summary>
 	public static class AnchorFightRules
@@ -56,7 +57,8 @@ namespace MeleeTerraria.Common.Terrasmash
 			}
 			if (teamOfSlot != null)
 			{
-				if (CpuDummyRules.AliveTeams(slots, teamOfSlot, out int team) > 1)
+				// One team alone has nobody to beat: a cooperative party, which TERRASMASH lets start (CssSession.Ready). It plays until AllOut.
+				if (TeamsPresent(slots, teamOfSlot) < 2 || CpuDummyRules.AliveTeams(slots, teamOfSlot, out int team) > 1)
 					return Verdict.Playing;
 				why = CpuDummyRules.TeamName(team) + " team is the last one standing";
 				return Verdict.LastStanding;
@@ -66,6 +68,16 @@ namespace MeleeTerraria.Common.Terrasmash
 			winnerSlot = last;
 			why = $"one fighter left standing (engine slot {last})";
 			return Verdict.LastStanding;
+		}
+
+		/// <summary>How many teams took part, the ones that are out included.</summary>
+		private static int TeamsPresent(CpuDummyRules.SlotRead[] slots, int[] teamOfSlot)
+		{
+			int mask = 0;
+			for (int i = 0; i < slots.Length && i < CpuDummyRules.Ports; i++)
+				if (slots[i].Present) // af-present
+					mask |= 1 << System.Math.Clamp(teamOfSlot[i], 0, 2);
+			return System.Numerics.BitOperations.PopCount((uint)mask);
 		}
 
 		/// <summary>The decision: <see cref="Verdict.AllOut"/> always ends; <see cref="Verdict.LastStanding"/> ends without an active boss.</summary>

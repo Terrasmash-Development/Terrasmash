@@ -85,6 +85,14 @@ namespace MeleeTerraria.Common.UI.Css
 			PhaseFrame = 0;
 		}
 
+		/// <summary>Stops the countdown; true when it had not reached the input-on frame yet (whatever GO would have started has not).</summary>
+		public bool Cut()
+		{
+			bool early = Phase == CountdownPhase.Ready;
+			Stop();
+			return early;
+		}
+
 		/// <summary>Advances one frame (call once per game tick, 60 Hz) and returns what happened on it.</summary>
 		public CountdownCue Step()
 		{

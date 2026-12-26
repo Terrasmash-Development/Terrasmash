@@ -55,6 +55,19 @@ namespace MeleeTerraria.Common.UI.Hud
 			return r;
 		}
 
+		/// <summary>The ring's radius as MagnifierPainter draws it, HUD units: the picture joint, then the root.</summary>
+		public float DrawnRadius()
+		{
+			float r = 0f;
+			foreach (Vertex v in Ring)
+			{
+				Apply(PictureJoint, v.X, v.Y, v.Z, null, null, out float jx, out float jy, out float jz);
+				Apply(Root, jx, jy, jz, null, (0f, 0f, 0f), out float x, out float y, out _);
+				r = Math.Max(r, MathF.Sqrt(x * x + y * y));
+			}
+			return r;
+		}
+
 		/// <summary>IfAll.usd, else IfAll.dat, in <paramref name="filesDir"/>; null + why when missing or unreadable.</summary>
 		public static MagnifierModel TryLoad(string filesDir, out string why)
 		{

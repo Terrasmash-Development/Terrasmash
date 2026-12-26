@@ -44,7 +44,7 @@ namespace MeleeTerraria.Common.UI.Css
 		// ControlsConfig ("1. General - Controls"). A saved value of either stays in this file (JsonExtensionData) until its
 		// page takes it once. Do not drop those keys here.
 
-		// U16: the music of fights (a match of an original Melee mode: Melee Stock / Time, Special Melee Stamina; not TERRASMASH!).
+		// U16: the music of fights (a match of an original Melee mode: Melee Stock / Time, Special Melee Stamina; not Terrasmash).
 		// The Melee menu's Custom Rules edits these (FightMusicSystem.SaveChoice); the defaults are the behaviour before U16.
 		// Terraria's boss music always wins (user decision G13/U16): no option here; the future boss rush mode has a hook
 		// (FightMusicSystem.SongBeatsBossMusic).

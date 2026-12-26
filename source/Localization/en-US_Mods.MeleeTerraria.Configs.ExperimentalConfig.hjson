@@ -1,0 +1,23 @@
+# Mod Configuration > 3. Experimental (Common/Configs/ExperimentalConfig.cs). Both options used to be on "1. General - Hit Bridge"; their saved values moved here (ConfigLegacyImport).
+
+DisplayName: 3. Experimental
+
+TerrasmashCpuEnemies: {
+	Label: Terrasmash CPUs and enemies attack each other
+	Tooltip:
+		'''
+		Off (default). On: in Terrasmash, the character select offers CPU fighters on P2-P4 (Melee's CPU AI, level set on the screen), and a CPU fighter and Terraria enemies can hit each other (attacks, items, contact and projectiles).
+		Each CPU also keeps an automatic focus on a nearby enemy, and its Fox or Falco lasers fire toward that enemy (single player only, never toward a Melee fighter). The CPU does not walk to the enemy yet. Applies when the next Terrasmash session starts.
+		Town NPCs, other players' attacks, grabs and breaking the world stay unchanged. A saved On is kept; a missing key stays Off.
+		'''
+}
+
+ExperimentalExtraFighterTargeting: {
+	Label: Extra fighter targeting
+	Tooltip: Off by default. When on, in a single-player world, supported Terraria enemies can select, chase and hit local human fighters on ports 2, 3 and 4. Wall of Flesh is not supported. Your real character, its save and Melee health stay in charge. Other mods are not automatically supported.
+}
+
+TerrarianPvpEnabled: {
+	Label: PvP with the Terrarian
+	Tooltip: Off by default. In local Terrasmash and Stock, P1 as the Terrarian can fight humans and level 1-9 CPUs. These CPUs use local pursuit controls. Respects teams and friendly fire. Requires the hit bridge. Does not enable CPU combat with enemies.
+}

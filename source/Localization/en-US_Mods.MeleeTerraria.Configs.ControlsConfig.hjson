@@ -7,7 +7,8 @@ ControllerLayout: {
 		Nintendo (default) or Xbox. The fight, every menu and the on-screen hints use this one choice.
 		Saving this page applies it at once. You do not need to restart the game or leave the world.
 		The keyboard does not change (X attacks, Z is the special, Space jumps, Q and E change color).
-		Sticks, the D-pad and the analog triggers always work the same way. One layout for every controller.
+		Sticks, the D-pad and the analog triggers always work the same way.
+		Nintendo and GameCube controllers keep their own letters whichever you pick (see the option below).
 
 		Nintendo: Xbox B (right) attacks and selects, Xbox A (bottom) is the special and goes back, Xbox Y (top) and Xbox X (left) jump and change color, LB and RB grab, LT and RT shield, Start pauses or readies, Back (Select) follows Main menu button behavior; hold it to place the anchor.
 
@@ -17,12 +18,46 @@ ControllerLayout: {
 		'''
 }
 
+NintendoControllersOwnLetters: {
+	Label: Nintendo and GameCube controllers keep their letters
+	Tooltip:
+		'''
+		On (default): a controller that says it is a Nintendo one (Switch Pro, Joy-Con, NSO pads, licensed Switch pads, an 8BitDo in Switch mode) always uses the Nintendo layout, whether Controller layout is Nintendo or Xbox: its A attacks and selects, its B is the special.
+		A GameCube controller or adapter always uses the GameCube layout (the big A attacks). This works through Steam Input too.
+		Other controllers (Xbox, PlayStation, a controller that does not say what it is) follow Controller layout.
+		Off: one layout for every controller, as before.
+		'''
+}
+
+SteamNintendoButtonLayout: {
+	Label: Steam Input uses the Nintendo button layout
+	Tooltip:
+		'''
+		Set this the same as Steam's own "Use Nintendo Button Layout" (on in Steam by default). The game cannot read that Steam setting.
+		It only matters for Nintendo and GameCube controllers that reach the game through Steam Input.
+		If you turn it off in Steam, turn this off too; otherwise their A and B swap.
+		'''
+}
+
 MainMenuButton: {
 	Label: Main menu button behavior
 	Tooltip:
 		'''
-		G and Select follow this choice.
+		G and a tap of Select follow this choice. Pause menu (the default) pauses the match and opens the Terrasmash pause menu.
+		Main menu asks, then goes back to the Terrasmash Main Menu. Fast anchor places or removes the arena at once.
 		The Fast anchor key, and holding Select, always place or remove the arena.
+		The fast anchor (this option's Fast anchor, the Fast anchor key, holding Select and the pause menu's Fast anchor) works only in Terrasmash mode.
+		'''
+}
+
+ButtonIcons: {
+	Label: Button icons
+	Tooltip:
+		'''
+		Hints that name a button or a key (the character select, the stage select, the pause menu, the anchor question, the results) show its picture.
+		Auto draws the controller you are using: Xbox for an Xbox pad (and for any pad behind Steam Input), PlayStation or Switch for a pad that says so.
+		Pick a family here if Auto guesses wrong. Off keeps the plain words (A: PICK).
+		A button the family has no picture for keeps its word. The pictures are Kenney's Input Prompts Pixel (CC0), inside the mod.
 		'''
 }
 
@@ -34,5 +69,16 @@ KeyboardMeleeFighter: {
 		Connect a controller, or turn this on, if port 1 has no controller.
 		Character select stays on the keyboard and the mouse. Inventory, chat, menus, F8, G, the Fast anchor key, Y, N and the aim keys stay too.
 		On: the fighter reads the keyboard as before (X attacks, Z is the special, Space jumps).
+		'''
+}
+
+FighterSwitches: {
+	Label: Fighters use levers and switches
+	Tooltip:
+		'''
+		On (default): near a lever, switch, timer or detonator, the left face button uses it instead of jumping.
+		That is X on an Xbox pad, Square on a PlayStation pad, Y on a Switch pad, Y on a GameCube pad, and the jump key on the keyboard.
+		A prompt shows over the mechanism when it is in reach. With nothing in reach the button jumps as usual; the other jump button always jumps.
+		Off: the button always does what the controller layout says. Pressure plates and traps still work.
 		'''
 }

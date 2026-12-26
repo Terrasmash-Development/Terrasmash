@@ -157,7 +157,8 @@ namespace MeleeTerraria.Common.Combat
 		/// The damage a hostile projectile deals a Terrarian before defense: Projectile.Damage passes Main.DamageVar(damage) * 2 to
 		/// Player.Hurt (tModLoader 1.4.4.9; the bridge receives that value in OnHurtAttempt). Without the random variation.
 		/// </summary>
-		public static int TerrariaHitDamage(int projectileDamage) => projectileDamage <= 0 ? 0 : projectileDamage * 2;
+		public static int TerrariaHitDamage(int projectileDamage, bool duel = false)   // duel: the Terrarian's own shot hits for its plain damage
+			=> projectileDamage <= 0 ? 0 : duel ? projectileDamage : projectileDamage * 2;
 
 		/// <summary>Integer damage of a hitbox: truncated, and 1 when a non-zero damage truncates to 0.</summary>
 		public static int MeleeDamageInt(float damage)

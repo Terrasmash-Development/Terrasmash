@@ -52,6 +52,7 @@ int mtbx_dmg_log0_count(void); /* core/game_fma.py tag hitacc, appended to a cop
 extern int ftColl_803C0C40[]; /* ft/ftcoll.c: the "no damage" SFX per severity (ftColl_8007925C) */
 
 void mtbx_hit_drain(HSD_GObj* gobj);
+extern int mtbgr_is_held(HSD_GObj* g); /* mtb_grab.c: a fighter holds this one */
 void mtbx_hit_group_new(Fighter* fp, HitCapsule* hit);
 
 /* ItemKind of the synthetic item: a common item outside every special case of the item-vs-fighter path --
@@ -84,20 +85,22 @@ static struct ItemAttr s_attr; /* zero: x0_78 = 0, not heavy */
 static MtbIncomingHit s_q[MTB_HIT_QUEUE_MAX];
 static int32_t s_nq;
 static uint32_t s_q_effect[MTB_HIT_QUEUE_MAX];
-static uint32_t s_pool_effect[MTB_MAX_SLOTS][MTB_HIT_POOL];
-static uint32_t s_pool_frame[MTB_MAX_SLOTS][MTB_HIT_POOL];
-static int32_t s_pool_victim[MTB_MAX_SLOTS][MTB_HIT_POOL];
+/* v2.50 r4: [slot][sub]: the main fighter and its partner (Nana) can both be hit in one step */
+static uint32_t s_pool_effect[MTB_MAX_SLOTS][2][MTB_HIT_POOL];
+static uint32_t s_pool_frame[MTB_MAX_SLOTS][2][MTB_HIT_POOL];
+static int32_t s_pool_victim[MTB_MAX_SLOTS][2][MTB_HIT_POOL];
 static uint32_t s_cur_frame;  /* the step running (valid inside HSD_GObj_RunProcs) */
 static uint32_t s_next_frame; /* the next step (= MtbFighterState.frame after the last step) */
 static int s_stepped;         /* at least one step since the creation */
 static MtbHitStats s_st;
 /* v2.22 (agent:bridge-dummies): the same counters per victim slot (mtb_read_hit_stats_slot); rollback statics too */
-static MtbHitStats s_sst[MTB_MAX_SLOTS];
-#define HIT_COUNT(slot, field)                                                                                         \
+/* v2.50 r4: [slot][sub]; mtb_read_hit_stats_slot stays the main fighter's row, mtb_read_hit_stats_sub reads either */
+static MtbHitStats s_sst[MTB_MAX_SLOTS][2];
+#define HIT_COUNT(slot, sub, field)                                                                                    \
     do {                                                                                                               \
         s_st.field++;                                                                                                  \
         if ((uint32_t) (slot) < (uint32_t) MTB_MAX_SLOTS) {                                                            \
-            s_sst[(slot)].field++;                                                                                     \
+            s_sst[(slot)][(sub) == 1].field++;                                                                         \
         }                                                                                                              \
     } while (0)
 /* v2.49 (agent:native-v249, row 63): one row per ENGINE slot, so the phantom victims of slots 4..5 have activations too
@@ -312,7 +315,7 @@ void mtbi_hit_end_step(uint32_t frame)
     /* every hit for a step that has run is gone: drained (removed by the drain) or expired */
     for (i = 0; i < s_nq; i++) {
         if (s_q[i].apply_frame < frame) {
-            HIT_COUNT(s_q[i].victim_slot, expired);
+            HIT_COUNT(s_q[i].victim_slot, s_q[i].victim_sub, expired);
             continue;
         }
         if (n != i) {
@@ -918,7 +921,7 @@ static int32_t queue_hit(const MtbIncomingHit* h, uint32_t effect)
     }
     if (h->magic != MTB_HIT_MAGIC || h->version != MTB_HITBRIDGE_VERSION || h->size != sizeof(MtbIncomingHit) ||
         h->units_id != MTB_UNITS_ID || h->reserved != 0 || h->victim_slot < 0 || h->victim_slot >= MTB_MAX_SLOTS ||
-        h->victim_sub != 0 || !finite_f(h->damage) || !(h->damage > 0.0F) || h->damage > 500.0F ||
+        h->victim_sub < 0 || h->victim_sub > 1 || !finite_f(h->damage) || !(h->damage > 0.0F) || h->damage > 500.0F ||
         h->kb_angle < 0 || h->kb_angle > 361 || h->kb_growth > 500 || h->set_kb > 500 || h->base_kb > 500 ||
         (h->element != HitElement_Normal && h->element != HitElement_Fire && h->element != HitElement_Electric && !((effect == 2 || effect == 3) && h->element == HitElement_Ice)) ||
         h->hurt_height < -1 || h->hurt_height > 2 || !finite_f(h->src_x) || !finite_f(h->src_y) ||
@@ -929,25 +932,26 @@ static int32_t queue_hit(const MtbIncomingHit* h, uint32_t effect)
         return MTB_E_HIT;
     }
     if (h->apply_frame < s_next_frame) {
-        HIT_COUNT(h->victim_slot, refused);
+        HIT_COUNT(h->victim_slot, h->victim_sub, refused);
         return MTB_E_HIT_LATE;
     }
     if (h->apply_frame > s_next_frame + MTB_HIT_MAX_AHEAD) {
-        HIT_COUNT(h->victim_slot, refused);
+        HIT_COUNT(h->victim_slot, h->victim_sub, refused);
         return MTB_E_HIT;
     }
-    g = Player_GetEntityAtIndex(h->victim_slot, 0);
+    /* v2.50 r4: sub 1 is the slot's Nana (mtb_nana.c's rule); a slot without her has no such victim */
+    g = h->victim_sub == 1 ? (HSD_GObj*) mtbn_partner(h->victim_slot) : Player_GetEntityAtIndex(h->victim_slot, 0);
     if (g == NULL || g->user_data == NULL) {
-        HIT_COUNT(h->victim_slot, refused);
+        HIT_COUNT(h->victim_slot, h->victim_sub, refused);
         return MTB_E_NO_FIGHTER;
     }
     if (s_nq >= MTB_HIT_QUEUE_MAX) {
-        HIT_COUNT(h->victim_slot, refused);
+        HIT_COUNT(h->victim_slot, h->victim_sub, refused);
         return MTB_E_HIT_QUEUE;
     }
     s_q_effect[s_nq] = effect;
     s_q[s_nq++] = *h;
-    HIT_COUNT(h->victim_slot, queued);
+    HIT_COUNT(h->victim_slot, h->victim_sub, queued);
     s_st.pending = (uint32_t) s_nq;
     return MTB_OK;
 #endif
@@ -972,26 +976,30 @@ int32_t mtbi_apply_hit_effect(const MtbIncomingHit* h, uint32_t effect)
 
 extern uint32_t mtbx_heal_life(int slot);
 typedef struct ElementReceipt { int active,slot,index; uint32_t kind,gen,life,effect; } ElementReceipt;
-/* Host NPC[200] and projectile[1000], independently for each human slot.
+/* Host NPC[200] and projectile[1000], independently for each human slot; v2.50 r4: then the same rows for the slots' partners.
  * A reused host index replaces its old generation; unresolved contacts cannot exhaust a shared pool. */
-static ElementReceipt element_receipts[MTB_MAX_SLOTS * 1200];
+#define ELEMENT_SOURCES 1200
+#define ELEMENT_ENTRY_MASK 16383u /* the entry's bits in s_q_effect / s_pool_effect, above bit 16 */
+static ElementReceipt element_receipts[MTB_MAX_SLOTS * 2 * ELEMENT_SOURCES];
+_Static_assert(MTB_MAX_SLOTS * 2 * ELEMENT_SOURCES <= ELEMENT_ENTRY_MASK + 1u, "an element receipt's index fits its tag");
 
 /* Called only on a resolved native damage path; source pointer correlates the winning event,
  * so a losing host hit never overrides a simultaneous fighter hit. All metadata is rollback data. */
 void mtbx_hit_effect_resolved(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    int i;
+    int i, sub;
     if (fp->player_idx >= MTB_MAX_SLOTS) {
         return; /* v2.49 (agent:native-v249, row 63): a phantom of an engine-only slot (4..5) is never a host hit's victim */
     }
+    sub = gobj == (HSD_GObj*) mtbn_partner(fp->player_idx) ? 1 : 0;
     for (i = 0; i < MTB_HIT_POOL; i++) {
-        if ((s_pool_effect[fp->player_idx][i] != 0) && s_pool_frame[fp->player_idx][i] == s_cur_frame &&
-            s_pool_victim[fp->player_idx][i] == fp->player_idx && fp->dmg.x1868_source == &s_pool[i].gobj) {
-            uint32_t tagged=s_pool_effect[fp->player_idx][i];
-            if(tagged & 0x100u) element_receipts[(tagged>>16)&8191u].active=0;
+        if ((s_pool_effect[fp->player_idx][sub][i] != 0) && s_pool_frame[fp->player_idx][sub][i] == s_cur_frame &&
+            s_pool_victim[fp->player_idx][sub][i] == fp->player_idx && fp->dmg.x1868_source == &s_pool[i].gobj) {
+            uint32_t tagged=s_pool_effect[fp->player_idx][sub][i];
+            if(tagged & 0x100u) element_receipts[(tagged>>16)&ELEMENT_ENTRY_MASK].active=0;
             uint32_t effect=tagged&255u;
-            s_pool_effect[fp->player_idx][i] = 0;
+            s_pool_effect[fp->player_idx][sub][i] = 0;
             if(effect==3) {
                 if(fp->motion_id != ftCo_MS_DamageIce) {
                     if(fp->dmg.kb_applied==0) { fp->x8c_kb_vel=(Vec3){0}; fp->xF0_ground_kb_vel=0; }
@@ -1229,28 +1237,28 @@ static void drain_one(Fighter* fp, const MtbIncomingHit* h, int k, uint32_t effe
         if (shield_guard_record(fp, h, vs, k, &contact)) {
             s_st.shield_recorded++;
             if ((uint32_t) vs < (uint32_t) MTB_MAX_SLOTS) {
-                s_sst[vs].shield_recorded++;
+                s_sst[vs][h->victim_sub == 1].shield_recorded++;
             }
         }
-        HIT_COUNT(vs, shielded);
+        HIT_COUNT(vs, h->victim_sub, shielded);
         return;
     }
     if (shield_absorbs(fp, h, &contact)) {
         counter_feedback(fp, h, vs, k, &contact); /* v2.47: nothing unless MTB_VFB_COUNTER and a counter bubble */
-        HIT_COUNT(vs, shielded);
+        HIT_COUNT(vs, h->victim_sub, shielded);
         return;
     }
     if ((int) fp->x1988 == 2 || (int) fp->x198C == 2) {
-        HIT_COUNT(vs, intangible);
+        HIT_COUNT(vs, h->victim_sub, intangible);
         return;
     }
     if (n < 0) {
-        HIT_COUNT(vs, intangible);
+        HIT_COUNT(vs, h->victim_sub, intangible);
         return;
     }
     before = mtbx_dmg_log0_count();
     if (before >= MTB_HIT_POOL || k >= MTB_HIT_POOL) {
-        HIT_COUNT(vs, log_full);
+        HIT_COUNT(vs, h->victim_sub, log_full);
         return;
     }
     hurt = &fp->hurt_capsules[n];
@@ -1300,16 +1308,16 @@ static void drain_one(Fighter* fp, const MtbIncomingHit* h, int k, uint32_t effe
         fp->x2160 = lbColl_80005BB0(&s->hit, 0x7E + fp->player_idx * 2 + (u8) fp->is_sub_fighter);
     }
     if (after > before) {
-        s_pool_effect[vs][k] = effect;
-        s_pool_frame[vs][k] = s_cur_frame;
-        s_pool_victim[vs][k] = vs;
-        HIT_COUNT(vs, applied);
+        s_pool_effect[vs][h->victim_sub == 1][k] = effect;
+        s_pool_frame[vs][h->victim_sub == 1][k] = s_cur_frame;
+        s_pool_victim[vs][h->victim_sub == 1][k] = vs;
+        HIT_COUNT(vs, h->victim_sub, applied);
         s_st.last_applied_frame = s_cur_frame;
         if ((uint32_t) vs < (uint32_t) MTB_MAX_SLOTS) {
-            s_sst[vs].last_applied_frame = s_cur_frame;
+            s_sst[vs][h->victim_sub == 1].last_applied_frame = s_cur_frame;
         }
     } else {
-        HIT_COUNT(vs, invincible);
+        HIT_COUNT(vs, h->victim_sub, invincible);
     }
 }
 #endif
@@ -1318,18 +1326,26 @@ void mtbx_hit_drain(HSD_GObj* gobj)
 {
 #ifdef MTB_HITACC
     Fighter* fp;
-    int32_t i, n = 0, k = 0;
+    int32_t i, n = 0, k = 0, sub = 0;
     if ((s_nq == 0 && s_ncq == 0 && s_ndq == 0) || gobj == NULL || gobj->user_data == NULL) {
         return;
     }
     fp = GET_FIGHTER(gobj);
-    if (fp->player_idx >= MTB_MAX_SLOTS || fp->is_sub_fighter || Player_GetEntityAtIndex(fp->player_idx, 0) != gobj) {
+    if (fp->player_idx >= MTB_MAX_SLOTS) {
         return;
     }
-    if (s_ncq != 0) {
+    if (fp->is_sub_fighter || Player_GetEntityAtIndex(fp->player_idx, 0) != gobj) {
+        /* v2.50 r4: the slot's Nana drains the hits aimed at her (victim_sub 1) and nothing else: the contacts and the deflects
+         * stay the main fighter's. The inactive Zelda / Sheik (is_sub_fighter too) is no partner. */
+        if (s_nq == 0 || gobj != (HSD_GObj*) mtbn_partner(fp->player_idx)) {
+            return;
+        }
+        sub = 1;
+    }
+    if (sub == 0 && s_ncq != 0) {
         contact_drain(fp); /* v2.42: this ATTACKER's contacts of this step (its own procAttackColl) */
     }
-    if (s_ndq != 0) {
+    if (sub == 0 && s_ndq != 0) {
         deflect_drain(fp); /* v2.47: this fighter's reflects / absorbs of this step (after the game's own item sweep) */
     }
     if (s_nq == 0) {
@@ -1337,7 +1353,11 @@ void mtbx_hit_drain(HSD_GObj* gobj)
     }
     /* this victim's hits of this step, in queue order; the others stay */
     for (i = 0; i < s_nq; i++) {
-        if (s_q[i].apply_frame == s_cur_frame && s_q[i].victim_slot == (int32_t) fp->player_idx) {
+        if (s_q[i].apply_frame == s_cur_frame && s_q[i].victim_slot == (int32_t) fp->player_idx && s_q[i].victim_sub == sub) {
+            if (sub == 1 && mtbgr_is_held(gobj)) {
+                HIT_COUNT(s_q[i].victim_slot, sub, intangible); /* a held Nana takes no host hit: dropped, the host may offer it again */
+                continue;
+            }
             drain_one(fp, &s_q[i], k++, s_q_effect[i]);
             continue;
         }
@@ -1370,17 +1390,26 @@ int32_t mtbi_read_hit_stats(MtbHitStats* out)
 /* v2.22 (agent:bridge-dummies): the counters of one victim slot (mtb.h, block v2.22). PURE. */
 int32_t mtbi_read_hit_stats_slot(int32_t slot, MtbHitStats* out)
 {
+    return mtbi_read_hit_stats_sub(slot, 0, out);
+}
+
+/* v2.50 r4: the same for one entity of the slot (sub 1: Nana). A slot without her reads zeroes. PURE. */
+int32_t mtbi_read_hit_stats_sub(int32_t slot, int32_t sub, MtbHitStats* out)
+{
     int32_t i;
     uint32_t pending = 0;
     if (slot < 0 || slot >= MTB_MAX_SLOTS) {
         return MTB_E_SLOT;
     }
+    if (sub != 0 && sub != 1) {
+        return MTB_E_ARG;
+    }
     for (i = 0; i < s_nq; i++) {
-        if (s_q[i].victim_slot == slot) {
+        if (s_q[i].victim_slot == slot && s_q[i].victim_sub == sub) {
             pending++;
         }
     }
-    *out = s_sst[slot];
+    *out = s_sst[slot][sub];
     out->size = sizeof(MtbHitStats);
     out->frame = s_next_frame;
     out->pending = pending;
@@ -1414,16 +1443,25 @@ static void hurt_end(HurtCapsule* c, const Vec3* offset, const Vec3* cached, flo
 /* v2.22 (agent:bridge-dummies): the hurt capsules of slot's main fighter (mtb.h, block v2.22). PURE. */
 int32_t mtbi_read_hurtboxes(int32_t slot, MtbHurtbox* out, int32_t cap)
 {
+    return mtbi_read_hurtboxes_sub(slot, 0, out, cap);
+}
+
+/* v2.50 r4: the same for one entity of the slot (sub 1: Nana, 0 capsules without her). PURE. */
+int32_t mtbi_read_hurtboxes_sub(int32_t slot, int32_t sub, MtbHurtbox* out, int32_t cap)
+{
     HSD_GObj* g;
     Fighter* fp;
     int32_t n, i;
     if (slot < 0 || slot >= MTB_MAX_SLOTS) {
         return MTB_E_SLOT;
     }
+    if (sub != 0 && sub != 1) {
+        return MTB_E_ARG;
+    }
     if (!s_stepped) {
         return 0;
     }
-    g = Player_GetEntityAtIndex(slot, 0);
+    g = sub == 1 ? (HSD_GObj*) mtbn_partner(slot) : Player_GetEntityAtIndex(slot, 0);
     if (g == NULL || g->user_data == NULL) {
         return 0;
     }
@@ -1687,16 +1725,16 @@ void mtbi_hit_forget_slot(int32_t slot)
 int32_t mtbi_apply_elemental_hit(const MtbIncomingHit* h, uint32_t family)
 {
     if(!h || family<1 || family>2 || h->victim_slot<0 || h->victim_slot>=MTB_MAX_SLOTS ||
-       h->victim_sub!=0 || (h->source_kind!=1 && h->source_kind!=2) || h->element!=HitElement_Normal)
+       h->victim_sub<0 || h->victim_sub>1 || (h->source_kind!=1 && h->source_kind!=2) || h->element!=HitElement_Normal)
         return MTB_E_HIT;
     int count=h->source_kind==1?200:1000;
     if(h->source_index<0 || h->source_index>=count)return MTB_E_HIT;
     uint32_t life=mtbx_heal_life(h->victim_slot);
-    int entry=h->victim_slot*1200+(h->source_kind==1?0:200)+h->source_index;
+    int entry=(h->victim_slot+h->victim_sub*MTB_MAX_SLOTS)*ELEMENT_SOURCES+(h->source_kind==1?0:200)+h->source_index;
     ElementReceipt* r=&element_receipts[entry];
     int reuse=r->active && r->gen==h->source_gen && r->life==life;
     uint32_t hash=2166136261u;
-    uint32_t keys[]={h->source_kind,h->source_index,h->source_gen,(uint32_t)h->victim_slot,life,h->apply_frame};
+    uint32_t keys[]={h->source_kind,h->source_index,h->source_gen,(uint32_t)(h->victim_slot+h->victim_sub*MTB_MAX_SLOTS),life,h->apply_frame};
     for(int i=0;i<6;i++)hash=(hash^keys[i])*16777619u;
     uint32_t effect=reuse ? r->effect : hash%10u==0u?(family==1?3u:4u):0u;
     int32_t rc=mtbi_apply_hit_effect(h,effect);

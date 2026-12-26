@@ -31,16 +31,27 @@ namespace MeleeTerraria.Common.Combat
 		public const int HurtboxSize = 64;
 		public const uint HurtStale = 0x1, HurtRoot = 0x2;
 		public const int HurtIntangible = 2;
+		/// <summary>mtb.h MTB_SUB_PARTNER (NativeNana.SubPartner; this file stays free of that one).</summary>
+		public const int SubPartner = 1;
 
 		[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int StatsSlotFn(int slot, ref MtbHitStats stats);
 		[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int HurtboxesFn(int slot, [In, Out] MtbHurtbox[] buf, int cap);
 
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int StatsSubFn(int slot, int sub, ref MtbHitStats stats);
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int HurtboxesSubFn(int slot, int sub, [In, Out] MtbHurtbox[] buf, int cap);
+
 		private static StatsSlotFn _stats;
 		private static HurtboxesFn _hurt;
+		private static StatsSubFn _statsSub;
+		private static HurtboxesSubFn _hurtSub;
 		private static string _boundPath;
 
 		public static bool HasSlotStats => Bind() && _stats != null;
 		public static bool HasHurtboxes => Bind() && _hurt != null;
+
+		/// <summary>nana-hits (MTB v2.50 r4): the engine takes a hit on a slot's Nana (MtbIncomingHit.VictimSub 1) and reads her capsules and
+		/// her counters. False with any older DLL, which refuses VictimSub 1 (MTB_E_HIT): the host then never offers her one.</summary>
+		public static bool HasPartnerHits => Bind() && _statsSub != null && _hurtSub != null && _stats != null;
 
 		/// <summary>Binds once per loaded DLL. False while MeleeCore has no DLL.</summary>
 		public static bool Bind()
@@ -52,6 +63,8 @@ namespace MeleeTerraria.Common.Combat
 			_boundPath = MeleeCore.LoadedPath;
 			_stats = null;
 			_hurt = null;
+			_statsSub = null;
+			_hurtSub = null;
 			if (Marshal.SizeOf<MtbHurtbox>() != HurtboxSize || (int)Marshal.OffsetOf<MtbHurtbox>("BodyStatus") != 28
 			    || (int)Marshal.OffsetOf<MtbHurtbox>("AX") != 32 || (int)Marshal.OffsetOf<MtbHurtbox>("BX") != 44
 			    || (int)Marshal.OffsetOf<MtbHurtbox>("Radius") != 56)
@@ -63,6 +76,10 @@ namespace MeleeTerraria.Common.Combat
 				_stats = Marshal.GetDelegateForFunctionPointer<StatsSlotFn>(fs);
 			if (NativeLibrary.TryGetExport(h, "mtb_read_hurtboxes", out IntPtr fh))
 				_hurt = Marshal.GetDelegateForFunctionPointer<HurtboxesFn>(fh);
+			if (NativeLibrary.TryGetExport(h, "mtb_read_hit_stats_sub", out IntPtr fss))
+				_statsSub = Marshal.GetDelegateForFunctionPointer<StatsSubFn>(fss);
+			if (NativeLibrary.TryGetExport(h, "mtb_read_hurtboxes_sub", out IntPtr fhs))
+				_hurtSub = Marshal.GetDelegateForFunctionPointer<HurtboxesSubFn>(fhs);
 			return true;
 		}
 
@@ -77,6 +94,18 @@ namespace MeleeTerraria.Common.Combat
 
 		/// <summary>The hurt capsules of slot's fighter: how many (copies up to buf.Length), or a negative MTB code.</summary>
 		public static int ReadHurtboxes(int slot, MtbHurtbox[] buf) => MeleeCore.Hidden(slot) ? MeleeCore.E_NO_FIGHTER : MeleeCore.EnterLive() && HasHurtboxes ? _hurt(slot, buf, buf?.Length ?? 0) : MeleeCore.E_STATE;
+
+		/// <summary>nana-hits: the counters of the hits on slot's Nana (0 or a negative MTB code).</summary>
+		public static int ReadPartnerStats(int slot, out MtbHitStats stats)
+		{
+			stats = default;
+			stats.Size = HitBridgeNative.StatsSize;
+			if (MeleeCore.Hidden(slot)) return MeleeCore.E_NO_FIGHTER;
+			return MeleeCore.EnterLive() && HasPartnerHits ? _statsSub(slot, SubPartner, ref stats) : MeleeCore.E_STATE;
+		}
+
+		/// <summary>nana-hits: the hurt capsules of slot's Nana: how many (0 without her), or a negative MTB code.</summary>
+		public static int ReadPartnerHurtboxes(int slot, MtbHurtbox[] buf) => MeleeCore.Hidden(slot) ? MeleeCore.E_NO_FIGHTER : MeleeCore.EnterLive() && HasPartnerHits ? _hurtSub(slot, SubPartner, buf, buf?.Length ?? 0) : MeleeCore.E_STATE;
 	}
 
 	/// <summary>
@@ -88,15 +117,24 @@ namespace MeleeTerraria.Common.Combat
 	///  - without it (db4f89ea and older): the counters are global, so at most ONE hit is in flight for the whole engine (the
 	///    other victims' hits of that tick are "busy": not queued, not spent, offered again next tick while the contact lasts);
 	///    the victim after the last one that queued goes first next time, so no victim starves.
+	/// nana-hits: an Ice Climbers slot has a second victim, its Nana, with a brain of her own (her own spent memory, recovery window and
+	/// shield window: a hit on Popo never protects her, nor hers him). Victim indices: 0..3 the slots' main fighters, 4..7 their partners.
 	/// </summary>
 	public sealed class HitVictimSet
 	{
 		public const int Slots = HitBridgeLogic.MaxSlots;
+		/// <summary>nana-hits: every victim index, the partners' included.</summary>
+		public const int Victims = 2 * Slots;
 
-		/// <summary>Reads the counters of victim <c>slot</c>, or the global ones for slot &lt; 0. 0 = OK.</summary>
+		public static int PartnerOf(int slot) => slot + Slots;
+		public static bool IsPartner(int victim) => victim >= Slots;
+		/// <summary>The engine slot of a victim index.</summary>
+		public static int SlotOf(int victim) => victim % Slots;
+
+		/// <summary>Reads the counters of victim <c>slot</c> (a victim index), or the global ones for slot &lt; 0. 0 = OK.</summary>
 		public delegate int StatsFn(int slot, out MtbHitStats stats);
 
-		public readonly HitTickBrain[] Brains = new HitTickBrain[Slots];
+		public readonly HitTickBrain[] Brains = new HitTickBrain[Victims];
 		private int _next;
 
 		/// <summary>Flushes held back because another victim's hit held the engine (global counters only).</summary>
@@ -108,7 +146,7 @@ namespace MeleeTerraria.Common.Combat
 
 		public HitVictimSet(int npcSlots)
 		{
-			for (int v = 0; v < Slots; v++)
+			for (int v = 0; v < Victims; v++)
 				Brains[v] = new HitTickBrain(npcSlots);
 		}
 
@@ -142,6 +180,13 @@ namespace MeleeTerraria.Common.Combat
 			HeldBack = 0;
 		}
 
+		/// <summary>nana-hits: forgets everything about one slot's fighters.</summary>
+		public void ResetSlot(int slot)
+		{
+			Brains[slot].Reset();
+			Brains[PartnerOf(slot)].Reset();
+		}
+
 		public void DiscardCandidates()
 		{
 			foreach (HitTickBrain b in Brains)
@@ -160,12 +205,12 @@ namespace MeleeTerraria.Common.Combat
 		/// </summary>
 		public int Flush(uint frame, HitTickBrain.ApplyHitFn apply, StatsFn stats, bool perSlot, HitTickBrain.FlushResult[] results)
 		{
-			for (int v = 0; v < Slots; v++)
+			for (int v = 0; v < Victims; v++)
 				results[v] = default;
 			int queued = 0;
 			if (perSlot)
 			{
-				for (int v = 0; v < Slots; v++)
+				for (int v = 0; v < Victims; v++)
 				{
 					HitTickBrain b = Brains[v];
 					if (b.CandidateCount == 0)
@@ -186,9 +231,9 @@ namespace MeleeTerraria.Common.Combat
 			// Reading the field inside this loop skips the victim just after the one that queued:
 			// k moves forward while _next jumps, so that victim stays a candidate and is never marked busy.
 			int start = _next;
-			for (int k = 0; k < Slots; k++)
+			for (int k = 0; k < Victims; k++)
 			{
-				int v = (start + k) % Slots;
+				int v = (start + k) % Victims;
 				HitTickBrain b = Brains[v];
 				if (b.CandidateCount == 0)
 					continue;
@@ -204,7 +249,7 @@ namespace MeleeTerraria.Common.Combat
 				{
 					queued++;
 					held = true;
-					_next = (v + 1) % Slots;
+					_next = (v + 1) % Victims;
 				}
 			}
 			return queued;
@@ -213,11 +258,11 @@ namespace MeleeTerraria.Common.Combat
 		/// <summary>After an engine step: each victim's hit in flight gets its verdict (fates[v], None without one).</summary>
 		public void Resolve(StatsFn stats, bool perSlot, HitTickBrain.Fate[] fates, uint frame = uint.MaxValue)
 		{
-			for (int v = 0; v < Slots; v++)
+			for (int v = 0; v < Victims; v++)
 				fates[v] = HitTickBrain.Fate.None;
 			bool haveGlobal = false;
 			MtbHitStats g = default;
-			for (int v = 0; v < Slots; v++)
+			for (int v = 0; v < Victims; v++)
 			{
 				HitTickBrain b = Brains[v];
 				if (!b.InFlight)
@@ -241,7 +286,7 @@ namespace MeleeTerraria.Common.Combat
 
 	/// <summary>
 	/// The swing of a Terraria enemy against a CPU dummy: NpcSwing's port decision (Idle -> Startup 12 -> Active 5 -> Recovery
-	/// 26, engaging within 24 px of touching), one state per (enemy, dummy slot), because a dummy is not a Terraria player and
+	/// 26, engaging within 24 px of touching), one state per (enemy, victim index of <see cref="HitVictimSet"/>), because a dummy is not a Terraria player and
 	/// NpcSwing only watches the local one. Terraria's AI is not changed (enemies keep chasing players): an enemy that happens
 	/// to be next to a dummy winds up and hits it, as it would hit the local fighter. HitBridgeDummies checks at compile time
 	/// that these numbers are NpcSwing's.
@@ -258,16 +303,16 @@ namespace MeleeTerraria.Common.Combat
 
 		public DummySwing(int npcSlots)
 		{
-			_phase = new Phase[npcSlots, HitVictimSet.Slots];
-			_frame = new int[npcSlots, HitVictimSet.Slots];
+			_phase = new Phase[npcSlots, HitVictimSet.Victims];
+			_frame = new int[npcSlots, HitVictimSet.Victims];
 		}
 
 		public Phase PhaseOf(int npc, int slot)
-			=> (uint)npc < (uint)_phase.GetLength(0) && (uint)slot < (uint)HitVictimSet.Slots ? _phase[npc, slot] : Phase.Idle;
+			=> (uint)npc < (uint)_phase.GetLength(0) && (uint)slot < (uint)HitVictimSet.Victims ? _phase[npc, slot] : Phase.Idle;
 
 		public void Reset(int npc, int slot)
 		{
-			if ((uint)npc >= (uint)_phase.GetLength(0) || (uint)slot >= (uint)HitVictimSet.Slots)
+			if ((uint)npc >= (uint)_phase.GetLength(0) || (uint)slot >= (uint)HitVictimSet.Victims)
 				return;
 			_phase[npc, slot] = Phase.Idle;
 			_frame[npc, slot] = 0;
@@ -287,7 +332,7 @@ namespace MeleeTerraria.Common.Combat
 		/// </summary>
 		public void Step(int npc, int slot, bool eligible, bool inRange, bool charging = false, bool instant = false)
 		{
-			if ((uint)npc >= (uint)_phase.GetLength(0) || (uint)slot >= (uint)HitVictimSet.Slots)
+			if ((uint)npc >= (uint)_phase.GetLength(0) || (uint)slot >= (uint)HitVictimSet.Victims)
 				return;
 			if (!eligible)
 			{

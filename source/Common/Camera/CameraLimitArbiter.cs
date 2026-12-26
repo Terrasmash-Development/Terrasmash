@@ -36,7 +36,7 @@ namespace MeleeTerraria.Common.Camera
 		public bool KeepOneStanding;
 		/// <summary>agent:ans-camera (review R1 finding 3, FIX_ANS_CAMERA_R3.md point 3, the coordinator's decision): the progress
 		/// guarantee of <see cref="KeepOneStanding"/>. A hold lasts at most this many engine frames of continuous holding (120 = 2 s);
-		/// then the held candidates fall together (the tie group, or the lone last one standing). In TERRASMASH! everybody comes back
+		/// then the held candidates fall together (the tie group, or the lone last one standing). In Terrasmash everybody comes back
 		/// (LocalRespawn), so this never ends a match with no winner. Re-entering the picture or somebody standing again still ends the
 		/// hold earlier. 0 = no cap (round 2's rule, the tests' control).</summary>
 		public int MaxHoldFrames;
@@ -132,7 +132,7 @@ namespace MeleeTerraria.Common.Camera
 	///     <see cref="CameraLimitInput.OthersStanding"/>; a fighter whose accepted KO has not shown yet is already falling and does not
 	///     count), nobody falls that sample (<see cref="HeldMask"/>); they keep their seniority and the rule is evaluated again every
 	///     sample, so the tie breaks as soon as one of them has been out longer (the others came back in) or somebody is standing again.
-	///     In TERRASMASH! (the only mode this rule runs in) a KO never eliminates (LocalRespawn brings the fighter back), so "everybody
+	///     In Terrasmash (the only mode this rule runs in) a KO never eliminates (LocalRespawn brings the fighter back), so "everybody
 	///     still in the match" is everybody standing: all of them down at once would leave nobody to follow or to respawn next to.
 	///     Review R1 (finding 3): a hold never lasts for ever. After <see cref="CameraLimitRules.MaxHoldFrames"/> frames of continuous
 	///     holding (2 s) the held candidates fall together (<see cref="HoldExpired"/>), so two fighters who left on the same frame and

@@ -40,8 +40,8 @@ namespace MeleeTerraria.Common.Camera
             var v = new NativeHostView.View { Mode = 2 };
             Player p = Main.LocalPlayer;
             bool picture = TerrasmashModes.SharedPictureMode(MeleeModes.AnchorActive, CameraLimitSystem.Active, MeleeCameraSystem.TerrasmashSharedFrame) == 1;
-            if (s?.Mesh != null && p != null && p.active && p.GetModPlayer<MeleePlayer>().MeleeModeActive &&
-                EngineDriver.Active(p) && picture && !Main.gameMenu)
+            if (s?.Mesh != null && p != null && p.active && (TerrarianView.Shared(p) ||
+                (p.GetModPlayer<MeleePlayer>().MeleeModeActive && EngineDriver.Active(p))) && picture && !Main.gameMenu)
             {
                 if (TryViewRectangle(s, ref v))
                 {

@@ -40,8 +40,17 @@ internal static class Program
 		"MeleeUICursor=F8",
 	};
 
-	// F5 blast zones, F6 swordsman, F9 Dreamland: the user's private build, not this tree.
+	// F5 blast zones, F6 swordsman, F9: the user's personal debug keys. No mod default may take them.
 	private static readonly HashSet<string> PrivateDebug = new HashSet<string>(StringComparer.Ordinal) { "F5", "F6", "F9" };
+
+	// The personal debug tools (Common/Debug/TeaserDebug.cs) came into the tree with the 2026-10-22 batch merges and register
+	// exactly these two binds on those keys (diagnosed 2026-10-23: the suite was written when they were not in the tree). They may be absent
+	// (a build without the personal tools); when present each must carry its key, is exempt from the Terraria / private-debug key rules (that is
+	// what they are for), and still has to be unique among all binds.
+	private static readonly Dictionary<string, string> PrivateDebugBinds = new Dictionary<string, string>(StringComparer.Ordinal)
+	{
+		{ "DebugBlastZones", "F5" }, { "DebugSwordsman", "F6" },
+	};
 
 	// Read straight from the keyboard, not registered as ModKeybinds: CSS color (Q/E), stage-select FD toggle (F),
 	// stage-select time of day (V).
@@ -71,9 +80,11 @@ internal static class Program
 			return 1;
 		}
 		bool collide = args.Length > 1 && args[1] == "control";
+		// "control-debug": the blast zones debug bind moves onto O (the Auto Aim default); the scan must see the collision and fail.
+		bool debugCollide = args.Length > 1 && args[1] == "control-debug";
 		string common = args[0];
 		List<string> errors;
-		var binds = ParseTree(common, out errors, collide);
+		var binds = ParseTree(common, out errors, collide, debugCollide);
 		Check(errors.Count == 0, "every RegisterKeybind / Reg default resolves", string.Join(" | ", errors));
 
 		var byName = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -86,7 +97,16 @@ internal static class Program
 		Check(errors.Count == 0, "bind names are unique", string.Join(" | ", errors));
 		foreach (string name in Required)
 			Check(byName.ContainsKey(name), "scanned " + name, byName.ContainsKey(name) ? byName[name] : "missing");
-		Check(binds.Count == Required.Length, "scan found exactly the known keybinds (" + binds.Count + ")", binds.Count + " != " + Required.Length);
+		int debugPresent = 0;
+		foreach (var kv in PrivateDebugBinds)
+		{
+			if (!byName.ContainsKey(kv.Key))
+				continue;
+			debugPresent++;
+			Check(debugCollide || byName[kv.Key] == kv.Value, "personal debug bind " + kv.Key + " defaults to " + kv.Value, byName[kv.Key]);
+		}
+		int expected = Required.Length + debugPresent;
+		Check(binds.Count == expected, "scan found exactly the known keybinds (" + binds.Count + ")", binds.Count + " != " + expected);
 
 		var problems = Problems(binds);
 		Check(problems.Count == 0, "mod defaults are unique and the select key is free", string.Join(" | ", problems));
@@ -101,6 +121,20 @@ internal static class Program
 		Check(Problems(new List<(string, string)> { ("ToggleFighterSelect", "Q") }).Count > 0, "negative control: Q is the CSS color key", "checker returned nothing");
 		Check(Problems(new List<(string, string)> { ("ToggleFighterSelect", "X") }).Count > 0, "negative control: X is Melee Attack", "checker returned nothing");
 		Check(Problems(new List<(string, string)> { ("ToggleFighterSelect", "Y"), ("MeleeCStickDown", "K") }).Count == 0, "negative control: Y against K is free", "checker flagged Y");
+		// The personal debug binds: F5 / F6 / F9 are theirs, they must not share a key with each other or with a mod bind, and no other bind may take those keys.
+		Check(Problems(new List<(string, string)> { ("DebugBlastZones", "F5"), ("DebugSwordsman", "F6") }).Count == 0, "negative control: the two personal debug binds on F5 / F6 are free", "checker flagged them");
+		Check(Problems(new List<(string, string)> { ("DebugBlastZones", "F5"), ("DebugSwordsman", "F5") }).Count > 0, "negative control: two debug binds on F5 collide", "checker returned nothing");
+		Check(Problems(new List<(string, string)> { ("DebugBlastZones", "O"), ("MeleeAutoAim", "O") }).Count > 0, "negative control: a debug bind on a mod default collides", "checker returned nothing");
+		Check(Problems(new List<(string, string)> { ("PlaceArenaAnchor", "F9") }).Count > 0, "negative control: a mod bind on F9 is refused", "checker returned nothing");
+
+		// A name written Type.Name resolves against that type (two classes both declare BindName), and a static readonly Keys counts as a key constant.
+		List<string> qualErrors;
+		var qual = ParseText("class First { public const string BindName = \"Alpha\"; public static readonly Keys DefaultKey = Keys.F2;\n"
+			+ "void L() { KeybindLoader.RegisterKeybind(Mod, BindName, DefaultKey); } }\n"
+			+ "class Second { public const string BindName = \"Beta\";\n"
+			+ "void L() { KeybindLoader.RegisterKeybind(Mod, Second.BindName, Keys.H); KeybindLoader.RegisterKeybind(Mod, First.BindName, Keys.G); } }\n", out qualErrors);
+		Check(qual.Exists(b => b.Name == "Alpha" && b.Key == "F2") && qual.Exists(b => b.Name == "Beta" && b.Key == "H") && qual.Exists(b => b.Name == "Alpha" && b.Key == "G"),
+			"negative control: Type.Name and a bare name resolve against their own class", string.Join(" | ", qual.ConvertAll(b => b.Name + "=" + b.Key)) + " / " + string.Join(" | ", qualErrors));
 
 		List<string> parsedErrors;
 		var parsedClash = ParseText("KeybindLoader.RegisterKeybind(Mod, \"ToggleFighterSelect\", \"K\");\nCDown = Reg(mod, \"MeleeCStickDown\", Keys.K);\n", out parsedErrors);
@@ -119,9 +153,10 @@ internal static class Program
 			if (!byKey.TryGetValue(b.Key, out var names))
 				byKey[b.Key] = names = new List<string>();
 			names.Add(b.Name);
-			if (Vanilla.Contains(b.Key) && !AllowedVanillaOverlap.Contains(b.Name + "=" + b.Key))
+			bool personalDebug = PrivateDebugBinds.TryGetValue(b.Name, out string debugKey) && debugKey == b.Key;
+			if (!personalDebug && Vanilla.Contains(b.Key) && !AllowedVanillaOverlap.Contains(b.Name + "=" + b.Key))
 				problems.Add(b.Name + " default " + b.Key + " is a Terraria default");
-			if (PrivateDebug.Contains(b.Key))
+			if (!personalDebug && PrivateDebug.Contains(b.Key))
 				problems.Add(b.Name + " default " + b.Key + " is a private debug key (F5/F6/F9)");
 			if (HardcodedMod.Contains(b.Key))
 				problems.Add(b.Name + " default " + b.Key + " is a hard-coded mod key (Q/E/F/V)");
@@ -134,7 +169,7 @@ internal static class Program
 		return problems;
 	}
 
-	private static List<(string Name, string Key)> ParseTree(string common, out List<string> errors, bool collide)
+	private static List<(string Name, string Key)> ParseTree(string common, out List<string> errors, bool collide, bool debugCollide = false)
 	{
 		var text = new System.Text.StringBuilder();
 		foreach (string file in Directory.GetFiles(common, "*.cs", SearchOption.AllDirectories))
@@ -147,6 +182,8 @@ internal static class Program
 		// Negative control: the select default moves onto K, which MeleeCStickDown already uses.
 		if (collide)
 			body = body.Replace("const string DefaultToggleKey = \"Y\"", "const string DefaultToggleKey = \"K\"");
+		if (debugCollide)
+			body = body.Replace("BlastKeyDefault = Keys.F5", "BlastKeyDefault = Keys.O");
 		return ParseText(body, out errors);
 	}
 
@@ -158,23 +195,32 @@ internal static class Program
 		var constKeys = new Dictionary<string, string>(StringComparer.Ordinal);
 		var ambiguous = new HashSet<string>(StringComparer.Ordinal);
 		var stringConst = new Regex(@"const\s+string\s+(\w+)\s*=\s*""([^""]*)""");
-		var keysConst = new Regex(@"const\s+Keys\s+(\w+)\s*=\s*Keys\.(\w+)");
+		var keysConst = new Regex(@"(?:const|static\s+readonly)\s+Keys\s+(\w+)\s*=\s*Keys\.(\w+)");
+		var typeDecl = new Regex(@"\b(?:class|struct)\s+(\w+)");
+		string curType = null;
 		foreach (string raw in text.Split('\n'))
 		{
 			string line = CutLineComment(raw).Trim();
+			var t = typeDecl.Match(line);
+			if (t.Success)
+				curType = t.Groups[1].Value;
 			var s = stringConst.Match(line);
 			if (s.Success)
-				Note(constString, ambiguous, s.Groups[1].Value, s.Groups[2].Value);
+				Note(constString, ambiguous, s.Groups[1].Value, s.Groups[2].Value, curType);
 			var k = keysConst.Match(line);
 			if (k.Success)
-				Note(constKeys, ambiguous, k.Groups[1].Value, k.Groups[2].Value);
+				Note(constKeys, ambiguous, k.Groups[1].Value, k.Groups[2].Value, curType);
 		}
 
 		var call = new Regex(@"(?:KeybindLoader\.RegisterKeybind|\bReg)\s*\(\s*[^,]+,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)");
 		var binds = new List<(string Name, string Key)>();
+		curType = null;
 		foreach (string raw in text.Split('\n'))
 		{
 			string line = CutLineComment(raw).Trim();
+			var t = typeDecl.Match(line);
+			if (t.Success)
+				curType = t.Groups[1].Value;
 			if (Regex.IsMatch(line, @"\bModKeybind\s+Reg\s*\("))
 				continue;
 			foreach (Match m in call.Matches(line))
@@ -184,7 +230,7 @@ internal static class Program
 				// MeleeControls.Reg forwards (name, key) to RegisterKeybind. The defaults are the Reg(...) call sites.
 				if (nameTok == "name" && keyTok == "key")
 					continue;
-				if (!Resolve(nameTok, constString, ambiguous, out string name) || !ResolveKey(keyTok, constString, constKeys, ambiguous, out string key))
+				if (!Resolve(nameTok, constString, ambiguous, curType, out string name) || !ResolveKey(keyTok, constString, constKeys, ambiguous, curType, out string key))
 				{
 					errors.Add("unresolved " + nameTok + " / " + keyTok);
 					continue;
@@ -195,15 +241,37 @@ internal static class Program
 		return binds;
 	}
 
-	private static void Note(Dictionary<string, string> map, HashSet<string> ambiguous, string name, string value)
+	// A const is kept twice: under its bare name (ambiguous when two types declare it with different values) and under "Type.Name", which is what
+	// a Type.Name token, or a bare name used inside the same type, resolves against first. Two classes that both declare BindName are not ambiguous
+	// to a caller that names its class.
+	private static void Note(Dictionary<string, string> map, HashSet<string> ambiguous, string name, string value, string type)
 	{
+		if (type != null)
+			map[type + "." + name] = value;
 		if (map.TryGetValue(name, out string prior) && prior != value)
 			ambiguous.Add(name);
 		else
 			map[name] = value;
 	}
 
-	private static bool Resolve(string token, Dictionary<string, string> constString, HashSet<string> ambiguous, out string value)
+	/// <summary>The "Type.Name" a token refers to: the type written before the last dot, else the type the call sits in.</summary>
+	private static string Qualify(string token, string curType, out string id)
+	{
+		id = token;
+		string type = curType;
+		int dot = token.LastIndexOf('.');
+		if (dot >= 0)
+		{
+			id = token.Substring(dot + 1);
+			type = token.Substring(0, dot);
+			int outer = type.LastIndexOf('.');
+			if (outer >= 0)
+				type = type.Substring(outer + 1);
+		}
+		return type == null ? null : type + "." + id;
+	}
+
+	private static bool Resolve(string token, Dictionary<string, string> constString, HashSet<string> ambiguous, string curType, out string value)
 	{
 		value = null;
 		var lit = Regex.Match(token, @"^""([^""]*)""$");
@@ -212,16 +280,15 @@ internal static class Program
 			value = lit.Groups[1].Value;
 			return value.Length > 0;
 		}
-		string id = token;
-		int dot = token.LastIndexOf('.');
-		if (dot >= 0)
-			id = token.Substring(dot + 1);
+		string qualified = Qualify(token, curType, out string id);
+		if (qualified != null && constString.TryGetValue(qualified, out value))
+			return true;
 		if (ambiguous.Contains(id) || !constString.TryGetValue(id, out value))
 			return false;
 		return true;
 	}
 
-	private static bool ResolveKey(string token, Dictionary<string, string> constString, Dictionary<string, string> constKeys, HashSet<string> ambiguous, out string value)
+	private static bool ResolveKey(string token, Dictionary<string, string> constString, Dictionary<string, string> constKeys, HashSet<string> ambiguous, string curType, out string value)
 	{
 		var keys = Regex.Match(token, @"^Keys\.(\w+)$");
 		if (keys.Success)
@@ -229,12 +296,11 @@ internal static class Program
 			value = keys.Groups[1].Value;
 			return true;
 		}
-		if (Resolve(token, constString, ambiguous, out value))
+		if (Resolve(token, constString, ambiguous, curType, out value))
 			return true;
-		string id = token;
-		int dot = token.LastIndexOf('.');
-		if (dot >= 0)
-			id = token.Substring(dot + 1);
+		string qualified = Qualify(token, curType, out string id);
+		if (qualified != null && constKeys.TryGetValue(qualified, out value))
+			return true;
 		if (!ambiguous.Contains(id) && constKeys.TryGetValue(id, out value))
 			return true;
 		value = null;

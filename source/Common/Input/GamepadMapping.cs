@@ -51,6 +51,19 @@ namespace MeleeTerraria.Common.Input
 		public GameCubeButton LeftStickClick, RightStickClick, Back, Start;
 
 		/// <summary>
+		/// The layout is an explicit choice by position (the GameCube/Dolphin or the Custom preset: <see cref="For"/>), so it applies to
+		/// every controller, a Nintendo one too, whatever buttons it holds (a Custom equal to Nintendo or Xbox stays Custom: Sol's review
+		/// of 2026-10-23). Not part of <see cref="SameAs"/>, which compares the buttons only.
+		/// </summary>
+		public bool Explicit;
+
+		/// <summary>
+		/// menu-ab: 0 for the layout of the fight; otherwise a map the MENUS read (<see cref="MenuButtonMaps.ForMenus"/>): its faces are the controller family's
+		/// printed letters (the value is the PromptFamily), everything else the fight's. The hints name no layout for such a map.
+		/// </summary>
+		public byte MenuFace;
+
+		/// <summary>
 		/// The default (the user's choice, 2026-10-09): Smash Ultimate's Switch Pro Controller defaults by position on an
 		/// Xbox pad. SmashWiki, "Switch Pro Controller": A "Standard attacks", B "Special moves", X and Y "Jump", L and R
 		/// "Grab", ZL and ZR "Shield". The Switch's A/B/X/Y sit where the Xbox's B/A/Y/X are, and L/R/ZL/ZR where
@@ -97,11 +110,35 @@ namespace MeleeTerraria.Common.Input
 
 		public static ButtonMap For(ControllerPreset preset, in ButtonMap custom) => preset switch
 		{
-			ControllerPreset.GameCubeDolphin => GameCube,
-			ControllerPreset.Custom => custom,
+			ControllerPreset.GameCubeDolphin => Chosen(GameCube),
+			ControllerPreset.Custom => Chosen(custom), // pf-custom
 			ControllerPreset.Xbox => Xbox, // g58-for
 			_ => Nintendo,
 		};
+
+		/// <summary>
+		/// The map a controller with these printed letters uses (the user's rule, 2026-10-23: "the Nintendo layout stays as Nintendo is,
+		/// and it must not change when the option is off either"). With the Nintendo or the Xbox layout, a Nintendo controller keeps its
+		/// own letters: <see cref="Nintendo"/>, the buttons by position on a Nintendo pad, which ARE its printed letters (its A attacks).
+		/// A GameCube controller uses <see cref="GameCube"/> (its big A attacks). Whichever of the two layouts is chosen. Every other
+		/// controller (Xbox, PlayStation, one that did not say what it is) uses this map as it is, and so do the explicit GameCube/Dolphin
+		/// and Custom layouts (<see cref="Explicit"/>), which are choices by position, whatever buttons they hold.
+		/// </summary>
+		public ButtonMap ForLabels(FaceLabels labels)
+		{
+			if (labels != FaceLabels.Nintendo && labels != FaceLabels.GameCube)
+				return this;
+			if (Explicit) // pf-explicit
+				return this;
+			return labels == FaceLabels.GameCube ? GameCube : Nintendo;
+		}
+
+		/// <summary>The same buttons, marked as an explicit choice.</summary>
+		private static ButtonMap Chosen(ButtonMap map)
+		{
+			map.Explicit = true;
+			return map;
+		}
 
 		public bool SameAs(in ButtonMap o)
 			=> XboxA == o.XboxA && XboxB == o.XboxB && XboxX == o.XboxX && XboxY == o.XboxY
@@ -175,19 +212,23 @@ namespace MeleeTerraria.Common.Input
 		/// <summary>One controller read -> the raw GameCube pad, with the default layout.</summary>
 		public static MeleePad ToMeleePad(in GamepadSample s) => ToMeleePad(s, ButtonMap.Default);
 
-		/// <summary>One controller read -> the raw GameCube pad. A disconnected controller is a neutral pad.</summary>
-		public static MeleePad ToMeleePad(in GamepadSample s, in ButtonMap map)
+		/// <summary>
+		/// One controller read -> the raw GameCube pad. A disconnected controller is a neutral pad. A Nintendo or GameCube controller
+		/// keeps its own letters (<see cref="ButtonMap.ForLabels"/>); every other one uses <paramref name="layout"/>.
+		/// </summary>
+		public static MeleePad ToMeleePad(in GamepadSample s, in ButtonMap layout)
 		{
 			var pad = new MeleePad();
 			if (!s.Connected)
 				return pad;
+			ButtonMap map = s.ActionMapped ? ButtonMap.GameCube : layout.ForLabels(s.Labels); // pf-for-labels
 
-			pad.StickX = StickToRaw(s.LeftX);
-			pad.StickY = StickToRaw(s.LeftY);
-			pad.CStickX = StickToRaw(s.RightX);
-			pad.CStickY = StickToRaw(s.RightY);
-			pad.TriggerL = TriggerToRaw(s.LeftTrigger);
-			pad.TriggerR = TriggerToRaw(s.RightTrigger);
+			pad.StickX = SampleStick(s.LeftX, s.GameCubeStickUnits);
+			pad.StickY = SampleStick(s.LeftY, s.GameCubeStickUnits);
+			pad.CStickX = SampleStick(s.RightX, s.GameCubeStickUnits);
+			pad.CStickY = SampleStick(s.RightY, s.GameCubeStickUnits);
+			pad.TriggerL = s.GameCubeTriggerUnits ? (int)MathF.Round(s.LeftTrigger * TriggerScale) : TriggerToRaw(s.LeftTrigger);
+			pad.TriggerR = s.GameCubeTriggerUnits ? (int)MathF.Round(s.RightTrigger * TriggerScale) : TriggerToRaw(s.RightTrigger);
 
 			PadButton b = PadButton.None;
 			if (s.Held(GamepadButtons.A)) b |= Bit(map.XboxA);
@@ -196,8 +237,8 @@ namespace MeleeTerraria.Common.Input
 			if (s.Held(GamepadButtons.Y)) b |= Bit(map.XboxY);
 			if (s.Held(GamepadButtons.LeftShoulder)) b |= Bit(map.LeftBumper);
 			if (s.Held(GamepadButtons.RightShoulder)) b |= Bit(map.RightBumper);
-			if (s.LeftTrigger >= TriggerClick) b |= Bit(map.LeftTriggerFull);
-			if (s.RightTrigger >= TriggerClick) b |= Bit(map.RightTriggerFull);
+			if (s.HasTriggerSwitches ? s.LeftTriggerSwitch : s.LeftTrigger >= TriggerClick) b |= Bit(map.LeftTriggerFull);
+			if (s.HasTriggerSwitches ? s.RightTriggerSwitch : s.RightTrigger >= TriggerClick) b |= Bit(map.RightTriggerFull);
 			if (s.Held(GamepadButtons.LeftStick)) b |= Bit(map.LeftStickClick);
 			if (s.Held(GamepadButtons.RightStick)) b |= Bit(map.RightStickClick);
 			if (s.Held(GamepadButtons.Back)) b |= Bit(map.Back);
@@ -209,6 +250,9 @@ namespace MeleeTerraria.Common.Input
 			pad.Buttons = b;
 			return pad;
 		}
+
+		private static int SampleStick(float axis, bool gameCubeUnits)
+			=> gameCubeUnits ? (int)MathF.Round(axis * StickScale) : StickToRaw(axis);
 
 		/// <summary>The hardware bit of a GameCube button (PAD_BUTTON_*), or none.</summary>
 		public static PadButton Bit(GameCubeButton b) => b switch

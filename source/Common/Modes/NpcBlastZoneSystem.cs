@@ -5,6 +5,7 @@ using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
 using MeleeTerraria.Common.Combat;
+using MeleeTerraria.Common.Debug;
 
 namespace MeleeTerraria.Common.Modes
 {
@@ -18,7 +19,9 @@ namespace MeleeTerraria.Common.Modes
 	/// they moved, and makes the KO a normal Terraria kill: one StrikeNPC with HitInfo.InstantKill (HitEffect, checkDead,
 	/// loot, banners, OnKill, the heart policy), without adding a player interaction of its own, so the kill is credited the
 	/// way vanilla already recorded it (the fighter's own hits call PlayerInteraction through StrikeNPC). Single player only,
-	/// like the engine and the hit bridge: the anchor is local, and a client must never kill NPCs.
+	/// like the engine and the hit bridge: the anchor is local, and a client must never kill NPCs. While
+	/// <see cref="TeaserDebug.BlastZonesOff"/> is true the sample stays off, so no NPC is KO'd and the tracker forgets;
+	/// false leaves this rule as it is, and the next sample uses it again.
 	/// </summary>
 	public class NpcBlastZoneSystem : ModSystem
 	{
@@ -63,7 +66,8 @@ namespace MeleeTerraria.Common.Modes
 		{
 			bool was = Tracker.Tracking;
 			bool on = Main.netMode == NetmodeID.SinglePlayer && !Main.gameMenu && MeleeModes.AnchorActive
-			          && HitBridgeConfig.Instance?.BlastZonesKONormalEnemies == true;
+			          && HitBridgeConfig.Instance?.BlastZonesKONormalEnemies == true
+			          && !TeaserDebugRules.SuppressesNpcBlastKo(TeaserDebug.BlastZonesOff);
 			ArenaBox box = default;
 			if (on && MeleeModes.TryAnchorBox(MeleeModes.PointBlastTopLeft, MeleeModes.PointBlastBottomRight, out Rectangle r))
 				box = new ArenaBox(r.Left, r.Top, r.Right, r.Bottom);

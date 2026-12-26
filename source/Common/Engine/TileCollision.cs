@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Diagnostics;
 using MeleeTerraria.Common.Physics;
 
 namespace MeleeTerraria.Common.Engine
@@ -80,13 +82,29 @@ namespace MeleeTerraria.Common.Engine
 		public bool Sentinel;
 
 		/// <summary>
-		/// D-user-terrasmash-stepup: built with step ramps (TileCollision.StepRampsActive, TERRASMASH! only). <see cref="Ramps"/>
+		/// D-user-terrasmash-stepup: built with step ramps (TileCollision.StepRampsActive, Terrasmash only). <see cref="Ramps"/>
 		/// 1-block / half-block steps became a 45 degree floor, <see cref="Bridges"/> one-tile pits a floor from rim to rim.
 		/// <see cref="RampRegions"/>: 5 floats per ramp or bridge, world px (+Y down): surface start x, y, surface end x, y, and
 		/// the y of the old floor under it (the virtual solid between the two is what <see cref="LiftOutOfSolid"/> also lifts out of).
 		/// </summary>
 		public bool StepRamps;
 		public int Ramps, Bridges, DeferredRamps;
+		/// <summary>
+		/// 1-tile hole floors (Build's gap pass, before step ramps): <see cref="GapBridges"/> laid,
+		/// <see cref="DeferredGaps"/> waiting for a fighter to leave the hole. <see cref="GapBridgeTiles"/> is the width the
+		/// gate asked for on this build (0 = the pass was off), so a flipped gate rebuilds. The tiles stay holes.
+		/// Keys live in <see cref="RampKeys"/> with tag 8 (mirror pass 9); spans live in <see cref="RampRegions"/>.
+		/// <see cref="GapSpans"/> is one installed bridge surface (x0, y0, x1, y1, world px, +Y down) per bridge.
+		/// <see cref="DeferredGapSpans"/> is the same for holes waiting on a fighter: not floors.
+		/// </summary>
+		public int GapBridges, DeferredGaps, GapBridgeTiles;
+		public float[] GapSpans, DeferredGapSpans;
+		/// <summary>
+		/// kirby-stuck: the same bridges with their depth, 5 floats each, world px (+Y down): surface start x, y, surface end x, y, and the y
+		/// of the first blocked row under the hole (the window's bottom when it is open that far). <see cref="GapRegions"/> are the installed
+		/// bridges, <see cref="DeferredGapRegions"/> the holes waiting for a fighter to leave them. <see cref="HoleAt"/> reads both.
+		/// </summary>
+		public float[] GapRegions, DeferredGapRegions;
 		public float[] RampRegions;
 		/// <summary>Sorted keys of the steps made ramps (or bridge halves) here, world lattice: what TileCollision.Installed compares.</summary>
 		public long[] RampKeys;
@@ -111,7 +129,35 @@ namespace MeleeTerraria.Common.Engine
 			$"{RightWalls} right walls, {LeftWalls} left walls, {Slopes} slopes, {Ledges} with ledge 0x200, {OpenLinks} links -1), " +
 			$"{VertCount} vertices, {JointCount} joints; window {Width}x{Height} tiles at ({TileX},{TileY}); origin px ({OriginPxX},{OriginPxY})" +
 			(Sentinel ? $"; empty window (open sky): one sentinel floor {TileCollision.SentinelOffsetUnits} u away" : "") +
-			(StepRamps ? $"; step ramps on: {Ramps} ramps, {Bridges} bridges" + (DeferredRamps > 0 ? $", {DeferredRamps} waiting for a fighter to leave" : "") : "");
+			(StepRamps ? $"; step ramps on: {Ramps} ramps, {Bridges} bridges" + (DeferredRamps > 0 ? $", {DeferredRamps} waiting for a fighter to leave" : "") : "") +
+			// Width > 0 always names the count, including 0, so a later mesh can clear an earlier bridge. Spans are the
+			// installed floors; the waiting list is the holes that were not bridged. The lab oracle reads both.
+			(GapBridgeTiles > 0 || GapBridges + DeferredGaps > 0 ? "; " + GapBody() : "");
+
+		/// <summary>"gap bridges N [x0,y0,x1,y1]..." and, when some hole waits, ", M waiting for a fighter to leave the hole [..]": the installed floors first, the deferred ones after.</summary>
+		private string GapBody()
+			=> $"gap bridges {GapBridges}{FormatSpans(GapSpans)}" + (DeferredGaps > 0 ? $", {DeferredGaps} waiting for a fighter to leave the hole{FormatSpans(DeferredGapSpans)}" : "");
+
+		/// <summary>
+		/// The line the engine writes when this mesh becomes the collision it holds (<see cref="MeshSlot"/>, every replacement, whatever the
+		/// log cadence): always names the count, even 0, so a later mesh clears an earlier bridge in the lab analyser (labscen.py reads it
+		/// like a collision summary: "gap bridges", the brackets before "waiting for a fighter to leave the hole", and f=).
+		/// </summary>
+		public string InstallEvent(uint frame) => $"[engine] mesh installed: {GapBody()}; f={frame}";
+
+		/// <summary>Bracketed x0,y0,x1,y1 groups, invariant culture, or empty. One installed or deferred bridge surface each.</summary>
+		private static string FormatSpans(float[] spans)
+		{
+			if (spans == null || spans.Length < 4)
+				return "";
+			var c = CultureInfo.InvariantCulture;
+			var parts = new string[spans.Length / 4];
+			for (int i = 0, k = 0; i + 3 < spans.Length; i += 4, k++)
+				parts[k] = string.Format(c, " [{0},{1},{2},{3}]",
+					spans[i].ToString("0.##", c), spans[i + 1].ToString("0.##", c),
+					spans[i + 2].ToString("0.##", c), spans[i + 3].ToString("0.##", c));
+			return string.Concat(parts);
+		}
 
 		/// <summary>
 		/// If (ux, uy) (Melee units) lies strictly inside a solid of <see cref="Grid"/>, moves it straight up onto the solid's
@@ -155,6 +201,59 @@ namespace MeleeTerraria.Common.Engine
 			ux = TileCollision.PxToUnitsX(px, OriginPxX);
 			uy = TileCollision.PxToUnitsY(py + 0.01f, OriginPxY) + clearance;
 			return true;
+		}
+
+		/// <summary>
+		/// kirby-stuck: a 1-tile hole the gap pass bridges (or would, were no fighter in it): its rim surface (world px, +Y down), the y of the
+		/// first blocked row under it, and whether the bridge is installed in this mesh or waits for the fighter to leave.
+		/// </summary>
+		public readonly struct HoleSlot
+		{
+			public readonly float X0, Y0, X1, Y1, Bottom;
+			public readonly bool Installed;
+			public HoleSlot(float x0, float y0, float x1, float y1, float bottom, bool installed) { X0 = x0; Y0 = y0; X1 = x1; Y1 = y1; Bottom = bottom; Installed = installed; }
+
+			/// <summary>The y of the rim surface at world px x (the bridge's line; a half-tile rim step slopes it).</summary>
+			public float SurfaceAt(float px) => X1 > X0 ? Y0 + (Y1 - Y0) * (Math.Clamp(px, X0, X1) - X0) / (X1 - X0) : Y0;
+		}
+
+		/// <summary>
+		/// kirby-stuck: the bridgeable hole whose slot holds the point (world px): between its two rims (<paramref name="marginPx"/> of play), under the rim's
+		/// surface by more than half a pixel, above the first blocked row under the hole plus one tile (the same volume the gap pass calls "occupied"
+		/// when it defers a bridge). A point on the surface, or beside the hole, is not in it. Installed bridges first, then the waiting holes.
+		/// </summary>
+		public bool HoleAt(float px, float py, float marginPx, out HoleSlot hole)
+		{
+			hole = default;
+			return FindHole(GapRegions, true, px, py, marginPx, ref hole) || FindHole(DeferredGapRegions, false, px, py, marginPx, ref hole);
+		}
+
+		/// <summary>kirby-stuck: is this world pixel inside a solid shape of the mesh's tile grid (false outside the grid or without one: unknown is not a wall).</summary>
+		public bool SolidAtPx(float px, float py)
+		{
+			if (Grid == null)
+				return false;
+			int tx = (int)MathF.Floor(px / TileCollision.TilePx), ty = (int)MathF.Floor(py / TileCollision.TilePx);
+			int i = tx - TileX, j = ty - TileY;
+			if (i < 0 || j < 0 || i >= Width || j >= Height)
+				return false;
+			return TileCollision.InsideShape(Grid[i, j], px - tx * TileCollision.TilePx, py - ty * TileCollision.TilePx);
+		}
+
+		private static bool FindHole(float[] regions, bool installed, float px, float py, float marginPx, ref HoleSlot hole)
+		{
+			for (int r = 0; regions != null && r + 4 < regions.Length; r += 5)
+			{
+				var h = new HoleSlot(regions[r], regions[r + 1], regions[r + 2], regions[r + 3], regions[r + 4], installed);
+				if (px < h.X0 - marginPx || px > h.X1 + marginPx)
+					continue;
+				if (py > h.SurfaceAt(px) + 0.5f && py < h.Bottom + TileCollision.TilePx)
+				{
+					hole = h;
+					return true;
+				}
+			}
+			return false;
 		}
 	}
 
@@ -249,16 +348,38 @@ namespace MeleeTerraria.Common.Engine
 			public List<(float X, float Y)> KeepOut;
 			/// <summary>The collision the engine holds; null = <see cref="Installed"/>.</summary>
 			public CollisionMesh Installed;
+			/// <summary>
+			/// Bridge floor gaps up to this many tiles wide for this build; null = <see cref="GapBridgeTilesActive"/>.
+			/// 0 (and a null gate) leaves today's meshes: the bench and the old tests do not set the gate. Holes wider than
+			/// the value stay open (the game asks for 1).
+			/// </summary>
+			public int? GapBridgeTiles;
+			/// <summary>
+			/// Hole diagnostics for this build (HoleDiagPolicy.cs): called once at the end of the gap pass with what the pass decided about the holes near
+			/// the fighters (<see cref="KeepOut"/>). null = <see cref="HoleDiagHook"/>. The pass decides the same with or without it.
+			/// </summary>
+			public Action<HoleDiagBatch> HoleDiag;
+			/// <summary>With <see cref="HoleDiag"/>: report every hole near a fighter, the bridged ones too (the hole watch's replay). false = only the rejected ones.</summary>
+			public bool HoleDiagAll;
 		}
 
 		/// <summary>
 		/// D-user-terrasmash-stepup (docs/COLLISION_MELEE.md "Escalones como rampa en Terrasmash"): when true, Build turns every
 		/// 1-block or half-block step whose top goes on as a floor into a 45 degree floor (the angle of Terraria's hammered slopes),
 		/// so Melee's own floor walker carries a walking, running or dashing fighter up and down it. Set by TileCollisionStreaming
-		/// (TERRASMASH! without an arena anchor); null (the bench, the tests, the original modes) = off: the plain tile collision.
+		/// (Terrasmash without an arena anchor); null (the bench, the tests, the original modes) = off: the plain tile collision.
 		/// </summary>
 		public static Func<bool> StepRampsGate;
 		public static bool StepRampsActive => StepRampsGate != null && StepRampsGate();
+
+		/// <summary>
+		/// How many tiles wide a floor gap is bridged (docs/COLLISION_MELEE.md "Huecos de 1 tile").
+		/// TileCollisionStreaming.Load sets it to 1 for every mode that builds collision from Terraria tiles.
+		/// Null (the bench, the old tests) is 0: off, so today's hashes stay. Narrow it to Terrasmash without an
+		/// anchor by changing that one line to "() => StepRampsWanted() ? 1 : 0".
+		/// </summary>
+		public static Func<int> GapBridgeGate;
+		public static int GapBridgeTilesActive => GapBridgeGate?.Invoke() ?? 0;
 
 		/// <summary>
 		/// World px (+Y down) of every fighter's feet, refreshed each tick by TileCollisionStreaming. A step ramp whose virtual solid
@@ -273,6 +394,14 @@ namespace MeleeTerraria.Common.Engine
 
 		/// <summary>The collision the engine holds now (TileCollisionStreaming, every tick): its ramps are never deferred.</summary>
 		public static CollisionMesh Installed;
+
+		/// <summary>
+		/// Hole diagnostics (HoleDiagLog installs it; null = off: the bench and the old tests). Called at the end of a gap pass that found a hole near a
+		/// fighter (<see cref="KeepOut"/>) which it did not bridge, with the verdict of every filter. Nothing about the mesh depends on it.
+		/// </summary>
+		public static Action<HoleDiagBatch> HoleDiagHook;
+		/// <summary>How many times a hole-diagnostics sink threw (swallowed: the build goes on).</summary>
+		public static int HoleDiagErrors;
 
 		// ---------------------------------------------------------------- the shapes
 
@@ -376,6 +505,50 @@ namespace MeleeTerraria.Common.Engine
 		private const long StubKey = 1L << 40;
 
 		/// <summary>
+		/// Process-lifetime lab autotest switch, fixed at the first use of this type (after mod load, when
+		/// <c>Main.SavePath</c> is already set). True only when both lab variables are the ordinal string "1" and the
+		/// save folder is a lab save (<c>LabPaths.LabArmedFor</c>). An empty or invalid SavePath is false, so a
+		/// normal game never takes a branch that starts here. MELEE_MOD is the mod build; Terraria-free suites compile
+		/// this file without a game assembly and take the false branch.
+		/// </summary>
+		public static readonly bool LabArmed = // at-p3-inert-labarmed
+#if MELEE_MOD
+			global::MeleeTerraria.Common.Debug.LabPaths.LabArmedFor(Environment.GetEnvironmentVariable, LabSaveFull());
+#else
+			false;
+#endif
+
+#if MELEE_MOD
+		/// <summary>Full path of <c>Main.SavePath</c>. Null when it is empty or not a path.</summary>
+		static string LabSaveFull()
+		{
+			try
+			{
+				string path = Terraria.Main.SavePath;
+				if (string.IsNullOrEmpty(path))
+					return null;
+				return System.IO.Path.GetFullPath(path);
+			}
+			catch
+			{
+				return null;
+			}
+		}
+#endif
+
+		/// <summary>Lab autotest (D15). Timestamps <see cref="Build"/> only while a run is armed, and only when <see cref="LabArmed"/>.</summary>
+		public static bool PhaseArmed;
+		static long _phaseConvertTicks;
+
+		/// <summary>Milliseconds spent in <see cref="Build"/> since the last take, then cleared.</summary>
+		public static double TakePhaseConvert()
+		{
+			long t = _phaseConvertTicks;
+			_phaseConvertTicks = 0;
+			return t * 1000.0 / Stopwatch.Frequency;
+		}
+
+		/// <summary>
 		/// Builds the collision of a grid[w, h] (x right, y DOWN, as Terraria) whose cell [0, 0] is world tile
 		/// (tileX, tileY). Returns null with the reason if the result does not fit the engine's limits minus the ghost
 		/// reserve (<see cref="BuildMaxVerts"/> vertices, <see cref="BuildMaxLines"/> lines, 256 joints): the caller shrinks
@@ -385,6 +558,25 @@ namespace MeleeTerraria.Common.Engine
 			=> Build(grid, tileX, tileY, originPxX, originPxY, null, out why);
 
 		public static CollisionMesh Build(TileCell[,] grid, int tileX, int tileY, int originPxX, int originPxY, Options opt, out string why)
+		{
+			if (LabArmed) // at-p3-inert-convert
+			{
+				if (!PhaseArmed)
+					return BuildCore(grid, tileX, tileY, originPxX, originPxY, opt, out why);
+				long t0 = Stopwatch.GetTimestamp();
+				try
+				{
+					return BuildCore(grid, tileX, tileY, originPxX, originPxY, opt, out why);
+				}
+				finally
+				{
+					_phaseConvertTicks += Stopwatch.GetTimestamp() - t0;
+				}
+			}
+			return BuildCore(grid, tileX, tileY, originPxX, originPxY, opt, out why); // at-p3-inert-convert-plain
+		}
+
+		static CollisionMesh BuildCore(TileCell[,] grid, int tileX, int tileY, int originPxX, int originPxY, Options opt, out string why)
 		{
 			why = null;
 			int w = grid.GetLength(0), h = grid.GetLength(1);
@@ -512,11 +704,332 @@ namespace MeleeTerraria.Common.Engine
 				}
 			}
 
-			// ---- step ramps (D-user-terrasmash-stepup): before the contours, so the ramp is an ordinary floor piece from here on
+			// ---- 1-tile hole bridges, then step ramps. Bridges first: a rim that would become a ramp down into the hole
+			// is a floor instead, and a 1-tile step beside the hole becomes a ramp that leaves the bridge (hb-order).
 			bool stepRamps = opt?.StepRamps ?? StepRampsActive;
 			int nRamps = 0, nBridges = 0, nDeferred = 0;
 			long[] madeKeys = null;
+			int nGaps = 0, nGapDeferred = 0;
+			List<float> gapRegions = null;
+			long[] gapKeys = null;
+			var underBridge = new List<(int X0, int X1, int Y)>();
+			var deferredSpanPx = new List<float>();
+			var deferredRegionPx = new List<float>();   // kirby-stuck: the same holes with their depth (CollisionMesh.DeferredGapRegions)
+			int gapTiles = opt?.GapBridgeTiles ?? GapBridgeTilesActive;
+			bool gapBeforeRamps = true; // hb-order
+			void RunGaps()
+			{
+				if (gapTiles <= 0)
+					return;
+				gapRegions = new List<float>();
+				GapBridgePass(gapTiles, gapRegions, out nGaps, out nGapDeferred);
+			}
+			if (gapBeforeRamps)
+				RunGaps();
 			List<float> rampRegions = stepRamps ? StepRampPass(out nRamps, out nBridges, out nDeferred) : null;
+			if (!gapBeforeRamps)
+				RunGaps();
+			if (gapRegions != null && gapRegions.Count > 0)
+			{
+				rampRegions ??= new List<float>();
+				rampRegions.AddRange(gapRegions);
+				var allKeys = new List<long>(madeKeys ?? Array.Empty<long>());
+				allKeys.AddRange(gapKeys ?? Array.Empty<long>());
+				allKeys.Sort();
+				madeKeys = allKeys.ToArray();
+			}
+			// Installed bridge surfaces (the first four of each ramp-region quintuple). Deferred spans stay on deferredSpanPx.
+			float[] SurfaceSpans(List<float> regions)
+			{
+				if (regions == null || regions.Count < 5)
+					return null;
+				var spans = new float[regions.Count / 5 * 4];
+				for (int i = 0, o = 0; i + 4 < regions.Count; i += 5, o += 4)
+				{
+					spans[o] = regions[i];
+					spans[o + 1] = regions[i + 1];
+					spans[o + 2] = regions[i + 2];
+					spans[o + 3] = regions[i + 3];
+				}
+				return spans;
+			}
+
+			// A floor across a 1-tile gap of any depth, between floor ends at the same height or half a tile apart, or from
+			// a floor end to a solid face that rises past it (and the mirror: a face coming down, then the gap, then a floor).
+			// Terraria's player (20 px) never drops into a 16 px hole; Melee holds a fighter by the ECB bottom alone. The hole
+			// stays in the tiles. Wider holes are not bridged. Trim of the hole walls under the bridge ends is always on.
+			void GapBridgePass(int requested, List<float> regions, out int made, out int deferred)
+			{
+				made = deferred = 0;
+				if (requested <= 0)
+					return;
+				int maxTiles = requested; // hb-width
+				int nDef = 0;
+				bool trimHoleWalls = true; // hb-trim
+				bool deferGap = true; // hb-defer
+				bool halfTileRims = true; // hb-half
+				bool deeperThanRims = true; // hb-deeper
+				List<(float X, float Y)> keepOut = opt?.KeepOut ?? KeepOut;
+				long[] held = (opt?.Installed ?? Installed)?.RampKeys;
+				// Hole diagnostics: only a build with a sink and a fighter in the keep-out collects anything; the decisions below do not read it.
+				Action<HoleDiagBatch> hdSink = opt?.HoleDiag ?? HoleDiagHook;
+				HoleDiagCollector hd = hdSink != null && keepOut.Count > 0 ? new HoleDiagCollector(keepOut, tileX, tileY, opt?.HoleDiagAll ?? false) : null;
+				var outAt = new Dictionary<int, List<int>>();
+				var inAt = new Dictionary<int, List<int>>();
+				for (int s = 0; s < segs.Count; s++)
+				{
+					if (!outAt.TryGetValue(segs[s].P0, out var o)) outAt[segs[s].P0] = o = new List<int>(2);
+					o.Add(s);
+					if (!inAt.TryGetValue(segs[s].P1, out var e)) inAt[segs[s].P1] = e = new List<int>(2);
+					e.Add(s);
+				}
+				bool OnLattice(int x, int y) => x >= 0 && y >= 0 && x < W2 && y < H2;
+				int FloorAt(Dictionary<int, List<int>> at, int x, int y)
+				{
+					if (!OnLattice(x, y) || !at.TryGetValue(Pt(x, y), out var l)) return -1;
+					foreach (int s in l) if (segs[s].Kind == KindFloor) return s;
+					return -1;
+				}
+				bool WallAt2(Dictionary<int, List<int>> at, int x, int y, int kind)
+				{
+					if (!OnLattice(x, y) || !at.TryGetValue(Pt(x, y), out var l)) return false;
+					foreach (int s in l) if (segs[s].Kind == kind && !segs[s].Plat && segs[s].Dx == 0) return true;
+					return false;
+				}
+				// A half-tile square (top-left lattice corner qx, qy) with nothing collidable in it. Outside the grid is not free.
+				bool FreeSq(int qx, int qy)
+				{
+					if (qx < 0 || qy < 0 || qx >= 2 * w || qy >= 2 * h) return false;
+					TileCell c = grid[qx >> 1, qy >> 1];
+					return c == TileCell.Empty || (c == TileCell.HalfBlock && (qy & 1) == 0);
+				}
+				// A floor end (segEnd) or start at lattice point (lx, ly) with a platform in the tile right above it: 16 px of headroom, so no
+				// fighter stands there. Not a rim to bridge from or to (the solid cell under a platform is such a floor; first build-check run,
+				// mixed rims). A half-block top (odd ly) has its own cell's upper half empty above it.
+				bool CoveredByPlatform(int lx, int ly, bool segEnd)
+				{
+					if ((ly & 1) != 0)
+						return false;
+					int col = (segEnd ? lx - 1 : lx) >> 1, row = (ly >> 1) - 1;
+					return col >= 0 && row >= 0 && col < w && row < h && IsPlatformShape(grid[col, row]);
+				}
+				// First blocked half-square row at or under row y in half-column qx (2 * h: open to the bottom of the window).
+				int ColFloor(int qx, int y)
+				{
+					for (int r = y; r < 2 * h; r++)
+						if (!FreeSq(qx, r)) return r;
+					return 2 * h;
+				}
+				float WX(int lx) => tileX * TilePx + lx * (TilePx / 2);
+				float WY(int ly) => tileY * TilePx + ly * (TilePx / 2);
+				// Tag 8 or 9: the low bits of a ramp key are (L << 1) | dir with L <= 2, so 2..5. These do not collide.
+				long KeyOf(int x, int y, int tag) => ((long)(tileX * 2 + x) << 32) | ((long)(uint)(tileY * 2 + y) << 4) | (long)tag;
+				var usedRight = new HashSet<int>();
+				var made2 = new List<(int X0, int Y0, int X1, int Y1, bool Plat, int CellL, int CellR, long Key, int Bottom)>();
+				var keys = new List<long>();
+				int BottomOf(int x0, int x1, int y)
+				{
+					for (int r = y; r < 2 * h; r++)
+						for (int c = x0; c < x1; c++)
+							if (!FreeSq(c, r)) return r;
+					return 2 * h;
+				}
+				bool Occupied(int x0, int y0, int x1, int y1, int bottom)
+				{
+					float fx0 = WX(x0), fx1 = WX(x1), fy0 = WY(y0), fy1 = WY(y1), fb = WY(bottom) + TilePx;
+					foreach (var (px, py) in keepOut)
+					{
+						if (px <= fx0 - TilePx || px >= fx1 + TilePx) continue;
+						float cx = Math.Clamp(px, fx0, fx1), sy = fy0 + (fy1 - fy0) * (cx - fx0) / (fx1 - fx0);
+						if (py > sy + 0.5f && py < fb) return true;
+					}
+					return false;
+				}
+				void Take(int x0, int y0, int x1, int y1, bool plat, int cellL, int cellR, int tag)
+				{
+					long key = KeyOf(x0, y0, tag);
+					int bottom = BottomOf(x0, x1, Math.Max(y0, y1));
+					bool fresh = held == null || Array.BinarySearch(held, key) < 0; // hb-installed
+					if (hd != null)
+						hd.Taken(tag == 8 ? 1 : 2, x0, y0, x1, y1, bottom, fresh, deferGap && keepOut.Count > 0 && fresh && Occupied(x0, y0, x1, y1, bottom));
+					if (deferGap && keepOut.Count > 0 && fresh && Occupied(x0, y0, x1, y1, bottom))
+					{
+						nDef++;
+						deferredSpanPx.Add(WX(x0));
+						deferredSpanPx.Add(WY(y0));
+						deferredSpanPx.Add(WX(x1));
+						deferredSpanPx.Add(WY(y1));
+						deferredRegionPx.AddRange(new[] { WX(x0), WY(y0), WX(x1), WY(y1), WY(bottom) });
+						return;
+					}
+					made2.Add((x0, y0, x1, y1, plat, cellL, cellR, key, bottom));
+				}
+
+				// 1. From every floor end that drops (a solid floor whose own wall goes down, or a platform end) to the right.
+				int n0 = segs.Count;
+				for (int s = 0; s < n0; s++)
+				{
+					Seg a = segs[s];
+					if (a.Kind != KindFloor) continue;
+					int x = a.P1 % W2, y = a.P1 / W2;
+					if (FloorAt(outAt, x, y) >= 0) continue;                         // the chain goes on
+					if (CoveredByPlatform(x, y, true))                               // a platform right above this floor: not a rim
+					{
+						if (hd != null && FreeSq(x, y) && FreeSq(x + 1, y)) hd.Note(HoleWhy.LeftCovered, 1, x, y, x + 2, y, 0, 0);
+						continue;
+					}
+					bool solidL = !a.Plat;
+					if (solidL && !WallAt2(outAt, x, y, KindRightWall))              // not a drop (it meets a rising wall)
+					{
+						if (hd != null && FreeSq(x, y) && FreeSq(x + 1, y)) hd.Note(HoleWhy.LeftNoDrop, 1, x, y, x + 2, y, 0, 0);
+						continue;
+					}
+					int holeFloor = int.MaxValue;
+					for (int g = 1; g <= maxTiles; g++)
+					{
+						int qx = x + 2 * g;
+						if (qx >= W2 || !FreeSq(qx - 2, y) || !FreeSq(qx - 1, y))
+						{
+							if (hd != null && (qx >= W2 || g > 1)) hd.Note(qx >= W2 ? HoleWhy.WindowEdge : HoleWhy.HoleBlocked, 1, x, y, qx, y, 0, 0);
+							break;
+						}
+						holeFloor = Math.Min(holeFloor, Math.Min(ColFloor(qx - 2, y), ColFloor(qx - 1, y)));
+						bool slot1 = hd != null && (!FreeSq(qx, y) || !FreeSq(qx + 1, y));   // hole diagnostics: a wall on the far side, so a 1-tile slot and not a wider pit
+						bool done = false;
+						foreach (int dy in halfTileRims ? new[] { 0, -1, 1 } : new[] { 0 })
+						{
+							int yq = y + dy;
+							if (dy < 0 && (!FreeSq(qx - 2, yq) || !FreeSq(qx - 1, yq))) continue;
+							if (deeperThanRims && holeFloor <= Math.Max(y, yq))             // deeper than both rims (a half block is not a hole)
+							{
+								if (slot1) hd.Note(HoleWhy.NotDeeper, 1, x, y, qx, yq, dy, holeFloor);
+								continue;
+							}
+							int b = FloorAt(outAt, qx, yq);
+							if (b < 0 || FloorAt(inAt, qx, yq) >= 0 || usedRight.Contains(Pt(qx, yq)) || CoveredByPlatform(qx, yq, false))
+							{
+								if (slot1)
+									hd.Note(b < 0 ? (qx >= 2 * w ? HoleWhy.WindowEdge : HoleWhy.NoRightFloor) : FloorAt(inAt, qx, yq) >= 0 ? HoleWhy.RightChain : usedRight.Contains(Pt(qx, yq)) ? HoleWhy.RightUsed : HoleWhy.RightCovered, 1, x, y, qx, yq, dy, holeFloor);
+								continue;
+							}
+							bool solidR = !segs[b].Plat;
+							if (solidR && !WallAt2(inAt, qx, yq, KindLeftWall))
+							{
+								if (slot1) hd.Note(HoleWhy.RightNoDrop, 1, x, y, qx, yq, dy, holeFloor);
+								continue;
+							}
+							usedRight.Add(Pt(qx, yq));
+							// Platform only when BOTH rims are platforms. A solid rim and a platform rim is a solid floor.
+							bool bothPlatforms = !solidL && !solidR; // hb-both-plat
+							Take(x, y, qx, yq, bothPlatforms, a.Cell, segs[b].Cell, 8);
+							done = true;
+							break;
+						}
+						if (done) break;
+						// A solid face rising past the rim at qx (the hole is a slot beside a taller wall).
+						if (solidL && holeFloor > y && WallAt2(inAt, qx, y, KindLeftWall) && WallAt2(outAt, qx, y, KindLeftWall))
+						{
+							Take(x, y, qx, y, false, a.Cell, a.Cell, 8);
+							break;
+						}
+						if (slot1) hd.Note(HoleWhy.NoBridge, 1, x, y, qx, y, 0, holeFloor);   // nothing was taken for this hole: the lines above say which filter stopped each rim
+					}
+				}
+				// 2. Mirror: a solid face coming down past the rim, then a gap, then a rising floor start not used yet.
+				for (int s = 0; s < n0; s++)
+				{
+					Seg b = segs[s];
+					if (b.Kind != KindFloor || b.Plat) continue;
+					int qx = b.P0 % W2, y = b.P0 / W2;
+					if (FloorAt(inAt, qx, y) >= 0 || !WallAt2(inAt, qx, y, KindLeftWall) || usedRight.Contains(Pt(qx, y)) || CoveredByPlatform(qx, y, false))
+					{
+						// a platform right above the right rim (a rim the first pass already used is the same hole, not a rejection)
+						if (hd != null && FreeSq(qx - 2, y) && FreeSq(qx - 1, y) && FloorAt(inAt, qx, y) < 0 && WallAt2(inAt, qx, y, KindLeftWall) && !usedRight.Contains(Pt(qx, y)))
+							hd.Note(HoleWhy.RightCovered, 2, qx - 2, y, qx, y, 0, 0);
+						continue;
+					}
+					for (int g = 1; g <= maxTiles; g++)
+					{
+						int x = qx - 2 * g;
+						if (x < 0 || !FreeSq(x, y) || !FreeSq(x + 1, y))
+						{
+							if (hd != null && (x < 0 || g > 1)) hd.Note(x < 0 ? HoleWhy.WindowEdge : HoleWhy.HoleBlocked, 2, x, y, qx, y, 0, 0);
+							break;
+						}
+						bool slot2 = hd != null && (!FreeSq(x - 1, y) || !FreeSq(x - 2, y));   // hole diagnostics: a wall on the far side (the left one)
+						if (Math.Min(ColFloor(x, y), ColFloor(x + 1, y)) <= y)
+						{
+							if (slot2) hd.Note(HoleWhy.NotDeeper, 2, x, y, qx, y, 0, Math.Min(ColFloor(x, y), ColFloor(x + 1, y)));
+							break;
+						}
+						if (FloorAt(inAt, x, y) >= 0)
+						{
+							if (slot2) hd.Note(HoleWhy.LeftChain, 2, x, y, qx, y, 0, 0);
+							break;
+						}
+						if (WallAt2(inAt, x, y, KindRightWall) && WallAt2(outAt, x, y, KindRightWall))
+						{
+							usedRight.Add(Pt(qx, y));
+							Take(x, y, qx, y, false, b.Cell, b.Cell, 9);
+							break;
+						}
+						if (slot2) hd.Note(x <= 0 ? HoleWhy.WindowEdge : HoleWhy.NoLeftFace, 2, x, y, qx, y, 0, 0);   // x <= 0: the left rim is outside the window
+					}
+				}
+
+				hd?.Flush(grid, w, h, hdSink);
+				deferred = nDef;
+				if (made2.Count == 0)
+					return;
+				int nBefore = segs.Count;
+				var gone = new bool[nBefore];
+				void MarkWall(Dictionary<int, List<int>> at, int x, int y, int kind, bool atStart)
+				{
+					if (!OnLattice(x, y) || !at.TryGetValue(Pt(x, y), out var list)) return;
+					foreach (int s in list)
+					{
+						if ((uint)s >= (uint)nBefore) continue;
+						Seg g = segs[s];
+						if (g.Dx != 0 || g.Plat || g.Kind != kind) continue;
+						if ((atStart ? g.P0 : g.P1) == Pt(x, y)) gone[s] = true;
+					}
+				}
+				foreach (var t in made2)
+				{
+					// Both rim cells share a component, solid or platform, so the bridge and the two floors are one chain
+					// (one line when the material matches). A mixed rim is a solid bridge: it merges with the solid side.
+					bool joinRims = true; // hb-join
+					if (joinRims)
+						Union(t.CellL, t.CellR);
+					int len = t.X1 - t.X0;
+					if (t.Y0 == t.Y1)
+						for (int k = 0; k < len; k++) Add(t.X0 + k, t.Y0, t.X0 + k + 1, t.Y0, KindFloor, t.Plat, t.CellL);
+					else
+						Add(t.X0, t.Y0, t.X1, t.Y1, KindFloor, t.Plat, t.CellL);
+					if (trimHoleWalls)
+					{
+						// Top half-tile of each hole wall under a bridge end: no wall vertex on the deck (the half-block rim needs this).
+						MarkWall(outAt, t.X0, t.Y0, KindRightWall, true);
+						MarkWall(inAt, t.X1, t.Y1, KindLeftWall, false);
+					}
+					regions.AddRange(new[] { WX(t.X0), WY(t.Y0), WX(t.X1), WY(t.Y1), WY(t.Bottom) });
+					underBridge.Add((t.X0, t.X1, Math.Min(t.Y0, t.Y1)));
+					keys.Add(t.Key);
+					made++;
+				}
+				var kept = new List<Seg>(segs.Count);
+				for (int s = 0; s < segs.Count; s++)
+				{
+					if (s < gone.Length && gone[s]) continue;
+					Seg g = segs[s];
+					g.Comp = Find(g.Cell);
+					kept.Add(g);
+				}
+				segs.Clear();
+				segs.AddRange(kept);
+				keys.Sort();
+				gapKeys = keys.ToArray();
+			}
 
 			// Every riser of 1 or 2 half tiles (a half-block or 1-block step) whose top goes on as a solid floor, with a flat solid
 			// floor of the same length in front of it and nothing in the corner between them, is replaced by a 45 degree floor from
@@ -602,6 +1115,12 @@ namespace MeleeTerraria.Common.Engine
 					}
 					int L = riser.Count, yt = yb - L;
 					if (L < 1 || L > 2) continue;   // 2+ blocks: a wall
+					// A riser under a gap bridge (its top at or below the bridge, between the ends) is not a ramp.
+					// A step beside the hole, whose top is above the bridge, still becomes a ramp that leaves the bridge.
+					bool under = false;
+					foreach (var ub in underBridge)
+						if (x >= ub.X0 && x <= ub.X1 && yt >= ub.Y) { under = true; break; }
+					if (under) continue;
 					var floor = new List<int>(2);
 					for (int k = 0; k < L; k++)
 					{
@@ -906,6 +1425,13 @@ namespace MeleeTerraria.Common.Engine
 			{
 				CollisionMesh sky = Sentinel(grid, tileX, tileY, originPxX, originPxY);   // open sky: not "too complex" (fire run, finding 5)
 				sky.StepRamps = stepRamps;
+				sky.GapBridges = nGaps;
+				sky.DeferredGaps = nGapDeferred;
+				sky.GapBridgeTiles = gapTiles;
+				sky.GapSpans = SurfaceSpans(gapRegions);
+				sky.DeferredGapSpans = deferredSpanPx.Count > 0 ? deferredSpanPx.ToArray() : null;
+				sky.GapRegions = gapRegions != null && gapRegions.Count > 0 ? gapRegions.ToArray() : null;
+				sky.DeferredGapRegions = deferredRegionPx.Count > 0 ? deferredRegionPx.ToArray() : null;
 				return sky;
 			}
 			if (nl > BuildMaxLines || nj > MaxJoints)
@@ -969,6 +1495,13 @@ namespace MeleeTerraria.Common.Engine
 				Ramps = nRamps,
 				Bridges = nBridges,
 				DeferredRamps = nDeferred,
+				GapBridges = nGaps,
+				DeferredGaps = nGapDeferred,
+				GapBridgeTiles = gapTiles,
+				GapSpans = SurfaceSpans(gapRegions),
+				DeferredGapSpans = deferredSpanPx.Count > 0 ? deferredSpanPx.ToArray() : null,
+				GapRegions = gapRegions != null && gapRegions.Count > 0 ? gapRegions.ToArray() : null,
+				DeferredGapRegions = deferredRegionPx.Count > 0 ? deferredRegionPx.ToArray() : null,
 				RampKeys = madeKeys,
 				RampRegions = rampRegions?.ToArray(),
 			};
@@ -1160,6 +1693,143 @@ namespace MeleeTerraria.Common.Engine
 			Mix(m.OriginPxX);
 			Mix(m.OriginPxY);
 			return hsh;
+		}
+	}
+
+	/// <summary>
+	/// What the gap pass decided about one hole near a fighter (hole diagnostics, HoleDiagPolicy.cs formats it). Taken: the bridge is installed in this
+	/// mesh, was already held by the engine, or waits for a fighter to leave the slot. The rest name the filter that stopped a rim or the hole.
+	/// </summary>
+	public enum HoleWhy : byte
+	{
+		None = 0,
+		Installed = 1, Held = 2, Deferred = 3,
+		/// <summary>A platform sits right above the left floor end: not a rim (CoveredByPlatform).</summary>
+		LeftCovered = 10,
+		/// <summary>The left floor meets a rising wall: not a drop.</summary>
+		LeftNoDrop = 11,
+		/// <summary>The mirror pass: a floor already reaches the left side of the hole.</summary>
+		LeftChain = 12,
+		/// <summary>The hole or one of its rims is outside the window (outside the grid is unknown: never an edge).</summary>
+		WindowEdge = 20,
+		/// <summary>A cell of the hole is not free past the first tile (a wider hole).</summary>
+		HoleBlocked = 21,
+		/// <summary>Not deeper than both rims: the depth / bottom search found a blocked row at or above the rim.</summary>
+		NotDeeper = 22,
+		NoRightFloor = 30, RightChain = 31, RightUsed = 32, RightCovered = 33, RightNoDrop = 34,
+		/// <summary>Nothing was taken for this hole (the per-rim lines before it say which filter stopped each).</summary>
+		NoBridge = 40,
+		/// <summary>The mirror pass: no matching wall pair on the left of the hole.</summary>
+		NoLeftFace = 41,
+	}
+
+	/// <summary>One verdict of the gap pass: window lattice coordinates (half tiles; tile = TileX + lattice / 2).</summary>
+	public struct HoleRec
+	{
+		public HoleWhy Why;
+		/// <summary>1 = the pass from the left rim, 2 = the mirror pass from the right one.</summary>
+		public byte Phase;
+		/// <summary>The rim row tried on the right rim, relative to the left one, in half tiles (-1, 0, +1).</summary>
+		public sbyte Dy;
+		/// <summary>Left floor end / hole start and the right rim: lattice x and y.</summary>
+		public int Lx, Ly, Rx, Ry;
+		/// <summary>The first blocked half row under the hole (the bottom search), or the window's height when it is open.</summary>
+		public int FloorRow;
+		/// <summary>Taken: the bottom the pass found under the bridge (half rows).</summary>
+		public int BottomRow;
+	}
+
+	/// <summary>The verdicts of one gap pass for the holes near the fighters, with what a formatter needs (Terraria-free).</summary>
+	public sealed class HoleDiagBatch
+	{
+		public readonly List<HoleRec> Recs = new();
+		/// <summary>The cells of the build and the world tile of cell [0, 0].</summary>
+		public TileCell[,] Grid;
+		public int TileX, TileY, Width, Height;
+		/// <summary>The fighters' feet (world px, +Y down) the pass was told about.</summary>
+		public List<(float X, float Y)> Feet;
+		/// <summary>How many verdicts past <see cref="HoleDiagCollector.MaxRecs"/> were dropped.</summary>
+		public int Dropped;
+		/// <summary>The replay of the hole watch (<see cref="TileCollision.Options.HoleDiagAll"/>): the bridged holes are in the batch to be reported.</summary>
+		public bool All;
+	}
+
+	/// <summary>Collects the gap pass's verdicts near the fighters; keeps nothing when no fighter is near. Never read by the pass.</summary>
+	internal sealed class HoleDiagCollector
+	{
+		public const int MaxRecs = 64;
+		/// <summary>A hole is near a fighter within this many px sideways, above its rim and below it (a deep shaft).</summary>
+		public const float NearSidePx = 3 * 16, NearAbovePx = 6 * 16, NearBelowPx = 40 * 16;
+		private readonly List<(float X, float Y)> _feet;
+		private readonly int _tileX, _tileY;
+		private readonly bool _all;
+		private readonly HoleDiagBatch _batch = new();
+		private bool _rejected;
+
+		public HoleDiagCollector(List<(float X, float Y)> feet, int tileX, int tileY, bool all)
+		{
+			_feet = feet;
+			_tileX = tileX;
+			_tileY = tileY;
+			_all = all;
+		}
+
+		private bool Near(int lx, int ly, int rx)
+		{
+			float x0 = _tileX * TileCollision.TilePx + Math.Min(lx, rx) * (TileCollision.TilePx / 2) - NearSidePx;
+			float x1 = _tileX * TileCollision.TilePx + Math.Max(lx, rx) * (TileCollision.TilePx / 2) + NearSidePx;
+			float yRim = _tileY * TileCollision.TilePx + ly * (TileCollision.TilePx / 2);
+			foreach (var (fx, fy) in _feet)
+				if (fx >= x0 && fx <= x1 && fy >= yRim - NearAbovePx && fy <= yRim + NearBelowPx)
+					return true;
+			return false;
+		}
+
+		private void Add(in HoleRec r)
+		{
+			if (_batch.Recs.Count >= MaxRecs)
+				_batch.Dropped++;
+			else
+				_batch.Recs.Add(r);
+		}
+
+		/// <summary>A rejection (a filter stopped this rim or hole), kept when a fighter is near.</summary>
+		public void Note(HoleWhy why, int phase, int lx, int ly, int rx, int ry, int dy, int floorRow)
+		{
+			if (!Near(lx, ly, rx))
+				return;
+			_rejected = true;
+			Add(new HoleRec { Why = why, Phase = (byte)phase, Dy = (sbyte)dy, Lx = lx, Ly = ly, Rx = rx, Ry = ry, FloorRow = floorRow });
+		}
+
+		/// <summary>The pass took this hole: installed, already held by the engine, or waiting for a fighter to leave. Kept when a fighter is near.</summary>
+		public void Taken(int phase, int x0, int y0, int x1, int y1, int bottom, bool fresh, bool occupied)
+		{
+			if (!Near(x0, Math.Min(y0, y1), x1))
+				return;
+			Add(new HoleRec { Why = occupied ? HoleWhy.Deferred : fresh ? HoleWhy.Installed : HoleWhy.Held, Phase = (byte)phase, Dy = (sbyte)(y1 - y0), Lx = x0, Ly = y0, Rx = x1, Ry = y1, BottomRow = bottom });
+		}
+
+		/// <summary>Hands the batch to the sink: when something near a fighter was rejected, or always with the replay's "all".</summary>
+		public void Flush(TileCell[,] grid, int w, int h, Action<HoleDiagBatch> sink)
+		{
+			if (_batch.Recs.Count == 0 || (!_all && !_rejected))
+				return;
+			_batch.Grid = grid;
+			_batch.TileX = _tileX;
+			_batch.TileY = _tileY;
+			_batch.Width = w;
+			_batch.Height = h;
+			_batch.Feet = new List<(float X, float Y)>(_feet);
+			_batch.All = _all;
+			try
+			{
+				sink(_batch);
+			}
+			catch (Exception)
+			{
+				TileCollision.HoleDiagErrors++;   // a diagnostic never costs the mesh
+			}
 		}
 	}
 }

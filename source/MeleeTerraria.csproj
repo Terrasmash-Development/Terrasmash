@@ -6,6 +6,8 @@
 	<PropertyGroup>
 		<AssemblyName>MeleeTerraria</AssemblyName>
 		<LangVersion>latest</LangVersion>
+		<!-- TileCollision.LabArmed reads Main.SavePath only in the mod build. Terraria-free suites compile that file without this symbol. -->
+		<DefineConstants>$(DefineConstants);MELEE_MOD</DefineConstants>
 	</PropertyGroup>
 
 	<!--

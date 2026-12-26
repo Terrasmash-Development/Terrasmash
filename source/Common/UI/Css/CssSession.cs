@@ -76,6 +76,12 @@ namespace MeleeTerraria.Common.UI.Css
 		public PadButton PadHeld;
 
 		/// <summary>
+		/// The controller's own stick, before the keyboard's keys are mixed into <see cref="StickX"/> / <see cref="StickY"/> (port 0). With
+		/// <see cref="PadHeld"/> it is what a duplicate of the same controller would repeat (<see cref="CssSession.Mirrored"/>).
+		/// </summary>
+		public int PadStickX, PadStickY;
+
+		/// <summary>
 		/// Port 0 only: a controller drives it TOGETHER with a keyboard or mouse used in the last seconds (maybe two people).
 		/// Then that controller HOLDING Z on an NA door's tab for <see cref="CssSession.SplitHoldFrames"/> frames takes that
 		/// door as its own player (<see cref="CssEventKind.PadJoin"/>). An explicit gesture on purpose: A on a tab always
@@ -99,6 +105,9 @@ namespace MeleeTerraria.Common.UI.Css
 		public int PadIndex = -1;
 
 		public bool PadConnected;
+
+		/// <summary>The last controller that was behind this door (-1: none yet); a different one resets <see cref="Used"/> (<see cref="CssSession.SetHand"/>).</summary>
+		public int LastPad = -1;
 
 		// ---- the hand (humans only)
 		public float CursorX, CursorY;
@@ -172,8 +181,29 @@ namespace MeleeTerraria.Common.UI.Css
 		/// </summary>
 		public bool HasHand => Index == 0 || PadConnected;
 
-		/// <summary>A participant: an open door whose token rests on a fighter.</summary>
+		/// <summary>fix-1225-t: this door has no hand, but the controller of its slot on the Controllers screen is here: the tab can open it as HMN (the host sets it).</summary>
+		public bool PadWaiting;
+
+		/// <summary>
+		/// Someone has used this door in this screen: its hand pressed a button or moved (<see cref="CssSession.Step"/>) with an input
+		/// that no other pad repeats, the door was joined with a press or the Z split, a hand set it to HMN with the tab, or it already
+		/// held a fighter when the screen opened (it played the last Start). A controller that is merely connected and untouched (a
+		/// spare pad), or one that only repeats another pad's input (a Steam Input duplicate of the real pad), never sets it. A different
+		/// controller behind the door clears it. Port 0 does not need it: its player is the one at the machine.
+		/// </summary>
+		public bool Used;
+
+		/// <summary>The door's player is in the screen: its hand is there and, from P2 on, has been used. Only such a door can hold the start back.</summary>
+		public bool Joined => HasHand && (Index == 0 || Used);
+
+		/// <summary>
+		/// A participant: an open door whose token rests on a cell. terrarian-p1: the Terrarian counts (a chosen human with no Melee
+		/// fighter: <see cref="IsTerrarian"/>), so Ready, the P1 guard and the plan treat him as a pick like any other.
+		/// </summary>
 		public bool HasFighter => Kind != PortKind.Closed && Cell >= 0 && TokenPlaced;
+
+		/// <summary>terrarian-p1: this door's pick is the Terrarian (only P1's can be: TerrarianPick).</summary>
+		public bool IsTerrarian => HasFighter && TerrarianPick.IsCell(Cell);
 
 		/// <summary>The hand's fingertip (what the eye aims with), from the measured offsets of the screen's hit boxes.</summary>
 		public (float X, float Y) Fingertip => (CursorX + CssSession.FingertipDx, CursorY + CssSession.FingertipDy);
@@ -193,9 +223,12 @@ namespace MeleeTerraria.Common.UI.Css
 	/// then Start starts (the keyboard's Enter, and a click on the banner, are Start then); Start without it buzzes.
 	///
 	/// MOD decisions: one participant is enough to start (Melee's VS needs two; here the world is the opponent, and a
-	/// lone human is the normal case); a CPU participant never keeps the banner off: while CpuAiGate.VersusAi is false it sits
-	/// the match out (the rules line says so when it is switched on, and the match starts without it); a new CPU
-	/// starts on its switcher's fighter; with an empty hand, A on a free portrait moves your own token straight there;
+	/// lone human is the normal case); a HUMAN door whose player is here (its hand is on the screen and has been used: a
+	/// connected controller nobody touches does not count) must have a fighter before Start works (set an unwanted door to NA),
+	/// and with several humans P1 must be one of them (see <see cref="Ready"/>); a CPU participant never keeps the banner off: while
+	/// CpuAiGate.VersusAi is false it sits the match out (the rules line says so when it is switched on, and the match
+	/// starts without it); a new CPU starts on its
+	/// switcher's fighter; with an empty hand, A on a free portrait moves your own token straight there;
 	/// the mouse moves port 0's hand. A Versus CPU with mtb_set_slot_cpu has Melee's level bar (1..9): A on a notch sets
 	/// it, A on the knob grabs it and the stick slides until the next A (the mouse holds A and drags), B or right click
 	/// lowers it by one. It does not wrap. Terrasmash, Boss Rush and a DLL without the export keep the dummy notice.
@@ -204,7 +237,7 @@ namespace MeleeTerraria.Common.UI.Css
 	/// Melee = STOCK / TIME by Custom Rules, Special Melee = STAMINA); the mode box shows it and A on the box toggles team
 	/// battle. TERRASMASH is one player per PC: P2-P4 are closed while it is picked (their tabs refuse with the one-player
 	/// notice, free controllers cannot join, the shared-P1 split is off). The TERRARIA GUY cell (when it exists) can be
-	/// picked in TERRASMASH only (TerrariaGuyRule). Costumes: X / Y cycle the fighter's colours (CssCostume, Melee's
+	/// picked by a human P1 in TERRASMASH or PvP Stock (TerrarianPick). Costumes: X / Y cycle the fighter's colours (CssCostume, Melee's
 	/// rules). The whole state is plain data (CssStart.PlanOf gives it as a TerrasmashMatchPlan), the ONLINE hook.
 	/// </summary>
 	public sealed class CssSession
@@ -244,6 +277,28 @@ namespace MeleeTerraria.Common.UI.Css
 		public bool MultiplayerAllowed => TerrasmashModes.AllowsMultiplayer(Rules);
 
 		/// <summary>
+		/// False when "Direct Controller Input" is off (the host sets it when the screen opens). With it off the local fighter reads Terraria's own
+		/// gamepad input, which takes the first connected controller whatever door it was given here (PlayerInput.GamePadInput), so a controller
+		/// that joined as P2-P4 could also drive P1; and P2-P4 have no input path at all. Then no door but P1's becomes a player: the controllers
+		/// cannot join, NA does not cycle to HMN, and the rules line says <see cref="DirectInputNotice"/>. CPU and NA doors are not affected.
+		/// </summary>
+		public bool HumanPads = true;
+
+		/// <summary>True while P2-P4 can open as players: the picked mode allows them and the controllers are read directly.</summary>
+		public bool HumansMayJoin => MultiplayerAllowed && HumanPads;
+
+		public const string DirectInputNotice = "Turn on Direct Controller Input for local multiplayer";
+
+		/// <summary>The rules line when a controller asks to join and no door can take it (English, visible).</summary>
+		public const string NoDoorNotice = "No free door: set a P2-P4 door to NA to join";
+
+		/// <summary>The rules line when Steam's second entry of a player's controller asks to join (English, visible).</summary>
+		public static string CopyNotice(int port) => $"That controller already plays as P{port + 1} (Steam Input shows it twice)";
+
+		/// <summary>The rules line when the hand of a door set to NA presses A on nothing (English, visible).</summary>
+		public static string ClosedDoorNotice(int port) => $"P{port + 1} is NA: confirm on its tab to play";
+
+		/// <summary>
 		/// Team battle (Melee's is_teams, toggled with A on the mode box in the modes for several players): every door wears its
 		/// team's costume and X / Y of a free hand do nothing (try_costume_change needs is_teams == 0); each door keeps its own
 		/// costume underneath. The plan carries the flag, teams and costumes to the optional native teams export.
@@ -262,8 +317,134 @@ namespace MeleeTerraria.Common.UI.Css
 		public bool CpuSupported;
 
 		/// <summary>
+		/// cpu-focus phase A: the Experimental option "CPUs vs enemies" as it stood when the screen opened (the host sets it, like
+		/// <see cref="HumanPads"/>). Off (the default): Terrasmash offers Human and Closed only, as before.
+		/// </summary>
+		public bool TerrasmashCpus;
+		public bool TerrarianPvp;
+		/// <summary>Saves the option on or off and answers what it is now.</summary>
+		public Func<bool, bool> SavePvp;
+		public bool HitBridgeOff;
+		public string DuelNotice => (OfferPvp || Ports[0].IsTerrarian) && HitBridgeOff
+			? "Enable Hit Bridge in settings for PvP"
+			: OfferPvp && Notice != PvpFailure ? PvpHint : null;
+		/// <summary>
+		/// The line the marquee shows instead of the rules: why Start is refused, then a passing notice, then the PvP offer. The offer
+		/// stands in for the plain "this mode refuses the Terrarian" notice, because it says what to press.
+		/// </summary>
+		public string Marquee => TerrarianPvp && HitBridgeOff ? DuelNotice ?? BlockedReason ?? Notice
+			: BlockedReason ?? (Notice == TerrarianPick.ModeReason ? DuelNotice : null) ?? Notice ?? DuelNotice;
+		private const string PvpFailure = "CHECK HIT BRIDGE AND PvP SETTINGS";
+		public bool OfferPvp => !TerrarianPvp && (Ports[0].IsTerrarian ||
+			(Rules == TerrasmashMode.Stock && Notice == TerrarianPick.ModeReason));
+		public const string PvpHint = "PvP OFF - X or click here to enable";
+
+		private bool TryEnablePvp(CssPort hand, bool shortcut)
+		{
+			if (hand.Index != 0 || hand.Carrying > 0) return false;
+			// The same X takes it back in Terrasmash (Stock needs it on for the Terrarian to stay).
+			if (shortcut && DuelCpu && Rules == TerrasmashMode.Terrasmash)
+			{
+				TerrarianPvp = SavePvp?.Invoke(false) != false;
+				if (!TerrarianPvp) Say("Terrarian PvP OFF");
+				return true;
+			}
+			if (!OfferPvp) return false;
+			if (!shortcut && (Math.Abs(hand.CursorX - CssGeometry.RulesCenterX) > 15.5f
+				|| Math.Abs(hand.CursorY - CssGeometry.RulesCenterY) > 1.4f)) return false;
+			TerrarianPvp = SavePvp?.Invoke(true) == true;
+			Say(!TerrarianPvp ? PvpFailure : DuelCpu && Rules == TerrasmashMode.Terrasmash ? "Terrarian PvP ON - X turns it off" : "Terrarian PvP ON");
+			return true;
+		}
+
+		/// <summary>Terrasmash offers CPU doors now: the option was on when the screen opened and the engine exports the CPU AI. The plan copies this.</summary>
+		public bool DuelCpu => TerrarianPvp && Ports[0].IsTerrarian;
+		public bool TerrasmashCpusOpen => (TerrasmashCpus && CpuSupported) || DuelCpu;
+
+		/// <summary>This CPU port will get Melee's Versus brain in the picked mode (the level bar is live, no "dummy" notice).</summary>
+		public bool CpuHasBrain => DuelCpu || CpuAiGate.PortAi(Rules, CpuSupported, TerrasmashCpus); // cpu-focus-brain
+
+		/// <summary>Why Start is refused while a CPU shares a Terrasmash plan with the Terrarian on P1 (English, visible).</summary>
+		public const string TerrarianWithCpuReason = "PvP OFF - X or click here to enable";
+
+		/// <summary>The rules line when the option is on in Terrasmash but this engine has no CPU AI, so the door steps to NA and not to CPU (English, visible).</summary>
+		public const string CpuNeedsEngineNotice = "CPU NEEDS THE MELEE CPU AI: THIS ENGINE HAS NONE";
+
+		/// <summary>
+		/// The rules line when a CPU is added in Terrasmash with the Experimental option on (English, visible). Teams stay an explicit choice in
+		/// this phase: without them the CPU's Versus brain fights P1 as well as the enemies, so the screen says how to avoid it.
+		/// </summary>
+		public const string TerrasmashCpuHint = "Experimental: CPUs may also attack you (use teams to avoid it)";
+
+		/// <summary>One controller's state in one frame, for the mirror test: its buttons and its own stick.</summary>
+		private struct PadState
+		{
+			public bool Valid;
+			public PadButton Held;
+			public int X, Y;
+
+			public bool Neutral => Held == PadButton.None && X == 0 && Y == 0;
+
+			public bool Same(in PadState o) => Held == o.Held && X == o.X && Y == o.Y;
+		}
+
+		/// <summary>
+		/// A duplicate controller (Steam Input makes a second XInput pad that repeats the real one) shows what another pad showed a frame
+		/// or two before. A state is a mirror if some OTHER pad had exactly that state this frame or in the one before it or the one
+		/// before that.
+		/// </summary>
+		private const int MirrorWindow = 3; // css-start-mirror-window
+
+		/// <summary>Each port's last <see cref="MirrorWindow"/> controller states, newest first: [port * MirrorWindow + age].</summary>
+		private readonly PadState[] _pads = new PadState[PortCount * MirrorWindow];
+
+		/// <summary>
+		/// True when the pad of <paramref name="port"/> shows, this frame, something another pad shows or showed in the last two frames:
+		/// the same buttons and the same stick, not at rest. Such a pad is a duplicate of the other one, not a second player, so its
+		/// activity does not make its door used. Two real players are never identical for long (analog sticks), and a second real pad that
+		/// moves on its own differs at once. Both ends of a matching pair are ignored (neither is known to be the real one); the real pad
+		/// of a pair is port 0 or already a player in the usual case, and it never needed <see cref="CssPort.Used"/> to count.
+		/// </summary>
+		private bool Mirrored(int port)
+		{
+			PadState me = _pads[port * MirrorWindow];
+			if (!me.Valid || me.Neutral)
+				return false;
+			for (int q = 0; q < PortCount; q++)
+			{
+				if (q == port)
+					continue;
+				for (int age = 0; age < MirrorWindow; age++)
+				{
+					PadState other = _pads[q * MirrorWindow + age];
+					if (other.Valid && other.Same(me)) // css-start-mirror
+						return true;
+				}
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// The controller behind a port this frame (-1: none), from the host. A DIFFERENT controller behind a door from P2 on than the last
+		/// one clears <see cref="CssPort.Used"/>: the player who used the door is not the one holding this pad. The same one coming back
+		/// after a gap keeps it.
+		/// </summary>
+		public void SetHand(int port, int padIndex)
+		{
+			CssPort p = Ports[port];
+			if (padIndex >= 0)
+			{
+				if (port > 0 && p.LastPad >= 0 && p.LastPad != padIndex)
+					p.Used = false; // css-start-pad
+				p.LastPad = padIndex;
+			}
+			p.PadIndex = padIndex;
+			p.PadConnected = padIndex >= 0;
+		}
+
+		/// <summary>
 		/// What the rules line says when a port becomes a CPU that will be a dummy (CpuAiGate.VersusAi is false:
-		/// Boss Rush, or no mtb_set_slot_cpu). Terrasmash never offers CPU (<see cref="TerrasmashModes.AllowsCpuSelect"/>).
+		/// Boss Rush, or no mtb_set_slot_cpu). Terrasmash offers CPU only with the Experimental option (<see cref="TerrasmashCpusOpen"/>).
 		/// English, visible. The CPU stays on the screen and in the plan, Start works, and the match creates it as a DUMMY
 		/// of its fighter (agent:cpu-dummy, docs/TERRASMASH_MODES.md "CPU de entrenamiento": a real engine fighter on a
 		/// neutral pad that takes hits, KOs and respawns; Common/Engine/CpuDummies.cs). Arena modes with the export use
@@ -273,6 +454,16 @@ namespace MeleeTerraria.Common.UI.Css
 
 		/// <summary>Why "ready" stays off when only CPUs have fighters and the engine has no CPU AI (English, visible).</summary>
 		public const string CpuOnlyReason = "CPUS ARE DUMMIES FOR NOW: PICK A FIGHTER FOR A HUMAN PLAYER TO START";
+
+		/// <summary>Why "ready" stays off while a HUMAN door whose player is here (<see cref="CssPort.Joined"/>) has no fighter: that player would be left out of the match (English, visible).</summary>
+		public static string PickFighterReason(int port) => $"P{port + 1}: PICK A FIGHTER OR SET THE DOOR TO NA";
+
+		/// <summary>
+		/// Why "ready" stays off when P1 is a CPU or NA but another human plays: the engine's local fighter (slot 0) reads port 0's
+		/// keyboard and controller only (MeleeControls.ReadController), so the human promoted to slot 0 (CpuDummyRules.LocalPort) would be
+		/// driven by P1's input and its own controller would do nothing (English, visible).
+		/// </summary>
+		public const string FirstPlayerReason = "P1 MUST BE HMN WITH A FIGHTER TO START";
 
 		/// <summary>The random corner works only with all 25 unlocked (always, in this mod).</summary>
 		public bool AllUnlocked = true;
@@ -295,6 +486,9 @@ namespace MeleeTerraria.Common.UI.Css
 
 		/// <summary>The held pad of each port at the frame Start was accepted (the Sheik rule reads A from it).</summary>
 		public readonly PadButton[] HeldAtStart = new PadButton[PortCount];
+
+		/// <summary>What each port holds in the frame being stepped, the ports after the one that presses Start included.</summary>
+		private readonly PadButton[] _heldNow = new PadButton[PortCount];
 
 		/// <summary>Why the banner is off although doors have fighters (for the rules line), or null.</summary>
 		public string BlockedReason { get; private set; }
@@ -330,6 +524,7 @@ namespace MeleeTerraria.Common.UI.Css
 			p.Kind = kind;
 			p.PadIndex = padIndex;
 			p.PadConnected = padConnected;
+			p.LastPad = padIndex;
 			p.CursorX = CssGeometry.CursorStartX(port);
 			p.CursorY = CssGeometry.CursorStartY;
 			p.Carrying = -1;
@@ -338,11 +533,14 @@ namespace MeleeTerraria.Common.UI.Css
 			p.CpuSliderMouse = false;
 			p.Cell = kind == PortKind.Closed ? -1 : cell;
 			p.TokenPlaced = p.Cell >= 0;
+			// A human that holds a fighter as the screen opens played the last Start (the way back from the stage select): a mode that then
+			// refuses the fighter must not leave it out silently, so the door counts as used even if its player touches nothing.
+			p.Used = kind == PortKind.Human && p.TokenPlaced; // css-start-resume
 			p.BReleased = false;
 			p.BHeldFrames = 0;
 			p.PrevHeld = PadButton.None;
-			if (p.TokenPlaced)
-				(p.TokenX, p.TokenY) = Cells[p.Cell].TokenRest;
+			if (p.TokenPlaced && CssGrid.TryGet(Cells, p.Cell, out CssCell at))
+				(p.TokenX, p.TokenY) = at.TokenRest;
 		}
 
 		/// <summary>The mode stop's voice, as the screen plays it when that stop is shown (docs/CSS_MATCH_START.md 1.6, 3.2).</summary>
@@ -381,7 +579,7 @@ namespace MeleeTerraria.Common.UI.Css
 		}
 
 		/// <summary>
-		/// The port rule of the picked mode: TERRASMASH! closes P2-P4 (their tokens go home, whoever carried them lets go;
+		/// The port rule of the picked mode: Terrasmash closes P2-P4 (their tokens go home, whoever carried them lets go;
 		/// the hands stay with their controllers); a multiplayer mode gives P2-P4 back what they were when the screen
 		/// opened. Terrasmash also closes every CPU port, including one carried from Stock, Time or Stamina, and remembers
 		/// that close so a later mode does not put the CPU back. Every change is a KindChanged event, so the host keeps
@@ -389,17 +587,24 @@ namespace MeleeTerraria.Common.UI.Css
 		/// </summary>
 		private void ApplyPortRule(int byPort)
 		{
+			bool refusedPads = false;
 			for (int d = 0; d < PortCount; d++)
 			{
 				CssPort door = Ports[d];
 				PortKind want = d > 0 && !MultiplayerAllowed ? PortKind.Closed : d > 0 ? _openKinds[d] : door.Kind;
-				if (!TerrasmashModes.AllowsCpuSelect(Rules) && (want == PortKind.Cpu || door.Kind == PortKind.Cpu))
+				// Direct Controller Input off: a controller cannot be P2-P4 (see HumanPads); a CPU or an NA door is left as it is.
+				bool noPads = d > 0 && want == PortKind.Human && !HumanPads;
+				if (noPads)
+					want = PortKind.Closed;
+				if (!TerrasmashModes.AllowsCpuSelect(Rules, TerrasmashCpusOpen) && (want == PortKind.Cpu || door.Kind == PortKind.Cpu))
 				{
 					want = PortKind.Closed;
 					_openKinds[d] = PortKind.Closed;
 				}
 				if (door.Kind == want)
 					continue;
+				if (noPads)
+					refusedPads = true;
 				if (door.CarriedBy >= 0)
 				{
 					Ports[door.CarriedBy].Carrying = -1;
@@ -420,14 +625,16 @@ namespace MeleeTerraria.Common.UI.Css
 				}
 				Events.Add(new CssEvent(CssEventKind.KindChanged, d, (int)want));
 			}
-			// A fighter the mode does not allow (TERRARIA GUY outside TERRASMASH!) goes home.
+			if (refusedPads)
+				Say(DirectInputNotice);
+			// A Terrarian token the owner or the mode does not allow goes home (P2-P4 and CPUs included).
 			foreach (CssPort p in Ports)
-				if (p.Kind != PortKind.Closed && p.TokenPlaced && !TerrariaGuyRule.CellAllowed(p.Cell, Rules))
+				if (p.Kind != PortKind.Closed && p.TokenPlaced && !TerrarianPick.MayLand(p.Index, p.Kind, p.Cell, Rules, TerrarianPvp))
 				{
 					ClearFighter(p);
-					Say(TerrariaGuyRule.RefusedNotice);
+					Say(TerrarianPick.RefuseReason(p.Index, p.Kind, Rules));
 				}
-			if (!TerrasmashModes.AllowsCpuSelect(Rules) && Notice == CpuSitsOutNotice)
+			if (!TerrasmashModes.AllowsCpuSelect(Rules, TerrasmashCpusOpen) && Notice == CpuSitsOutNotice)
 			{
 				Notice = null;
 				NoticeLeft = 0;
@@ -463,7 +670,17 @@ namespace MeleeTerraria.Common.UI.Css
 		/// <summary>
 		/// "Ready to fight": no hand carries a token and enough doors have a fighter. A CPU never blocks it: without CPU
 		/// slots in the engine it sits the match out (<see cref="CpuSitsOutNotice"/>; the starter is told by the plan). Only
-		/// then, a match needs a HUMAN with a fighter (a CPU alone would leave nobody to create).
+		/// then, a match needs a HUMAN with a fighter (a CPU alone would leave nobody to create), and:
+		///  - every HUMAN door whose player is here (<see cref="CssPort.Joined"/>: P1 always; P2-P4 while their controller is
+		///    connected AND has been used in this screen: a press, a move of the hand, a join, or the door set to HMN) has a fighter.
+		///    Melee gives no "Ready" while a human has not chosen; here that player would be left out in silence (CssStart.PlanOf leaves
+		///    the door without a fighter, and no slot is created for it). A Human door without a hand never joined, and one whose pad
+		///    is connected but untouched (a spare or phantom pad) is not a player: neither blocks, and neither is in the match, as
+		///    before. An NA door and a CPU do not block either;
+		///  - P1 is that human (<see cref="FirstPlayerReason"/>). With P1 as CPU or NA the creation promotes the first human with a
+		///    fighter to the local slot (CpuDummyRules.LocalPort), which reads port 0's input only. A P1 that is Human with a hand
+		///    and no fighter is already refused by the rule above.
+		/// The reason is shown on the rules line (<see cref="BlockedReason"/>) and Start buzzes.
 		/// </summary>
 		public bool Ready
 		{
@@ -471,8 +688,13 @@ namespace MeleeTerraria.Common.UI.Css
 			{
 				BlockedReason = null;
 				foreach (CssPort p in Ports)
-					if (p.HasHand && p.Present && p.Carrying >= 0)
+					if (p.HasHand && p.Present && p.Joined && p.Carrying >= 0) // tp1-mirror-ready
 						return false;
+				if (Ports[0].IsTerrarian && Rules == TerrasmashMode.Stock && (!TerrarianPvp || ParticipantCount < 2))
+				{
+					BlockedReason = !TerrarianPvp ? PvpHint : "Pick a rival on P2-P4";
+					return false;
+				}
 				if (ParticipantCount < MinParticipants)
 					return false;
 				if (Teams && TerrasmashModes.HasMatchEnd(Rules) && TerrasmashModes.TeamsCanWin(Rules))
@@ -493,10 +715,32 @@ namespace MeleeTerraria.Common.UI.Css
 						return false;
 					}
 				}
+				// The NPC-only option still needs a native fighter on P1 when PvP is off.
+				if (!TerrarianPvp && Rules == TerrasmashMode.Terrasmash && TerrasmashCpusOpen && Ports[0].Kind == PortKind.Human && Ports[0].HasFighter && TerrarianPick.IsCell(Ports[0].Cell)) // cpu-focus-terrarian
+					foreach (CssPort c in Ports)
+						if (c.Index > 0 && c.Kind == PortKind.Cpu && c.HasFighter)
+						{
+							BlockedReason = TerrarianWithCpuReason;
+							return false;
+						}
 				{ // The host still requires a local human, even when native CPU AI is available.
 					foreach (CssPort p in Ports)
 						if (p.HasFighter && p.Kind != PortKind.Cpu)
+						{
+							// A human plays: nobody else who is here may be left out, and the local slot must be port 0's.
+							foreach (CssPort h in Ports)
+								if (h.Kind == PortKind.Human && h.Joined && !h.HasFighter) // css-start-human
+								{
+									BlockedReason = PickFighterReason(h.Index);
+									return false;
+								}
+							if (Ports[0].Kind != PortKind.Human || !Ports[0].HasFighter) // css-start-p1
+							{
+								BlockedReason = FirstPlayerReason;
+								return false;
+							}
 							return true;
+						}
 					BlockedReason = CpuSupported ? "PICK A FIGHTER FOR A HUMAN PLAYER TO START" : CpuOnlyReason;
 					return false;
 				}
@@ -504,7 +748,7 @@ namespace MeleeTerraria.Common.UI.Css
 		}
 
 		/// <summary>
-		/// True for a door whose controller must do nothing: P2-P4 while the mode is one player per PC (TERRASMASH!) and the
+		/// True for a door whose controller must do nothing: P2-P4 while the mode is one player per PC (Terrasmash) and the
 		/// door is closed. Its hand is not drawn and reads no buttons (a friend's controller left on the desk can neither
 		/// start P1's match nor change the mode); what it holds is still tracked, so a button held across a mode change is
 		/// not a fresh press.
@@ -521,6 +765,18 @@ namespace MeleeTerraria.Common.UI.Css
 			Events.Clear();
 			if (NoticeLeft > 0 && --NoticeLeft == 0)
 				Notice = null;
+
+			// Every hand's controller state, newest first: the mirror test compares a pad with the others over the last few frames.
+			for (int i = 0; i < PortCount; i++)
+			{
+				for (int age = MirrorWindow - 1; age > 0; age--)
+					_pads[i * MirrorWindow + age] = _pads[i * MirrorWindow + age - 1];
+				CssPadFrame g = i < input.Length ? input[i] : default;
+				_pads[i * MirrorWindow] = g.Present && Ports[i].HasHand
+					? new PadState { Valid = true, Held = g.PadHeld, X = g.PadStickX, Y = g.PadStickY } // css-start-mirror-pad
+					: default;
+				_heldNow[i] = g.Present && Ports[i].HasHand && !Muted(Ports[i]) ? g.Held : PadButton.None;
+			}
 
 			for (int i = 0; i < PortCount; i++)
 			{
@@ -576,6 +832,18 @@ namespace MeleeTerraria.Common.UI.Css
 			var (dx, dy) = CssGeometry.CursorDelta(f.StickX, f.StickY);
 			p.CursorX = CssGeometry.ClampCursorX(p.CursorX + dx);
 			p.CursorY = CssGeometry.ClampCursorY(p.CursorY + dy);
+			// A press or a move of the hand means someone is behind this controller (Ready: an untouched pad is not a player), unless the
+			// pad only repeats another one (Mirrored). Buttons held when the screen opened or when the hand appeared are primed
+			// (PrimeHeld), so they are not presses.
+			if (!p.Used && (pressed != PadButton.None || dx != 0f || dy != 0f || f.PointerMoved) && !Mirrored(p.Index)) // css-start-used
+				p.Used = true;
+			// terrarian-p1 (Astra review 1, the mirror finding; the idle / mirror pad rules of css-start-ready): a P2-P4 hand nobody has used
+			// is not a player, so it does nothing but move. A duplicate pad repeating P1's A over a portrait used to place ITS OWN door's
+			// token there (an empty hand's A on a portrait), and that door then joined the match as a partner driven by the duplicate: a
+			// second fighter copying P1 (or the Terrarian's own pad). Its auto pick-up of its own token, its B, X / Y and Start go the same
+			// way. A real player's first touch makes the door used in this very frame (above), so it acts at once.
+			if (p.Index > 0 && !p.Used) // tp1-mirror
+				return;
 
 			// B held: leave after 30 frames, once B has been released since the screen opened.
 			if ((f.Held & PadButton.B) != 0)
@@ -601,6 +869,7 @@ namespace MeleeTerraria.Common.UI.Css
 			// X / Y with an empty hand: the next / previous costume of the fighter the hand's own token rests on (try_costume_change:
 			// the own token placed, never in team battle), skipping what other open doors already have. With a token in the
 			// hand, StepCarrying recolours THAT token (the carry path).
+			if ((pressed & PadButton.X) != 0 && TryEnablePvp(p, true)) return;
 			if (p.Carrying < 0 && p.HasFighter && !Teams && (pressed & (PadButton.X | PadButton.Y)) != 0)
 				ChangeCostume(p, (pressed & PadButton.X) != 0 ? 1 : -1);
 
@@ -680,8 +949,14 @@ namespace MeleeTerraria.Common.UI.Css
 			// Hovering a portrait is the screen's sel_icon: that fighter shows in the panel and, when it is another fighter than
 			// the costume was picked for, the costume restarts at the first free one (8025DB34). Off the portraits, sel_icon_prev
 			// goes to 0x19 (mncharsel.c 2770-2790).
+			if ((pressed & PadButton.A) != 0 && TryEnablePvp(hand, false)) return;
 			int hover = CssGrid.HitTest(Cells, tx, ty);
-			if (hover >= 0)
+			if (hover >= 0 && !TerrarianPick.MayLand(token.Index, token.Kind, hover, Rules, TerrarianPvp))
+			{
+				// The cursor may cross the cell. The token keeps its previous fighter; confirm is what refuses.
+				Say(TerrarianPick.RefuseReason(token.Index, token.Kind, Rules));
+			}
+			else if (hover >= 0)
 				Hover(token, hover);
 			else
 				token.CostumeCell = -1;
@@ -695,7 +970,7 @@ namespace MeleeTerraria.Common.UI.Css
 			}
 			if (AllUnlocked && CssGrid.OnRandomCorner(tx, ty))
 			{
-				Place(hand, token, Random(Cells.Length), randomCorner: true);
+				Place(hand, token, Random(Cells.Length), randomCorner: true); // tp1-random
 				return;
 			}
 			if (hover >= 0)
@@ -704,6 +979,7 @@ namespace MeleeTerraria.Common.UI.Css
 
 		private void StepEmpty(CssPort hand, PadButton pressed)
 		{
+			NoteTerrarianPass(hand, hand.Index, hand.Kind);
 			bool a = (pressed & PadButton.A) != 0;
 			bool b = (pressed & PadButton.B) != 0;
 			// Melee's grabbed CPU slider (mncharsel.c updateGrabbedSlider): the fingertip's x is the knob until A lets go.
@@ -738,6 +1014,7 @@ namespace MeleeTerraria.Common.UI.Css
 				ToggleTeams(hand.Index);
 				return;
 			}
+			if (TryEnablePvp(hand, false)) return;
 			if (TrySetOrGrabCpuLevel(hand))
 				return;
 			if (Teams)
@@ -785,7 +1062,9 @@ namespace MeleeTerraria.Common.UI.Css
 				return;
 			}
 			if (hand.Kind != PortKind.Closed && AllUnlocked && CssGrid.OnRandomCorner(px, py))
-				Place(hand, hand, Random(Cells.Length), randomCorner: true);
+				Place(hand, hand, Random(Cells.Length), randomCorner: true); // tp1-random
+			else if (hand.Kind == PortKind.Closed && hand.Index > 0 && HumansMayJoin)
+				Say(ClosedDoorNotice(hand.Index)); // closed-door-says
 		}
 
 		/// <summary>
@@ -793,7 +1072,7 @@ namespace MeleeTerraria.Common.UI.Css
 		/// (CssSystem.Open); Start copies this port's level into the plan, and that plan is what the local engine reads.
 		/// </summary>
 		private bool CpuLevelSelectable(int port)
-			=> Ports[port].Kind == PortKind.Cpu && CpuAiGate.VersusAi(Rules, CpuSupported);
+			=> Ports[port].Kind == PortKind.Cpu && CpuHasBrain;
 
 		private void CommitCpuLevel(CssPort door, int level, int handPort)
 		{
@@ -899,15 +1178,29 @@ namespace MeleeTerraria.Common.UI.Css
 			hand.Carrying = -1;
 		}
 
+		/// <summary>An empty hand crossing the Terrarian cell says why, and does not change the token.</summary>
+		private void NoteTerrarianPass(CssPort hand, int tokenPort, PortKind tokenKind)
+		{
+			if (hand.Kind == PortKind.Closed)
+				return;
+			float tx = hand.CursorX + CssGeometry.HeldTokenDx, ty = hand.CursorY + CssGeometry.HeldTokenDy;
+			if (!CssGrid.Terrarian.Hit.Contains(tx, ty) || TerrarianPick.MayLand(tokenPort, tokenKind, TerrarianPick.CellIndex, Rules, TerrarianPvp))
+				return;
+			Say(TerrarianPick.RefuseReason(tokenPort, tokenKind, Rules));
+		}
+
+
 		private void Place(CssPort hand, CssPort token, int cell, bool randomCorner = false)
 		{
-			if (!TerrariaGuyRule.CellAllowed(cell, Rules))
+			if (!TerrarianPick.MayLand(token.Index, token.Kind, cell, Rules, TerrarianPvp)) // tp1-owner
 			{
-				// TERRARIA GUY plays TERRASMASH! only (no fighter version yet): the token stays where it was.
-				Say(TerrariaGuyRule.RefusedNotice);
+				// The token stays where it was: no place, no bounce, no other fighter.
+				Say(TerrarianPick.RefuseReason(token.Index, token.Kind, Rules));
 				Events.Add(new CssEvent(CssEventKind.MenuSound, hand.Index, 3));
 				return;
 			}
+			if (!CssGrid.TryGet(Cells, cell, out CssCell at))
+				return;
 			if (token.CarriedBy >= 0)
 			{
 				// Whoever carried it lets go.
@@ -920,13 +1213,14 @@ namespace MeleeTerraria.Common.UI.Css
 			if (randomCorner && cell == token.CostumeCell)
 				token.OwnCostume = RandomFreeCostume(token, cell);
 			token.TokenPlaced = true;
-			(token.TokenX, token.TokenY) = Cells[cell].TokenRest;
+			(token.TokenX, token.TokenY) = at.TokenRest;
 			token.LandTimer = LandFrames;
 			// A different fighter than the costume was picked for: the first costume nobody else has (8025DB34); the same
 			// fighter keeps it. In team battle the door wears its team's colour over it.
 			Hover(token, cell);
-			// The announcer calls the name: the cell's sound with the 4th argument sel + 0x8A.
-			Events.Add(new CssEvent(CssEventKind.Sound, token.Index, Cells[cell].NameSfx, cell + 0x8A));
+			// The announcer calls the name: the cell's sound with the 4th argument sel + 0x8A. The Terrarian has none.
+			if (at.NameSfx != 0)
+				Events.Add(new CssEvent(CssEventKind.Sound, token.Index, at.NameSfx, cell + 0x8A));
 			Events.Add(new CssEvent(CssEventKind.TokenPlaced, token.Index, cell));
 		}
 
@@ -953,14 +1247,16 @@ namespace MeleeTerraria.Common.UI.Css
 		{
 			if (door.Index > 0 && !MultiplayerAllowed)
 			{
-				// TERRASMASH! is one player per PC: the tab buzzes and the rules line says why.
+				// Terrasmash is one player per PC: the tab buzzes and the rules line says why.
 				Say(TerrasmashModes.OnePlayerNotice);
 				Events.Add(new CssEvent(CssEventKind.MenuSound, hand.Index, 3));
 				return;
 			}
-			bool canBeHuman = door.Index == 0 || door.PadConnected;
+			bool canBeHuman = door.Index == 0 || ((door.PadConnected || door.PadWaiting) && HumanPads); // tab-slot-pad
 			PortKind old = door.Kind;
-			PortKind next = NextKind(old, canBeHuman, TerrasmashModes.AllowsCpuSelect(Rules));
+			if (door.Index > 0 && door.PadConnected && !HumanPads && old == PortKind.Closed)
+				Say(DirectInputNotice);   // a controller is here for this door but cannot play: the rules line says why
+			PortKind next = NextKind(old, canBeHuman, TerrasmashModes.AllowsCpuSelect(Rules, TerrasmashCpusOpen));
 			// Whatever the door's token was doing, it stops.
 			if (door.CarriedBy >= 0)
 			{
@@ -977,6 +1273,8 @@ namespace MeleeTerraria.Common.UI.Css
 			{
 				ClearFighter(door);
 				Events.Add(new CssEvent(CssEventKind.Sound, hand.Index, 0xBA));
+				if (old == PortKind.Human && Rules == TerrasmashMode.Terrasmash && TerrasmashCpus && !CpuSupported)
+					Say(CpuNeedsEngineNotice); // cpu-focus-engine-notice
 			}
 			else
 			{
@@ -984,8 +1282,11 @@ namespace MeleeTerraria.Common.UI.Css
 					Events.Add(new CssEvent(CssEventKind.Sound, hand.Index, 0xB9));
 				else
 					Events.Add(new CssEvent(CssEventKind.MenuSound, hand.Index, 2));
+				if (next == PortKind.Cpu && TerrarianPick.IsCell(door.Cell))
+					ClearFighter(door);   // P1 becoming a CPU gives the Terrarian token back; it is not a CPU fighter
 				if (next == PortKind.Human)
 				{
+					door.Used = true;   // css-start-cycle: a hand set the door to HMN
 					door.CursorX = CssGeometry.CursorStartX(door.Index);
 					door.CursorY = CssGeometry.CursorStartY;
 					door.BReleased = false;
@@ -994,9 +1295,10 @@ namespace MeleeTerraria.Common.UI.Css
 				}
 				else if (!door.TokenPlaced)
 				{
-					// A new CPU starts on the fighter of the hand that switched it on (Mario if it has none); humans move
-					// its token like any token: A on it picks it up.
-					int cell = hand.Cell >= 0 ? hand.Cell : 1;
+					// A new CPU starts on the fighter of the hand that switched it on (Mario if it has none). Never the Terrarian.
+					int cell = hand.Cell >= 0 && !TerrarianPick.IsCell(hand.Cell) ? hand.Cell : 1;
+					if ((uint)cell >= (uint)Cells.Length)
+						cell = 1;
 					door.Cell = cell;
 					door.TokenPlaced = true;
 					(door.TokenX, door.TokenY) = Cells[cell].TokenRest;
@@ -1004,8 +1306,10 @@ namespace MeleeTerraria.Common.UI.Css
 					door.OwnCostume = FirstFreeCostume(door, cell);
 					Wear(door);
 				}
-				if (next == PortKind.Cpu && !CpuAiGate.VersusAi(Rules, CpuSupported))
+				if (next == PortKind.Cpu && !CpuHasBrain)
 					Say(CpuSitsOutNotice);
+				else if (next == PortKind.Cpu && Rules == TerrasmashMode.Terrasmash && TerrasmashCpusOpen)
+					Say(DuelCpu ? "Terrarian PvP - CPU level 1 to 9" : TerrasmashCpuHint); // cpu-focus-team-hint
 			}
 			Events.Add(new CssEvent(CssEventKind.KindChanged, door.Index, (int)next));
 		}
@@ -1014,9 +1318,10 @@ namespace MeleeTerraria.Common.UI.Css
 		/// A controller becomes the player of <paramref name="door"/> (an NA door opens as HMN with that controller): the
 		/// shared-P1 gesture, or a free controller pressing A / Start (the host calls this). The hand starts over its panel.
 		/// <paramref name="heldNow"/> is what that controller holds now: it counts as held, so the press that joined
-		/// (A or Start) does not also pick or start on the next frame.
+		/// (A or Start) does not also pick or start on the next frame. <paramref name="byPlayer"/> is false for a controller that
+		/// joined only by being plugged in: the door opens, but nobody has used it yet (<see cref="CssPort.Used"/>).
 		/// </summary>
-		public void JoinDoor(CssPort door, int padIndex, PadButton heldNow = PadButton.A)
+		public void JoinDoor(CssPort door, int padIndex, PadButton heldNow = PadButton.A, bool byPlayer = true)
 		{
 			if (!MultiplayerAllowed || door.Index == 0)
 			{
@@ -1024,9 +1329,17 @@ namespace MeleeTerraria.Common.UI.Css
 				Events.Add(new CssEvent(CssEventKind.MenuSound, door.Index, 3));
 				return;
 			}
+			if (!HumanPads)
+			{
+				Say(DirectInputNotice);
+				Events.Add(new CssEvent(CssEventKind.MenuSound, door.Index, 3));
+				return;
+			}
 			door.Kind = PortKind.Human;
 			door.PadIndex = padIndex;
 			door.PadConnected = true;
+			door.LastPad = padIndex; // css-start-join-pad
+			if (byPlayer) door.Used = true; // css-start-join
 			door.CursorX = CssGeometry.CursorStartX(door.Index);
 			door.CursorY = CssGeometry.CursorStartY;
 			Release(door);
@@ -1089,12 +1402,16 @@ namespace MeleeTerraria.Common.UI.Css
 		/// <summary>
 		/// Back from the stage select (docs/TERRASMASH_MODES.md B3, verification B.1): team battle, the teams and every door's own
 		/// costume as the plan of that Start had them (CssHost.Open calls this after InitPort with the plan's cells). A door that
-		/// would duplicate another restarts at the first free costume (pickUniqueCostume), as Melee never shows two.
+		/// would duplicate another restarts at the first free costume (pickUniqueCostume), as Melee never shows two. A screen opened
+		/// without a plan keeps the costumes InitPort gave and only settles the duplicates.
 		/// </summary>
 		public void RestoreFromPlan(TerrasmashMatchPlan plan)
 		{
 			if (plan == null)
+			{
+				SettleCostumes(); // h4-settle
 				return;
+			}
 			_restored = true;
 			Teams = plan.Teams && TeamsAllowed;
 			FriendlyFireOption = plan.FriendlyFire;
@@ -1109,6 +1426,11 @@ namespace MeleeTerraria.Common.UI.Css
 					p.CostumeCell = p.Cell;
 				}
 			}
+			SettleCostumes();
+		}
+
+		private void SettleCostumes()
+		{
 			for (int i = 0; i < PortCount; i++)
 				if (IsDuplicateOwn(Ports[i]))
 					Ports[i].OwnCostume = FirstFreeCostume(Ports[i], Ports[i].Cell);
@@ -1241,7 +1563,7 @@ namespace MeleeTerraria.Common.UI.Css
 			Started = true;
 			StartedBy = port;
 			for (int i = 0; i < PortCount; i++)
-				HeldAtStart[i] = Ports[i].Present ? Ports[i].PrevHeld : PadButton.None;
+				HeldAtStart[i] = _heldNow[i]; // h6-held
 			// sfxForward, and 0x147 with four door slots (the screen's CF5 == 4, the VS case).
 			Events.Add(new CssEvent(CssEventKind.MenuSound, port, 1));
 			Events.Add(new CssEvent(CssEventKind.Sound, port, 0x147));

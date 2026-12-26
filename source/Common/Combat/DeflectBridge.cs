@@ -27,8 +27,9 @@ namespace MeleeTerraria.Common.Combat
 	/// mtb_set_victim_feedback: Terraria's hits already reach the engine (HitBridge.OfferTo -> mtb_apply_hit), and a countered one comes
 	/// back as HitTickBrain.Fate.Countered (spent, no recovery window).
 	///
-	/// R29: only human fighters' bubbles are read (slot 0, and P2-P4 when the plan says human), and the engine refuses notices and
-	/// counters for any slot outside the human mask (ContactFeedback.SyncSlots). R19 (the shield gate) and R10 (the recovery window) are
+	/// R29: only human fighters' bubbles are read (slot 0, and P2-P4 when the plan says human). The contact mask
+	/// (ContactFeedback.SyncSlots) may also list an authorized CPU so a strike confirm is accepted; this file still reads humans
+	/// only, so reflect, absorb and the counter bubbles stay closed for a CPU. R19 (the shield gate) and R10 (the recovery window) are
 	/// untouched: a deflected projectile never reaches Player.Hurt, so it is never offered, never spent, never opens a window.
 	/// With a DLL older than v2.47 everything here stays off after one log line.
 	/// </summary>
@@ -119,7 +120,7 @@ namespace MeleeTerraria.Common.Combat
 			for (int slot = 0; slot < Slots; slot++)
 			{
 				_bubble[slot] = default;
-				if (keep == 0u || !IsHuman(s, slot) || DeflectNative.Read(slot, out MtbDeflectState st) != 0)
+				if (keep == 0u || !(IsHuman(s, slot) || (TerrarianDuel.Active && s.IsDummy(slot))) || DeflectNative.Read(slot, out MtbDeflectState st) != 0)
 					continue;
 				st.Flags &= keep | ~(DeflectNative.FlagReflect | DeflectNative.FlagAbsorb);
 				if ((st.Flags & (DeflectNative.FlagReflect | DeflectNative.FlagAbsorb)) == 0u)
@@ -139,14 +140,19 @@ namespace MeleeTerraria.Common.Combat
 		/// <summary>From HitBridgeProjectile.PostAI (every update of every projectile; returns at once while no human bubble is up).</summary>
 		public static void ProjectilePostAI(Projectile proj, HitBridgeProjectile g)
 		{
-			if (!_any || !proj.active || !proj.hostile || proj.damage <= 0)
+			if (!_any || !proj.active || proj.damage <= 0)
+				return;
+			bool duel = !proj.hostile && proj.friendly && g.Origin == InteractionPolicy.Origin.Terrarian && !g.Reflected && g.ReturnedBy == 0 &&
+				proj.owner == Main.myPlayer && TerrarianDuel.Active && !TerrarianGrab.InHand(Main.LocalPlayer, proj) &&
+				!proj.trap && !HitBridgeDummies.HeldBack(proj, g) && ProjectileLoader.CanDamage(proj) != false;
+			if (!proj.hostile && !duel)
 				return;
 			EngineSession s = EngineDriver.Session;
 			Player p = Main.LocalPlayer;
 			if (s?.Mesh == null || (!HitBridge.Owns(p) && !HitBridge.OwnsCompanions(p)))
 				return;
 			HitBridgeConfig cfg = HitBridgeConfig.Instance;
-			DeflectPolicy.Deflect cls = DeflectFacts.Classify(proj);
+			DeflectPolicy.Deflect cls = duel ? DeflectFacts.ClassifyDuel(proj) : DeflectFacts.Classify(proj);
 			if (cls == DeflectPolicy.Deflect.None)
 				return;
 			Vector2 c = proj.Center;
@@ -157,10 +163,12 @@ namespace MeleeTerraria.Common.Combat
 			{
 				if ((g.DeflectedBy & (1 << slot)) != 0)
 					continue;   // Melee's victim list: an item meets each fighter's bubble once
+				if (duel ? !TerrarianDuel.Allows(p, s, slot) : !IsHuman(s, slot))
+					continue;   // a CPU's bubble only answers the Terrarian's shots
 				DeflectPolicy.Response resp = Judge(slot, cls, x0, y0, x1, y1, r, cfg);
 				if (resp == DeflectPolicy.Response.None)
 					continue;
-				float percent = cfg.Percent(DeflectPolicy.TerrariaHitDamage(proj.damage), balanceEnemyHit: HumanBalance.Applies(s, slot));
+				float percent = cfg.Percent(DeflectPolicy.TerrariaHitDamage(proj.damage, duel), balanceEnemyHit: !duel && HumanBalance.Applies(s, slot));
 				if (!(percent > 0f))
 					return;
 				var d = new MtbDeflect
@@ -178,7 +186,7 @@ namespace MeleeTerraria.Common.Combat
 				}
 				if (resp == DeflectPolicy.Response.Absorb && rc != DeflectNative.Duplicate) HealMagnet(slot, g.Serial, false);
 				g.DeflectedBy |= 1 << slot;
-				string what = resp == DeflectPolicy.Response.Reflect ? ReflectProjectile(proj, g, in _bubble[slot], percent) : AbsorbProjectile(proj);
+				string what = resp == DeflectPolicy.Response.Reflect ? ReflectProjectile(proj, g, in _bubble[slot], percent, duel) : AbsorbProjectile(proj);
 				if (cfg.LogHits)
 					Log($"[hit bridge] D: slot {slot} ({FighterName(_bubble[slot].FighterKind)}) {what} {proj.Name} (type {proj.type}, {percent:0.##} %)" +
 					    (rc == DeflectNative.Duplicate ? " [duplicate notice]" : ""));
@@ -206,6 +214,8 @@ namespace MeleeTerraria.Common.Combat
 			float r = DeflectPolicy.ProbeRadiusUnits(npc.width, npc.height, 1f, Px);
 			for (int slot = 0; slot < Slots; slot++)
 			{
+				if (!IsHuman(s, slot))
+					continue;   // a CPU's bubble only answers the Terrarian's shots
 				DeflectPolicy.Response resp = Judge(slot, cls, x0, y0, x1, y1, r, cfg);
 				if (resp == DeflectPolicy.Response.None)
 					continue;
@@ -389,7 +399,7 @@ namespace MeleeTerraria.Common.Combat
 		/// enemy (penetrate 1: Melee's reflected item hits once, review R1). Mewtwo's Confusion (KEEP_OWNER) only turns it: it stays the
 		/// enemy's, x the multiplier (Item_80269F14 scales it whatever the owner).
 		/// </summary>
-		private static string ReflectProjectile(Projectile proj, HitBridgeProjectile g, in MtbDeflectState b, float percent)
+		private static string ReflectProjectile(Projectile proj, HitBridgeProjectile g, in MtbDeflectState b, float percent, bool duel)
 		{
 			if (DeflectPolicy.ReflectBreaks(percent, b.ReflectMaxDamage))
 			{
@@ -405,6 +415,14 @@ namespace MeleeTerraria.Common.Combat
 			bool keepOwner = (b.Flags & DeflectNative.FlagKeepOwner) != 0;
 			if (keepOwner)
 				proj.damage = Math.Max(1, DeflectPolicy.ReflectedDamage(proj.damage, b.ReflectDamageMul));
+			else if (duel)
+			{
+				// The fighter's now: it can only hit the Terrarian who shot it (HitBridgeDummies.PlayerShot).
+				g.ReflectedPercent = DeflectPolicy.ReflectedPercent(percent, b.ReflectDamageMul);
+				g.ReturnedBy = b.Slot;
+				proj.friendly = false;
+				proj.penetrate = 1;
+			}
 			else
 			{
 				g.ReflectedPercent = DeflectPolicy.ReflectedPercent(percent, b.ReflectDamageMul);

@@ -51,6 +51,17 @@ namespace MeleeTerraria.Common.Rendering
 				? Get(gd, Path.Combine(dir, "Kb", name + ".mtbm"), $"Kirby copy item kind {kind}") : null;
 		}
 
+		/// <summary>
+		/// kirby-preload: the same cache as Get. Returns the model only when this call loaded it.
+		/// A file that is not there is skipped and not recorded missing, so copying it in later still loads.
+		/// </summary>
+		public static MtbmModel WarmExisting(GraphicsDevice gd, string path, string what)
+		{
+			if (gd == null || string.IsNullOrEmpty(path) || Models.ContainsKey(path) || Missing.Contains(path) || !File.Exists(path))
+				return null;
+			return Get(gd, path, what);
+		}
+
 		public static IEnumerable<MtbmModel> KirbyModels()
 		{
 			foreach (var entry in Models)

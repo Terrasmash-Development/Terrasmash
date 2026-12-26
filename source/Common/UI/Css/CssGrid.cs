@@ -104,6 +104,29 @@ namespace MeleeTerraria.Common.UI.Css
 		static float _drawW, _drawH;
 		static bool _ready;
 
+		/// <summary>
+		/// terrarian-p1: the Terrarian, just left of the top row. Not one of <see cref="Cells"/> (those stay 25, indices 0..24) and not a
+		/// random corner (those are in the bottom row). The quad is one portrait wide and ends where Dr. Mario's slid-out quad begins (so
+		/// neither covers the other), inside the narrowest view, 4:3. Its hit box spans the same top row band from the quad's left edge to
+		/// Dr. Mario's own hit box (the portraits' hit boxes never match their quads either), so the hand's normal left limit reaches it
+		/// and the hand never has to leave the screen. All of it is placed from the loaded cells (the player's converted layout).
+		/// </summary>
+		public static CssCell Terrarian => _hasTerrarian ? _terrarian : PlaceTerrarian(Cells[0], Cells[1]);
+
+		static CssCell _terrarian;
+		static bool _hasTerrarian;
+
+		/// <summary>Beside <paramref name="doc"/> (the slid-out end of the top row), its top at the row's own height (<paramref name="row"/>).</summary>
+		static CssCell PlaceTerrarian(in CssCell doc, in CssCell row)
+		{
+			float left = doc.DrawLeft - DrawWidth;
+			_terrarian = new CssCell(TerrarianPick.CellIndex, null, TerrarianPick.Label, 0, -1,
+				new CssBox(left, doc.Hit.Left, doc.Hit.Top, doc.Hit.Bottom), // tp1-cell
+				left, row.DrawTop, 0f, false, 0);
+			_hasTerrarian = true;
+			return _terrarian;
+		}
+
 		/// <summary>The cells with every fighter unlocked (this mod's case). Loaded once.</summary>
 		public static CssCell[] Cells
 		{
@@ -191,13 +214,33 @@ namespace MeleeTerraria.Common.UI.Css
 			                   c.DrawLeft, draw, c.DrawZ, c.Unlockable, c.NameSfx);
 		}
 
-		/// <summary>The cell whose hit box contains the point, or -1.</summary>
+		/// <summary>The cell whose hit box contains the point, or -1. Portraits win; the Terrarian is tested after them.</summary>
 		public static int HitTest(CssCell[] cells, float x, float y)
 		{
-			for (int i = 0; i < cells.Length; i++)
-				if (cells[i].Hit.Contains(x, y))
-					return i;
+			if (cells != null)
+				for (int i = 0; i < cells.Length; i++)
+					if (cells[i].Hit.Contains(x, y))
+						return i;
+			if (Terrarian.Hit.Contains(x, y))
+				return TerrarianPick.CellIndex;
 			return -1;
+		}
+
+		/// <summary>The portrait or the Terrarian cell. Never indexes <see cref="Cells"/> with <see cref="TerrarianPick.CellIndex"/>.</summary>
+		public static bool TryGet(CssCell[] cells, int index, out CssCell cell)
+		{
+			if (index == TerrarianPick.CellIndex)
+			{
+				cell = Terrarian;
+				return true;
+			}
+			if (cells != null && (uint)index < (uint)cells.Length)
+			{
+				cell = cells[index];
+				return true;
+			}
+			cell = default;
+			return false;
 		}
 
 		public static int HitTest(float x, float y) => HitTest(Cells, x, y);

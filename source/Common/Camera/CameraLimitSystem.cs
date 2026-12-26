@@ -321,9 +321,15 @@ namespace MeleeTerraria.Common.Camera
 			if (!v.Ok || c.Content.Height <= 0)
 				return false;
 			// The host fills the game area's height with the view's height; the picture shown is the visible rectangle at that scale
-			// (row 23: the whole screen exploring, both centred on the backbuffer).
+			// (row 23: the whole screen exploring, both centred on the backbuffer). Only as far as the screen's zoom limits allow
+			// (CameraRig.Compute's own): under Terraria's minimum zoom (720p) the picture never gets as wide as Melee's framing, and a
+			// target wider than it can ever show kept a fighter nobody could see from being KO'd. Never arena: exploring only.
 			global::MeleeTerraria.Common.Multiplayer.PixelRect vis = c.Visible;
-			double w = v.Height * vis.Width / (double)c.Content.Height, h = v.Height * vis.Height / (double)c.Content.Height;
+			double asked = c.Content.Height / (v.Height * CameraRig.PxPerUnit);
+			double reach = CameraRig.ClampZoom(CameraRig.AskedZoom(Config?.ExplorationCamera != CameraConfig.ExplorationCameraKind.Terraria, asked,
+				Main.ForcedMinimumZoom * Math.Clamp(Main.GameZoomTarget, 1f, 2f)), Main.ForcedMinimumZoom);
+			double scale = asked / reach;
+			double w = v.Height * scale * vis.Width / c.Content.Height, h = v.Height * scale * vis.Height / c.Content.Height;
 			i.TargetLeft = (float)(v.CenterX - w * 0.5);
 			i.TargetRight = (float)(v.CenterX + w * 0.5);
 			i.TargetBottom = (float)(v.CenterY - h * 0.5);

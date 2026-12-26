@@ -387,7 +387,7 @@ namespace MeleeTerraria.Common.Terrasmash
 				why = check.Message(true, stage.DisplayName);
 				return false;
 			}
-			ArenaReturnSpawn prior = CaptureReturn();
+			ArenaReturnSpawn prior = CaptureReturn(Main.LocalPlayer);
 			_life.Place(new LiveFdCells(), stage, anchorTileX, anchorTileY, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), out int n, prior);
 			Log($"{title} built: anchor tile ({anchorTileX}, {anchorTileY}), {n} tiles ({stage.Platforms.Length} platforms), shape {stage.Source}; {FinalDestinationBuild.SavedCount(Current)} cell(s) of the footprint were not default and are kept to be written back; the spawn returns to {DescribeSpawn(prior)} when it is removed");
 			return true;
@@ -412,9 +412,8 @@ namespace MeleeTerraria.Common.Terrasmash
 		}
 
 		/// <summary>g28: the bed if Player.CheckSpawn still accepts it, else the world start. The match may use the stage spawn meanwhile.</summary>
-		private static ArenaReturnSpawn CaptureReturn()
+		private static ArenaReturnSpawn CaptureReturn(Player p)
 		{
-			Player p = Main.LocalPlayer;
 			int bx = -1, by = -1;
 			bool bed = false;
 			if (p != null && p.active)
@@ -427,14 +426,14 @@ namespace MeleeTerraria.Common.Terrasmash
 			return ArenaReturnSpawn.Remember(bed, bx, by, Main.spawnTileX, Main.spawnTileY);
 		}
 
-		/// <summary>g28: OnEnterWorld, after a crash load armed the pending return in PostWorldLoad.</summary>
+		/// <summary>g28: OnEnterWorld, after a crash load armed the pending return in PostWorldLoad. Another character may be the first to enter: each keeps their own bed.</summary>
 		internal static void ApplyPendingReturn(Player p)
 		{
 			if (!_loadReturn.Pending)
 				return;
 			LoadReturn job = _loadReturn;
 			_loadReturn = default;
-			ApplyReturn(p, job.Spawn, job.AnchorX, job.AnchorY, job.Stage);
+			ApplyReturn(p, ArenaSpawnRestore.ForEntering(CaptureReturn(p), job.Spawn), job.AnchorX, job.AnchorY, job.Stage);
 		}
 
 		/// <summary>
@@ -491,7 +490,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		}
 	}
 
-	/// <summary>g28: a crash load removed the arena in PostWorldLoad. Once the player has spawned, give the recorded spawn back.</summary>
+	/// <summary>g28: a crash load removed the arena in PostWorldLoad. Once the player has spawned, their spawn is put back.</summary>
 	public class ArenaSpawnPlayer : ModPlayer
 	{
 		public override void OnEnterWorld()
@@ -779,6 +778,16 @@ namespace MeleeTerraria.Common.Terrasmash
 		{
 			if (Current != null)
 				_removeWanted = true;
+		}
+
+		/// <summary>
+		/// A removal asked for outside a run (the pause menu's restart on the arena ends the run and starts the next one a countdown later)
+		/// still runs as soon as no fighter stands on the extension; inside a run BossRushSystem ticks it.
+		/// </summary>
+		public override void PostUpdateWorld()
+		{
+			if (_removeWanted && !Main.dedServ && !Main.gameMenu && !BossRush.BossRushSystem.Running)
+				Tick();
 		}
 
 		/// <summary>Every world tick (BossRushSystem): a pending removal runs as soon as no fighter stands on the extension.</summary>

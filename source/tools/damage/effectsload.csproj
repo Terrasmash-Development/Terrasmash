@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="EffectsLoadTests.cs"/>
+    <Compile Include="FxGraphicsStubs.cs"/>
+    <Compile Include="../../Common/Rendering/HsdMaterial.cs"/>
+    <Compile Include="../../Common/Rendering/EffectsAssets.cs"/>
+    <Compile Include="../../Common/UI/Css/CssPng.cs"/>
+  </ItemGroup>
+</Project>

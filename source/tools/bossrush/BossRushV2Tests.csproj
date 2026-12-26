@@ -15,9 +15,18 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="CssStubs.cs" />
+    <!-- the disc data readers and test-only stand-ins for the game lookups they make -->
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Configs/DiscData.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Configs/StageDiscArchive.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/tools/damage/DiscDataTestHost.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/tools/damage/TestShapes.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/tools/damage/NeedsData.cs" />
     <!-- br-worms-loot: worms / ground bosses, spawn points, escape audit, no loot or world flags from a run -->
     <Compile Include="BossSpawnTests.cs" />
     <Compile Include="BossEnvironmentTests.cs" />
+    <!-- integration 1022: the pause menu's boss fight here (a spawn in Terrasmash, a run elsewhere) and the live groups of its spawns -->
+    <Compile Include="PauseBossTests.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Terrasmash/BossFightHere.cs" />
     <Compile Include="$(BossRushDir)/BossEnvironment.cs" />
     <Compile Include="$(BossRushDir)/BossSpawn.cs" />
     <Compile Include="$(BossRushDir)/BossEscapeAudit.cs" />
@@ -39,9 +48,12 @@
     <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/CssMenu.cs" />
     <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/CssMenuLabel.cs" />
     <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/FightMusic.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/CssPrompt.cs" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Prompts/PromptText.cs" />
     <!-- br-music-font: the .hps stream's pass to the loop point (Terraria-free) -->
     <Compile Include="__BOSSRUSH_SOURCE__/Common/UI/Css/HpsStream.cs" />
     <Compile Include="$(StaminaFile)" />
+    <Compile Include="__BOSSRUSH_SOURCE__/Common/Engine/WorldBorder.cs" />
     <Compile Include="__BOSSRUSH_SOURCE__/Common/Terrasmash/FinalDestinationPlacement.cs" />
     <!-- hotfix-bossrush (item 5): Final Destination's exact build / removal, its life in a world and the orphan sweep -->
     <Compile Include="__BOSSRUSH_SOURCE__/Common/Terrasmash/FinalDestinationBuild.cs" />

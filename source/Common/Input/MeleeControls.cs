@@ -8,6 +8,7 @@ using Terraria.GameInput;
 using Terraria.ModLoader;
 using MeleeTerraria.Common.Configs;
 using MeleeTerraria.Common.Debug;
+using MeleeTerraria.Common.Debug.Autotest;
 using MeleeTerraria.Common.Engine;
 using MeleeTerraria.Common.Multiplayer;
 using MeleeTerraria.Common.Terrasmash;
@@ -64,6 +65,9 @@ namespace MeleeTerraria.Common.Input
 
 		/// <summary>The controller index that drove the fighter in the last read, or -1.</summary>
 		public static int LastControllerIndex { get; private set; } = -1;
+
+		/// <summary>The local fighter is gone. The last read must not keep that controller reserved for a guest.</summary>
+		public static void ReleaseController() => LastControllerIndex = -1;
 
 		private static readonly HashSet<ModKeybind> _fallbackLogged = new();
 
@@ -144,6 +148,11 @@ namespace MeleeTerraria.Common.Input
 				return pad;
 			}
 
+			// LAB ONLY (MELEE_AUTOTEST): the autotest director drives slot 0 (a drill's raw GameCube pad, or the neutral pad
+			// while it holds the fighter still). The lab script above keeps the pad when both drives are on. False in a normal game.
+			if (AutotestDirector.Driving) // at-p3-director-pad
+				return AutotestDirector.Pad;
+
 			// Integration (wave 1, docs/CSS_MATCH_START.md hook 1): a neutral pad during "Ready" (fn_8016B7F8).
 			// The stage select owns this controller too: the fighter's pad is the neutral pad while that screen is open.
 			if (UI.Css.CssMatchStart.InputLocked)
@@ -162,7 +171,7 @@ namespace MeleeTerraria.Common.Input
 			MeleePad keys = KeyboardFighter.ForFighter(ReadKeyboard(), KeyboardFighter.Enabled);
 			MeleePad controller;
 			if (ControllersDirect)
-				controller = ReadController();
+				controller = ReadController(ref keys);
 			else
 			{
 				// The old rule: a live thumbstick wins over the movement keys outright (Terraria's Left/Right/Up/Down
@@ -170,6 +179,10 @@ namespace MeleeTerraria.Common.Input
 				controller = ReadLegacyThumbsticks();
 				if (controller.StickX != 0 || controller.StickY != 0)
 					keys.StickX = keys.StickY = 0;
+				// traps-switches: no controller buttons on this path; the keyboard's jump key is its own press.
+				Mechanisms.PressSources.Result keysOnly = Mechanisms.MechanismSystem.Decide(0, false, keys.Held(PadButton.X), -1, -1);
+				if (keysOnly.SuppressKey)
+					keys.Buttons &= ~PadButton.X;
 			}
 			pad = GamepadMapping.Merge(controller, keys);
 			// Start never reaches the engine: the controller's Start is Terraria's pause menu (SmashPauseMenu, through
@@ -187,10 +200,27 @@ namespace MeleeTerraria.Common.Input
 		/// keeps its old path untouched: Terraria's thumbsticks, which its movement code also reads directly.
 		/// </summary>
 		public static bool ControllersDirect
-			=> (ModContent.GetInstance<EngineConfig>()?.DirectControllerInput ?? true) && EngineConfig.Enabled && !EngineDriver.GaveUp;
+			=> DirectNow && EngineConfig.Enabled && !EngineDriver.GaveUp;
 
-		/// <summary>Port 0's controller, raw GameCube. Neutral when none is connected.</summary>
-		private static MeleePad ReadController()
+		/// <summary>
+		/// The option as the match in progress reads it: a plan with local humans on P2-P4 keeps the value it began with, so turning the
+		/// option off in the middle of the match leaves their controllers working (TerrasmashMatchPlan.DirectInputNow); otherwise it is live.
+		/// </summary>
+		private static bool DirectNow => TerrasmashSystem.Plan?.DirectInputNow(DirectOption) ?? DirectOption;
+
+		/// <summary>
+		/// The option itself, on its own. With it off the local fighter (P1) reads Terraria's own gamepad input, which takes the FIRST connected
+		/// controller whatever the select screen gave it (PlayerInput.GamePadInput asks GamePad.GetState for index 0..3 and stops at the first one
+		/// that is connected), so a second player's controller could drive P1 as well: the select screen lets P2-P4 join only with the option on.
+		/// </summary>
+		public static bool DirectOption => ModContent.GetInstance<EngineConfig>()?.DirectControllerInput ?? true;
+
+		/// <summary>
+		/// Port 0's controller, raw GameCube. Neutral when none is connected. traps-switches: the left face button and the keyboard's jump
+		/// key (the only key that writes X) are separate presses. Each is taken out of its own source while that source's press belongs to a
+		/// mechanism (MechanismSystem.Decide), on the controller sample, before the layout maps it.
+		/// </summary>
+		private static MeleePad ReadController(ref MeleePad keys)
 		{
 			MeleeGamepads.Poll(Main.GameUpdateCount);
 			// The published ports decide (port 0's controller, never one another Human port holds while it is
@@ -198,10 +228,39 @@ namespace MeleeTerraria.Common.Input
 			// synthetic test drives (MeleeMatchSetup.ResolveLocalPad).
 			int index = MeleeMatchSetup.ResolveLocalPad(MeleeMatchSetup.Current, PreferredControllerIndex);
 			LastControllerIndex = index;
+			// The keyboard's jump and the pad's left button are separate presses: holding one does not block or consume the other.
+			bool keyJump = keys.Held(PadButton.X);
 			if (index < 0)
+			{
+				Mechanisms.PressSources.Result keyOnly = Mechanisms.MechanismSystem.Decide(0, false, keyJump, -1, -1);
+				if (keyOnly.SuppressKey)
+					keys.Buttons &= ~PadButton.X; // ma-sup-key
 				return new MeleePad();
+			}
 			ButtonMap map = CurrentButtonMap();
-			return GamepadMapping.ToMeleePad(MeleeGamepads.Get(index), map);
+			GamepadSample sample = PadReleaseMask.Filter(index, MeleeGamepads.Get(index)); // pp-p1
+			GamepadButtons left = Mechanisms.MechanismSystem.LeftButtonOf(index);
+			Mechanisms.PressSources.Result press = Mechanisms.MechanismSystem.Decide(0, sample.Held(left), keyJump, Mechanisms.MechanismSystem.DeviceKey(index, map), index); // ma-decide
+			if (press.SuppressPad)
+				sample = MechanismButtons.Without(sample, left); // ma-sup-pad
+			if (press.SuppressKey)
+				keys.Buttons &= ~PadButton.X;
+			return GamepadMapping.ToMeleePad(sample, map);
+		}
+
+		/// <summary>The keyboard key the jump keybind uses now (its first key in the keyboard profile, else its default), for prompts.</summary>
+		public static string JumpKeyName()
+		{
+			try
+			{
+				List<string> assigned = Jump?.GetAssignedKeys(InputMode.Keyboard);
+				if (assigned != null && assigned.Count > 0)
+					return assigned[0].ToUpperInvariant();
+			}
+			catch (Exception)
+			{
+			}
+			return Jump != null && _defaults.TryGetValue(Jump, out var d) ? d.Key.ToString().ToUpperInvariant() : "SPACE";
 		}
 
 		private static bool _layoutLogged;

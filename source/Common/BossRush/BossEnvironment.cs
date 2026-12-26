@@ -30,18 +30,42 @@ namespace MeleeTerraria.Common.BossRush
 		public readonly bool ClearDayMode;
 		/// <summary>Empress of Light: fought as at night: ai[3] 2 -> 0 and 3 -> 1; in a Remix world also NPC.empressRageMode = false and worldSurface = 0.</summary>
 		public readonly bool EmpressNight;
+		/// <summary>
+		/// Sol review of round 2, finding 1: while this boss's own AI runs, the questions "is it day?" (Main.IsItDay: Skeletron's and Skeletron
+		/// Prime's dawn mode, the flight by day of the Eye of Cthulhu and its servants, the Twins and the Destroyer) and "should the Empress be
+		/// enraged?" (NPC.ShouldEmpressBeEnraged: her 9999 damage by day) are answered for the night (<see cref="TimeAsk"/>). Clearing the AI's
+		/// fields beforehand is not enough: the AI reads the real hour again in the same call and puts the mode back. Nothing of the world is
+		/// written (the clock and the statics are the real ones), so there is nothing to hold and nothing a save could catch.
+		/// </summary>
+		public readonly bool NightDecisions;
 
-		public EnvironmentLie(ArenaZones zones = ArenaZones.None, SurfaceLie surface = SurfaceLie.None, int narrowBandPx = 0, bool clearDayMode = false, bool empressNight = false)
+		public EnvironmentLie(ArenaZones zones = ArenaZones.None, SurfaceLie surface = SurfaceLie.None, int narrowBandPx = 0, bool clearDayMode = false, bool empressNight = false, bool nightDecisions = false)
 		{
-			Zones = zones; Surface = surface; NarrowBandPx = narrowBandPx; ClearDayMode = clearDayMode; EmpressNight = empressNight;
+			Zones = zones; Surface = surface; NarrowBandPx = narrowBandPx; ClearDayMode = clearDayMode; EmpressNight = empressNight; NightDecisions = nightDecisions;
 		}
 
-		public bool IsNone => Zones == ArenaZones.None && Surface == SurfaceLie.None && NarrowBandPx == 0 && !ClearDayMode && !EmpressNight;
+		public bool IsNone => Zones == ArenaZones.None && Surface == SurfaceLie.None && NarrowBandPx == 0 && !ClearDayMode && !EmpressNight && !NightDecisions;
 
 		/// <summary>Needs a static of the world (Main.worldSurface, Main.maxTilesX, NPC.empressRageMode): those are shared with the autosave thread.</summary>
 		public bool NeedsGlobals(bool remix) => Surface != SurfaceLie.None || NarrowBandPx > 0 || (EmpressNight && remix);
 
-		public override string ToString() => $"zones {Zones}, surface {Surface}, narrow {NarrowBandPx}, day mode cleared {ClearDayMode}, empress night {EmpressNight}";
+		public override string ToString() => $"zones {Zones}, surface {Surface}, narrow {NarrowBandPx}, day mode cleared {ClearDayMode}, empress night {EmpressNight}, night decisions {NightDecisions}";
+	}
+
+	/// <summary>
+	/// The host's two answers about the hour while a covered boss's own AI runs (Terraria-free; the detours of Main.IsItDay and
+	/// NPC.ShouldEmpressBeEnraged are in BossRush/BossHere). Set by <see cref="BossEnvironment.Enter"/> through the world's NightDecisions and put
+	/// back by <see cref="BossEnvironment.Exit"/>; thread-static, so a draw on another thread never sees it.
+	/// </summary>
+	public static class TimeAsk
+	{
+		[ThreadStatic] private static bool _night;
+
+		/// <summary>The AI that runs now is asked for the night.</summary>
+		public static bool Shown { get => _night; set => _night = value; }
+
+		/// <summary>Main.IsItDay() as the covered boss's AI is told: no while <see cref="Shown"/>, else the real answer.</summary>
+		public static bool IsItDay(bool real) => !_night && real;
 	}
 
 	/// <summary>The world as the lie sees it: the target's zone flags, the three statics, the Empress's rage static, and the hold on the statics (see <see cref="TryHoldGlobals"/>).</summary>
@@ -63,6 +87,8 @@ namespace MeleeTerraria.Common.BossRush
 		/// </summary>
 		bool TryHoldGlobals();
 		void ReleaseGlobals();
+		/// <summary>The decisions about the hour are answered for the night (<see cref="TimeAsk.Shown"/>). Not a static of the world.</summary>
+		bool NightDecisions { get; set; }
 	}
 
 	/// <summary>
@@ -124,7 +150,10 @@ namespace MeleeTerraria.Common.BossRush
 	/// <summary>What <see cref="BossEnvironment.Enter"/> changed, so <see cref="BossEnvironment.Exit"/> puts back exactly that.</summary>
 	public struct EnvironmentSaved
 	{
-		public bool ZonesApplied, GlobalsHeld, SurfaceApplied, TilesXApplied, RageApplied;
+		public bool ZonesApplied, GlobalsHeld, SurfaceApplied, TilesXApplied, RageApplied, DecisionsApplied;
+		/// <summary>The lie needs the world's statics and the hold was refused (a save is running): it is NOT complete (<see cref="BossEnvironment.RunExact"/> does not run the AI then).</summary>
+		public bool GlobalsRefused;
+		public bool Decisions;
 		public ArenaZones Zones;
 		public double Surface;
 		public int TilesX;
@@ -181,14 +210,25 @@ namespace MeleeTerraria.Common.BossRush
 		/// <summary>Applies the lie to the world, recording in <paramref name="saved"/> each piece the moment it is applied (so a throw in between still restores what was).</summary>
 		public static void Enter(IEnvironmentWorld w, in EnvironmentLie lie, ref EnvironmentSaved saved)
 		{
+			if (lie.NightDecisions)
+			{
+				saved.DecisionsApplied = true;
+				saved.Decisions = w.NightDecisions;
+				w.NightDecisions = true;
+			}
 			if (lie.Zones != ArenaZones.None)
 			{
 				saved.ZonesApplied = true;
 				saved.Zones = w.Zones;
 				w.Zones = saved.Zones | lie.Zones;
 			}
-			if (!lie.NeedsGlobals(w.Remix) || !w.TryHoldGlobals())
+			if (!lie.NeedsGlobals(w.Remix))
 				return;
+			if (!w.TryHoldGlobals())
+			{
+				saved.GlobalsRefused = true;
+				return;
+			}
 			saved.GlobalsHeld = true;
 			bool surface = lie.Surface != SurfaceLie.None || (lie.EmpressNight && w.Remix);
 			if (surface)
@@ -217,6 +257,18 @@ namespace MeleeTerraria.Common.BossRush
 
 		/// <summary>Puts back what <see cref="Enter"/> changed. Every piece is attempted even if one throws; the hold is always released.</summary>
 		public static void Exit(IEnvironmentWorld w, ref EnvironmentSaved saved)
+		{
+			try
+			{
+				ExitStatics(w, ref saved);
+			}
+			finally
+			{
+				if (saved.DecisionsApplied) { saved.DecisionsApplied = false; w.NightDecisions = saved.Decisions; }
+			}
+		}
+
+		private static void ExitStatics(IEnvironmentWorld w, ref EnvironmentSaved saved)
 		{
 			try
 			{
@@ -264,6 +316,30 @@ namespace MeleeTerraria.Common.BossRush
 			}
 		}
 
+		/// <summary>
+		/// <see cref="Run"/> for a boss that must NEVER see the real world (the pause menu's spawns, Sol review of round 2, finding 1): when the
+		/// lie needs the world's statics and a world save is running (the hold is refused, so the lie cannot be completed), the AI is NOT run
+		/// this tick and false is returned; the boss simply coasts until the save is over. Otherwise the AI runs inside the whole lie and true is
+		/// returned. Everything is put back in the finally either way. (A Boss Rush run keeps <see cref="Run"/>: its boss is shown the real world
+		/// for that second, which is documented there.)
+		/// </summary>
+		public static bool RunExact(IEnvironmentWorld w, in EnvironmentLie lie, Action ai)
+		{
+			var saved = default(EnvironmentSaved);
+			try
+			{
+				Enter(w, in lie, ref saved);
+				if (saved.GlobalsRefused)
+					return false;
+				ai?.Invoke();
+				return true;
+			}
+			finally
+			{
+				Exit(w, ref saved);
+			}
+		}
+
 		// ---------------------------------------------------------------- the model world (tests) and the table
 
 		/// <summary>A world the tests (and the table's models) read: the sky arena by default (night, nothing around, 6400 x 1800, surface at row 493).</summary>
@@ -279,6 +355,17 @@ namespace MeleeTerraria.Common.BossRush
 			public float PlayerY = 5072f, BossY = 5000f;
 			public bool Night = true;
 			public float Ai1, Ai3;
+			/// <summary>The decisions about the hour are answered for the night (the host's TimeAsk).</summary>
+			public bool NightDecisions { get; set; }
+			/// <summary>What the models of the day branches write (the Eye, the Twins and the Destroyer flying away; the Empress's contact damage).</summary>
+			public bool Left;
+			public int Damage;
+
+			/// <summary>What Main.IsItDay() answers to the AI: day by the clock, never in a Remix world, and no while the lie is in place.</summary>
+			public bool AsksDay() => !Night && !Remix && !NightDecisions;
+
+			/// <summary>What NPC.ShouldEmpressBeEnraged() answers (:45507-45534): the day outside Remix, rage mode or Y above the surface in Remix; no while the lie is in place.</summary>
+			public bool AsksEmpressEnraged() => !NightDecisions && (Remix ? EmpressRageMode || BossY < WorldSurface * 16.0 : !Night);
 			/// <summary>A save is running: the statics are not held.</summary>
 			public bool Saving;
 			public int Held, HoldCalls;
@@ -288,7 +375,7 @@ namespace MeleeTerraria.Common.BossRush
 			public EnvWorld Clone() => (EnvWorld)MemberwiseClone();
 
 			/// <summary>The same state, including the statics and the zones (what a restore must reproduce).</summary>
-			public bool SameState(EnvWorld o) => Zones == o.Zones && WorldSurface == o.WorldSurface && TilesX == o.TilesX && EmpressRageMode == o.EmpressRageMode && Held == o.Held;
+			public bool SameState(EnvWorld o) => Zones == o.Zones && WorldSurface == o.WorldSurface && TilesX == o.TilesX && EmpressRageMode == o.EmpressRageMode && Held == o.Held && NightDecisions == o.NightDecisions;
 
 			/// <summary>What the AI sees with the lie applied (the AI-field edits included).</summary>
 			public EnvWorld Lied(in EnvironmentLie lie)
@@ -315,13 +402,15 @@ namespace MeleeTerraria.Common.BossRush
 			public bool Leaves;
 			/// <summary>A piece of the (shared) lie this condition does not read ("zones", "surface"...), so its negative control skips it.</summary>
 			public string Unread;
+			/// <summary>The condition is the hour of the day (the decisions piece): it is judged on a world by day, with the Eye, the Twins and the Destroyer's flight too.</summary>
+			public bool Hour;
 			public Func<EnvWorld, bool> Enraged;
 		}
 
 		private const string Vanilla = "ans-grab out_NPC_all.txt", Cal = "CalamityMod 2.2.2 (the user's .tmod, decompiled read-only)";
 
-		private static Row V(string id, string name, int[] types, EnvironmentLie lie, string source, string before, Func<EnvWorld, bool> enraged, bool leaves = false, bool done = true, string note = null, string unread = null)
-			=> new() { BossId = id, Name = name, Types = types, Lie = lie, Source = source, Before = before, Enraged = enraged, Leaves = leaves, Done = done, Note = note, Unread = unread };
+		private static Row V(string id, string name, int[] types, EnvironmentLie lie, string source, string before, Func<EnvWorld, bool> enraged, bool leaves = false, bool done = true, string note = null, string unread = null, bool hour = false)
+			=> new() { BossId = id, Name = name, Types = types, Lie = lie, Source = source, Before = before, Enraged = enraged, Leaves = leaves, Done = done, Note = note, Unread = unread, Hour = hour };
 
 		private static Row M(string cls, string name, EnvironmentLie lie, string source, string before, Func<EnvWorld, bool> enraged, bool leaves = false, bool done = true, string note = null)
 			=> new() { BossId = "mod:CalamityMod/" + cls, Name = name, ModName = "CalamityMod", ClassName = cls, Lie = lie, Source = source, Before = before, Enraged = enraged, Leaves = leaves, Done = done, Note = note };
@@ -352,13 +441,20 @@ namespace MeleeTerraria.Common.BossRush
 				note: "Y < 800 px (the arena in the top 50 tiles of the world, the space layer) stays enraged: position.Y is the target's and is not touched"),
 			V("duke-fishron", "Duke Fishron with Calamity's DukeFishronAI", new[] { 370 }, new EnvironmentLie(ArenaZones.None, SurfaceLie.Deep, OceanBandPx), Cal + " NPCs.VanillaNPCAIOverrides.Bosses.DukeFishronAI (:613, the same three clauses)",
 				"enraged (the same clause)", w => w.PlayerY < 800f || Below(w, w.PlayerY) || (w.PlayerX > 6400f && w.PlayerX < w.TilesX * 16f - 6400f)),
-			V("empress-of-light", "Empress of Light", new[] { 636 }, new EnvironmentLie(empressNight: true), Vanilla + " :45507-45534 (ShouldEmpressBeEnraged = Main.dayTime; Remix: empressRageMode or Y < worldSurface * 16), :46142-46146 (ai[3] += 2), :46410-46423",
-				"the day form: 9999 contact and projectile damage, expert patterns; a form that began enraged leaves at night", w => (w.Ai3 == 2f || w.Ai3 == 3f) || (w.Remix ? (w.EmpressRageMode || w.BossY < w.WorldSurface * 16.0) : !w.Night),
-				note: "outside Remix worlds the night the run holds already makes her the night form; the ai[3] cleaning only matters if she began enraged (a day tick before the night was written)"),
-			V("skeletron", "Skeletron", new[] { 35 }, new EnvironmentLie(clearDayMode: true), Vanilla + " :20552-20555 (ai[1] = 2: damage 1000, defense 9999, :20808)",
-				"the dawn mode stays for good once set", w => w.Ai1 == 2f || !w.Night),
-			V("skeletron-prime", "Skeletron Prime", new[] { 127 }, new EnvironmentLie(clearDayMode: true), Vanilla + " :26562-26565 (ai[1] = 2: damage 1000, defense 9999, :26748)",
-				"the dawn mode stays for good once set", w => w.Ai1 == 2f || !w.Night),
+			V("empress-of-light", "Empress of Light", new[] { 636 }, new EnvironmentLie(empressNight: true, nightDecisions: true), Vanilla + " :45507-45534 (ShouldEmpressBeEnraged = Main.dayTime; Remix: empressRageMode or Y < worldSurface * 16), :46142-46146 (flag4 = ShouldEmpressBeEnraged(); ai[3] += 2), :46171-46180 (9999 damage), :47135-47138; the AI reads no other hour but when already enraged (:46410-46423)",
+				"the day form: 9999 contact and projectile damage, expert patterns; a form that began enraged leaves at night", w => (w.Ai3 == 2f || w.Ai3 == 3f) || w.AsksEmpressEnraged(),
+				note: "the AI asks NPC.ShouldEmpressBeEnraged() at the top of every tick (flag4): the lie answers no for her own AI call, so the day can never set the rage bit again; the ai[3] cleaning only matters if she began enraged (a run's earlier tick)",
+				unread: "decisions", hour: true),
+			V("skeletron", "Skeletron", new[] { 35 }, new EnvironmentLie(clearDayMode: true, nightDecisions: true), Vanilla + " :20552-20555 (Main.IsItDay() -> ai[1] = 2: damage 1000, defense 9999, :20808)",
+				"the dawn mode stays for good once set", w => w.Ai1 == 2f || w.AsksDay(), unread: "decisions", hour: true),
+			V("skeletron-prime", "Skeletron Prime", new[] { 127 }, new EnvironmentLie(clearDayMode: true, nightDecisions: true), Vanilla + " :26562-26565 (Main.IsItDay() -> ai[1] = 2: damage 1000, defense 9999, :26748)",
+				"the dawn mode stays for good once set", w => w.Ai1 == 2f || w.AsksDay(), unread: "decisions", hour: true),
+			V("eye-of-cthulhu", "Eye of Cthulhu (and its servants)", new[] { 4, 5 }, new EnvironmentLie(nightDecisions: true), Vanilla + " :18734-18739 (aiStyle 4: Main.IsItDay() -> velocity.Y -= 0.04, EncourageDespawn(10), return), :52612-52616 (aiStyle 5, the servants of Cthulhu: the same flight by day)",
+				"by day it flies away and despawns, its servants too", w => w.AsksDay(), leaves: true, hour: true),
+			V("the-twins", "The Twins", new[] { 125, 126 }, new EnvironmentLie(nightDecisions: true), Vanilla + " :25326-25331 (aiStyle 30, Retinazer) and :25971-25976 (aiStyle 31, Spazmatism): Main.IsItDay() -> velocity.Y -= 0.04, EncourageDespawn(10), return",
+				"by day both eyes fly away and despawn", w => w.AsksDay(), leaves: true, hour: true),
+			V("the-destroyer", "The Destroyer (every segment)", new[] { 134, 135, 136 }, new EnvironmentLie(nightDecisions: true), Vanilla + " :51510-51520 (AI_037_Destroyer, run by every segment: Main.IsItDay() -> velocity.Y += 1, no attack, EncourageDespawn(10))",
+				"by day it dives away and despawns", w => w.AsksDay(), leaves: true, hour: true),
 			V("brain-of-cthulhu", "Brain of Cthulhu", new[] { 266 }, new EnvironmentLie(ArenaZones.Crimson, SurfaceLie.Zero), Vanilla + " :31720-31730 (dive), Calamity BrainOfCthulhuAI :593, :663, :1342, :3491 (onSurface: slower creepers, faster scythe)",
 				"outside the Crimson it dives and leaves; with Calamity, above the surface it is also stronger", w => !Has(w, ArenaZones.Crimson) || Above(w, w.PlayerY), leaves: true),
 			V("eater-of-worlds", "Eater of Worlds", new[] { 13, 14, 15 }, new EnvironmentLie(ArenaZones.Corrupt | ArenaZones.Crimson), Vanilla + " :53935-53979; Calamity EaterOfWorldsAI :610 (needs BOTH zones)",
@@ -398,6 +494,62 @@ namespace MeleeTerraria.Common.BossRush
 				"he is enraged only by leaving that box", null, done: false, note: "NOT NEEDED: a still arena is 'home' (the box is built over the player); leaving it is the fight's own enrage"),
 		};
 
+		/// <summary>
+		/// The enrages of the table that the lie cannot hide because they read the target's own position or a computed line (the Rows' notes):
+		/// Plantera under the Underworld's line (Main.UnderworldLayer is a computed property, maxTilesY - 200, and cannot be written) and Duke
+		/// Fishron in the top 800 px of the world (his clause reads the target's position.Y). Returns the words for the player ("is ...", after the
+		/// boss's name) or null. <paramref name="playerTopY"/> is the target's position.Y, as the AI reads it.
+		/// </summary>
+		public static string Uncovered(int npcType, float playerTopY, int tilesY)
+		{
+			if ((npcType == 262 || npcType == 263) && playerTopY > (tilesY - 200) * 16f)
+				return "is enraged in the Underworld whatever this option says (Terraria's own rule; it cannot be hidden)";
+			if (npcType == 370 && playerTopY < 800f)
+				return "is enraged this high in the world, in the top 50 tiles, whatever this option says (Terraria's own rule; it cannot be hidden)";
+			return null;
+		}
+
+		/// <summary>
+		/// A tripwire for the host (nothing here could be run in the game): after a covered boss's AI call under the lie, the mode the lie exists to
+		/// prevent is set anyway (Skeletron's / Skeletron Prime's dawn mode, ai[1] == 2; the Empress's rage bit, ai[3] 2 or 3). That means the AI did not
+		/// get the answer of the decisions (for example the JIT inlined Main.IsItDay into the AI), and the host says so once in client.log.
+		/// </summary>
+		public static bool HourLeaked(in EnvironmentLie lie, int npcType, float ai1, float ai3)
+			=> lie.NightDecisions && (((npcType == 35 || npcType == 127) && ai1 == 2f) || (npcType == 636 && (ai3 == 2f || ai3 == 3f)));
+
+		/// <summary>The vanilla bosses the table covers (their ids), in table order, once each: what the Cheats tooltip must name.</summary>
+		public static IReadOnlyList<string> CoveredVanillaIds()
+		{
+			var ids = new List<string>();
+			foreach (Row r in Rows)
+				if (r.Done && r.ModName == null && !ids.Contains(r.BossId))
+					ids.Add(r.BossId);
+			return ids;
+		}
+
+		/// <summary>The Calamity classes the table covers, once each.</summary>
+		public static IReadOnlyList<string> CoveredModClasses()
+		{
+			var ids = new List<string>();
+			foreach (Row r in Rows)
+				if (r.Done && r.ModName != null && !ids.Contains(r.ClassName))
+					ids.Add(r.ClassName);
+			return ids;
+		}
+
+		/// <summary>The rows that are NOT done (ids, once each): the vanilla boss ids and Calamity classes whose enrage the lie leaves alone, for the tooltip to say so.</summary>
+		public static IReadOnlyList<string> NotCoveredIds()
+		{
+			var ids = new List<string>();
+			foreach (Row r in Rows)
+			{
+				string id = r.ModName != null ? r.ClassName : r.BossId;
+				if (!r.Done && !ids.Contains(id))
+					ids.Add(id);
+			}
+			return ids;
+		}
+
 		private static Dictionary<int, EnvironmentLie> _vanilla;
 		private static Dictionary<string, EnvironmentLie> _mod;
 
@@ -434,6 +586,6 @@ namespace MeleeTerraria.Common.BossRush
 		}
 
 		private static EnvironmentLie Merge(EnvironmentLie a, EnvironmentLie b)
-			=> new(a.Zones | b.Zones, a.Surface != SurfaceLie.None ? a.Surface : b.Surface, Math.Max(a.NarrowBandPx, b.NarrowBandPx), a.ClearDayMode || b.ClearDayMode, a.EmpressNight || b.EmpressNight);
+			=> new(a.Zones | b.Zones, a.Surface != SurfaceLie.None ? a.Surface : b.Surface, Math.Max(a.NarrowBandPx, b.NarrowBandPx), a.ClearDayMode || b.ClearDayMode, a.EmpressNight || b.EmpressNight, a.NightDecisions || b.NightDecisions);
 	}
 }

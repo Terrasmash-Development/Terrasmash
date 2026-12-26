@@ -33,6 +33,10 @@ namespace MeleeTerraria.Common.Terrasmash
 	///  - U19: the Start menu (Terraria's settings window, SmashPauseMenu) shows <see cref="MainScreenReturn.Label"/> under its
 	///    panel (mouse, and one more gamepad stop under the left column). Picking it closes the window and, once the button is
 	///    released, opens that same mode menu and only then ends the fight. Back at the VS. Mode list does not leave the menu (g56).
+	///  - pause-menu: the Terrasmash pause menu (PauseMenuSystem; G or a Select tap with Pause menu, the default) hands its "Main
+	///    screen" (that same mode menu) and "Back to character selection" (Melee's character screen in the match's mode, with the
+	///    match's ports and picks, as after the results) to this transaction: <see cref="RequestFromPauseMenu"/>. The fight ends
+	///    once the screen is up, as for the pause row.
 	/// Both wait, the world paused, until every button that answered is seen up with focus (no time limit; after a second a
 	/// line asks to release them), so the answer is never a press for the fighter or for the next screen. Right before the
 	/// screens open, the pending match state is copied (<see cref="Snapshot"/>: the shared match setup's
@@ -187,7 +191,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		public static bool BlocksAnchorButton()
 			=> Main.gameMenu || Main.ingameOptionsWindow || Main.inFancyUI
 			   || AnchorSelect.Blocked(CssSystem.IsOpen || CssMatchStart.ScreenOpen, CharacterSelectSystem.IsOpen,
-				   StageSelectSystem.IsOpen, ResultsSystem.Active || ResultsSystem.SuddenDeathRunning, Flow.Busy);
+				   StageSelectSystem.IsOpen, ResultsSystem.Active || ResultsSystem.SuddenDeathRunning, Flow.Busy || PauseMenuSystem.Busy);
 
 		/// <summary>
 		/// A press that passed the key's own gates. Returns what the caller does: PlaceAnchorNow / RemoveAnchorNow =
@@ -210,8 +214,12 @@ namespace MeleeTerraria.Common.Terrasmash
 			             && !CssSystem.IsOpen && !StageSelectSystem.IsOpen && !ResultsSystem.Active;
 			// Feet tile, for the log only. Main menu does not pin a ring there (AnchorFlow.KeyG stores -1).
 			int tx = (int)Math.Floor(feet.X / 16f), ty = (int)Math.Floor((feet.Y + 1f) / 16f);
-			KeyGAction action = Flow.KeyG(fast, MeleeModes.AnchorActive, menus, tx, ty);
-			if (action == KeyGAction.Ask)
+			// User rule 2026-10-22: the fast anchor works only in Terrasmash (Flow.KeyG ignores the immediate toggle elsewhere).
+			bool fastAllowed = TerrasmashModes.TerrasmashOnlyAllowed(TerrasmashSystem.Mode);
+			KeyGAction action = Flow.KeyG(fast, MeleeModes.AnchorActive, menus, tx, ty, fastAllowed);
+			if (action == KeyGAction.Ignore && !fastAllowed && !Flow.Busy)
+				Log($"key G: the fast anchor works {TerrasmashModes.TerrasmashOnlyRefusal(TerrasmashSystem.Mode)} (mode {TerrasmashModes.Name(TerrasmashSystem.Mode)}): ignored");
+			else if (action == KeyGAction.Ask)
 			{
 				_prompt = new AnchorPrompt();
 				_hovered = _clicked = -1;
@@ -224,6 +232,31 @@ namespace MeleeTerraria.Common.Terrasmash
 				Log("key G: the Main Menu cannot open now (not single player, or a Melee screen is up): the anchor goes at the feet at once");
 			return action;
 		}
+
+		/// <summary>
+		/// The Terrasmash pause menu's "Main screen" (<see cref="FlowScreen.ModeMenu"/>) or "Back to character selection"
+		/// (<see cref="FlowScreen.TerrasmashCharacterScreen"/>), after the menu's own release guard. False when the transaction
+		/// cannot begin (one is running, or the screens are refused now: the reason goes to the log).
+		/// </summary>
+		public static bool RequestFromPauseMenu(FlowScreen screen)
+		{
+			string what = screen == FlowScreen.TerrasmashCharacterScreen ? "back to character selection" : "main screen";
+			string refusal = GoBackRefusal();
+			if (refusal != null || !Flow.RequestFromPauseMenu(screen))
+			{
+				Log("pause menu: " + what + " refused: " + (refusal ?? "a transaction is already running"));
+				return false;
+			}
+			HoldPads();
+			if (Main.drawingPlayerChat)
+				Main.drawingPlayerChat = false;
+			Log($"pause menu: {what} (mode {TerrasmashModes.Name(TerrasmashSystem.Mode)}, anchor {(MeleeModes.AnchorActive ? "placed" : "none")}); " +
+			    "the screen opens once the buttons are released");
+			return true;
+		}
+
+		/// <summary>Why the pause menu's Main screen / Back to character selection are not offered now (the U19 row's rules), or null.</summary>
+		internal static string ScreensRefusal() => GoBackRefusal();
 
 		/// <summary>A start of the screens (TERRASMASH Start, a stage confirmed): the transaction is committed.</summary>
 		public static void Commit(string what)
@@ -337,15 +370,21 @@ namespace MeleeTerraria.Common.Terrasmash
 		private static void OpenMainScreen()
 		{
 			bool goBack = Flow.Origin == AnchorFlowOrigin.StartMenu;
+			bool pause = Flow.Origin == AnchorFlowOrigin.PauseMenu;
+			bool characterScreen = Flow.ScreenToOpen == FlowScreen.TerrasmashCharacterScreen;
 			Player p = Main.LocalPlayer;
 			string refusal = p == null || !p.active || p.dead ? "the player is gone or dead"
-				: goBack ? GoBackRefusal(ignoreFlow: true) : null;
-			// g57: both open the mode menu (ScreenToOpen). The character-screen arm stays so a restored ternary still compiles.
+				: goBack || pause ? GoBackRefusal(ignoreFlow: true) : null;
+			// g57: key G's Yes and the pause row open the mode menu (ScreenToOpen). The pause menu's "Back to character selection"
+			// opens the character screen in the match's mode with the match's ports and picks (its plan, as after the results).
+			TerrasmashMatchPlan resume = characterScreen ? TerrasmashSystem.Plan ?? CssMatchStart.LastMatchPlan : null;
 			if (refusal == null)
 				_snapshot = Snapshot.Take();   // review R1 finding 2: before the screens can write anything
-			string why = goBack ? "Start menu: " + MainScreenReturn.Label : "key G: Yes";
-			bool opened = refusal == null && (Flow.ScreenToOpen == FlowScreen.TerrasmashCharacterScreen
-				? CssSystem.Open(why, null, TerrasmashMode.Terrasmash)
+			string why = goBack ? "Start menu: " + MainScreenReturn.Label
+				: pause ? (characterScreen ? "pause menu: back to character selection" : "pause menu: main screen")
+				: "key G: Yes";
+			bool opened = refusal == null && (characterScreen
+				? CssSystem.Open(why, resume, resume?.Mode ?? TerrasmashSystem.Mode)
 				: CssSystem.OpenMenu(why));
 			if (refusal == null && !opened)
 				refusal = "the Melee screen could not open (another Melee screen is up, or not single player)";
@@ -354,27 +393,38 @@ namespace MeleeTerraria.Common.Terrasmash
 				Flow.MenusOpened(false, refusal);
 				Log(Flow.LastEnd);
 				AfterFlowEnd();
-				Main.NewText("The Terrasmash Main Menu cannot open now: " + refusal + ".", new Color(255, 170, 120));
+				// g70: the one allowed chat line of this refusal is key G's and the Start menu's Main Menu. The pause menu showed its entries'
+				// refusals already (dimmed, with the reason), so both of its screens say it in client.log only (Grok review).
+				if (!characterScreen && !pause)
+					Main.NewText("The Terrasmash Main Menu cannot open now: " + refusal + ".", new Color(255, 170, 120));
 				return;
 			}
 			Flow.MenusOpened(true);
-			Log(goBack ? "Start menu: the Terrasmash Main Menu is up" : "key G: the Terrasmash Main Menu is up");
+			Log(characterScreen
+				? why + ": the character screen is up (" + (resume != null ? "the match's ports and picks, mode " + TerrasmashModes.Name(resume.Mode) : "no plan yet: the setup's ports") + ")"
+				: goBack ? "Start menu: the Terrasmash Main Menu is up" : pause ? "pause menu: the Terrasmash Main Menu is up" : "key G: the Terrasmash Main Menu is up");
 			if (Flow.EndsFightWhenOpened)
 				Log("the fight in progress: " + EndFightForMainScreen());
 		}
 
 		/// <summary>
 		/// D16 default: the fight in progress ends as a match end does (TerrasmashSystem.EndMatch: Final Destination and the anchor
-		/// go, TERRASMASH! again, the player's config numbers back), without Melee's results and without the trip to the spawn
+		/// go, Terrasmash again, the player's config numbers back), without Melee's results and without the trip to the spawn
 		/// (FinishMatch's respawn is not called); the anchor's removal makes the next creation a fresh life (no stock or percent
-		/// kept). A key-G anchor in TERRASMASH! is removed the same way. Nothing to end in TERRASMASH! without an anchor.
+		/// kept). A key-G anchor in Terrasmash is removed the same way. Nothing to end in Terrasmash without an anchor.
 		/// </summary>
-		private static string EndFightForMainScreen()
+		private static string EndFightForMainScreen() => EndFightNow("the player went back to the Terrasmash Main Menu");
+
+		/// <summary>
+		/// Ends the fight in progress the D16 way (see <see cref="EndFightForMainScreen"/>) and says what ended. The pause menu's
+		/// "Start boss fight here" uses it before its own anchor goes down.
+		/// </summary>
+		internal static string EndFightNow(string reason)
 		{
 			TerrasmashMode mode = TerrasmashSystem.Mode;
 			if (TerrasmashModes.Arena(mode) == ArenaKind.MapAnchor)
 			{
-				TerrasmashSystem.EndMatch("the player went back to the Terrasmash Main Menu");
+				TerrasmashSystem.EndMatch(reason);
 				if (MeleeModes.AnchorActive)
 					MeleeModes.RemoveAnchor();
 				return $"the {TerrasmashModes.Name(mode)} match ended (no results, no respawn at the spawn point)";
@@ -392,12 +442,11 @@ namespace MeleeTerraria.Common.Terrasmash
 		private static void ReadPads(ref bool left, ref bool right, ref bool confirm, ref bool cancel)
 		{
 			MeleeGamepads.PollFresh();
-			ButtonMap map = ModContent.GetInstance<EngineConfig>()?.GetButtonMap() ?? ButtonMap.Default;
 			for (int i = 0; i < MeleeGamepads.MaxPads; i++)
 			{
 				if (!MeleeGamepads.IsConnected(i))
 					continue;
-				MeleePad pad = GamepadMapping.ToMeleePad(MeleeGamepads.Get(i), map);
+				MeleePad pad = GamepadMapping.ToMeleePad(MeleeGamepads.Get(i), UI.Prompts.MenuPad.MapForPad(i));   // menu-ab: that controller's printed letters
 				left |= pad.StickX < -40 || (pad.Buttons & PadButton.DPadLeft) != 0;
 				right |= pad.StickX > 40 || (pad.Buttons & PadButton.DPadRight) != 0;
 				confirm |= (pad.Buttons & (PadButton.A | PadButton.Start)) != 0;
@@ -467,11 +516,11 @@ namespace MeleeTerraria.Common.Terrasmash
 			{
 				SpriteBatch sb = Main.spriteBatch;
 				DynamicSpriteFont text = FontAssets.MouseText.Value, big = FontAssets.DeathText.Value;
-				ButtonMap map = ModContent.GetInstance<EngineConfig>()?.GetButtonMap() ?? ButtonMap.Default;
+				ButtonMap map = UI.Prompts.MenuPad.Map();
 				string hint = MenuButtonHints.Anchor(map);
 				const float hintScale = 0.85f;
 				Vector2 q = text.MeasureString(AnchorPrompt.Question);
-				Vector2 hintSize = text.MeasureString(hint) * hintScale;
+				Vector2 hintSize = UI.Prompts.InputPrompts.MeasureBorder(hint, hintScale);   // button-icons: the pictures are counted
 				float w = Math.Max(Math.Max(q.X, hintSize.X) + 64f, 380f), h = 178f;
 				float x = Main.screenWidth / 2f - w / 2f, y = Main.screenHeight / 2f - h / 2f;
 				Utils.DrawInvBG(sb, x, y, w, h);
@@ -489,7 +538,7 @@ namespace MeleeTerraria.Common.Terrasmash
 						hovered = i;
 					Utils.DrawBorderStringBig(sb, a, centre, selected ? Color.Gold : Color.Gray, scale, 0.5f, 0.5f);
 				}
-				Utils.DrawBorderString(sb, hint, new Vector2(x + w / 2f, y + h - 18f), Color.LightGray, hintScale, 0.5f, 0.5f);
+				UI.Prompts.InputPrompts.DrawBorder(sb, hint, new Vector2(x + w / 2f, y + h - 18f), Color.LightGray, hintScale, 0.5f, 0.5f, w - 24f);
 				if (new Rectangle((int)x, (int)y, (int)w, (int)h).Contains(Main.mouseX, Main.mouseY))
 					Main.LocalPlayer.mouseInterface = true;
 				_hovered = hovered;

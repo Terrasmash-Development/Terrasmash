@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<!-- loteoo (S21): small pending faults. The real MatchNumbers, CssCountdown, SuddenDeathRules, TerrarianCpuRules and TerrarianStockRules, plus
+     methods copied from the glue (LoteOoHost.cs, written by loteoo_jobs.py) against stubs. -->
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><NoWarn>CS0649;CS0169;CS0414</NoWarn></PropertyGroup>
+<ItemGroup>
+<Compile Include="LoteOoTests.cs"/>
+<Compile Include="LoteOoHost.cs"/>
+<Compile Include="../../Common/Terrasmash/MatchNumbers.cs"/>
+<Compile Include="../../Common/Terrasmash/TerrarianStockRules.cs"/>
+<Compile Include="../../Common/Engine/TerrarianCpuRules.cs"/>
+<Compile Include="../../Common/Input/MeleePad.cs"/>
+<Compile Include="../../Common/UI/Css/CssCountdown.cs"/>
+<Compile Include="../../Common/UI/Results/SuddenDeathRules.cs"/>
+<Compile Include="../../Common/UI/Results/MatchEndRules.cs"/>
+<Compile Include="../../Common/UI/Results/TeamStandings.cs"/>
+</ItemGroup>
+</Project>

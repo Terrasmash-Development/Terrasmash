@@ -1,12 +1,23 @@
 # g77: the values of General - Controls > Main menu button behavior (ControlsConfig.MainMenuButton).
+# pause-menu: Pause menu (2) is the default; a saved Fast anchor (0) or Main menu (1) keeps its value.
 Tooltip: ""
 
 FastAnchor: {
 	Label: Fast anchor
-	Tooltip: G and Select place or remove the arena anchor at once, with no question.
+	Tooltip: G and Select place or remove the arena anchor at once, with no question. It works only in Terrasmash mode; in Melee's original modes G and Select do nothing then.
 }
 
 MainMenu: {
 	Label: Main menu
-	Tooltip: G and a tap of Select ask, then Yes opens the Terrasmash Main Menu and ends the fight. This is the default.
+	Tooltip: G and a tap of Select ask, then Yes opens the Terrasmash Main Menu and ends the fight.
+}
+
+PauseMenu: {
+	Label: Pause menu
+	Tooltip:
+		'''
+		G and a tap of Select pause the match and open the Terrasmash pause menu. This is the default.
+		Main screen, Back to character selection, Fast anchor, Start boss fight here, Melee settings, Cheats and Save and exit (Terraria's own).
+		Close it with B, Select or G again, or Escape.
+		'''
 }

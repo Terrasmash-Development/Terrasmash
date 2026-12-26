@@ -1,2 +1,3 @@
 # g77: the dedicated Fast anchor key. Always places or removes the arena. Default Insert (free). Rebindable in Settings > Controls.
+# User rule 2026-10-22: it works only in Terrasmash mode; in Melee's original modes it does nothing.
 DisplayName: Fast anchor

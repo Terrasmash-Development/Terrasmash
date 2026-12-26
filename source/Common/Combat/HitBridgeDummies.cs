@@ -34,8 +34,14 @@ namespace MeleeTerraria.Common.Combat
 	/// R29 (InteractionPolicy, task g4-cpu-npc-isolation): the enemy's swing and contact, and the projectiles, are for the local
 	/// HUMANS of slots 1..3 only. A CPU dummy passes through enemies and their projectiles; the tiles, the lava and the
 	/// environment's projectiles (traps) still hurt it.
+	///
+	/// nana-hits: the Ice Climbers' second fighter is a body of her own here, for every slot, P1's included (Terraria's Player only stands
+	/// for Popo). The arrays go by <see cref="HitVictimSet"/>'s victim index: 1..3 the main fighters of P2-P4, 4..7 the Nanas of slots 0..3. An
+	/// enemy or a projectile that touches both hits each once, as one Melee hitbox does; the slot's role and permissions are hers too.
+	/// She has a body only with a DLL that takes the hit (<see cref="HitBridgeVictimNative.HasPartnerHits"/>), and never while she is out
+	/// (dead, asleep, on the rebirth platform) or held by a fighter.
 	/// </summary>
-	public static class HitBridgeDummies
+	public static partial class HitBridgeDummies
 	{
 		// Compile-time proof that DummySwing's numbers are NpcSwing's (CS0020 if one differs).
 		private const int AssertStartup = 1 / (DummySwing.StartupFrames == NpcSwing.StartupFrames ? 1 : 0);
@@ -44,8 +50,9 @@ namespace MeleeTerraria.Common.Combat
 		private const int AssertMargin = 1 / (DummySwing.EngageMargin == NpcSwing.EngageMargin ? 1 : 0);
 
 		private static readonly DummySwing _swing = new(Main.maxNPCs + 1);
-		private static readonly DummyBody[] _bodies = { new(), new(), new(), new() };
+		private static readonly DummyBody[] _bodies = NewBodies();
 		private static readonly MtbHurtbox[] _hurt = new MtbHurtbox[DummyBody.MaxCapsules];
+		private static readonly MtbHurtbox[] _hurtPartner = new MtbHurtbox[DummyBody.MaxCapsules];
 		private static uint _bodiesFrame = uint.MaxValue;
 		private static int _bodiesSpawns = -1;
 		private static EngineSession _bodiesSession;
@@ -53,8 +60,16 @@ namespace MeleeTerraria.Common.Combat
 		/// <summary>Offers made to the dummies, by kind (log and lab).</summary>
 		public static int ContactOffers, ProjectileOffers, TileOffers, LavaOffers;
 
-		/// <summary>The body of slot 1..3 as last refreshed (null for slot 0).</summary>
-		public static DummyBody Body(int slot) => slot > 0 && slot < _bodies.Length ? _bodies[slot] : null;
+		private static DummyBody[] NewBodies()
+		{
+			var bodies = new DummyBody[HitVictimSet.Victims];
+			for (int v = 0; v < bodies.Length; v++)
+				bodies[v] = new DummyBody();
+			return bodies;
+		}
+
+		/// <summary>The body of victim index 1..7 as last refreshed (null for 0, the local fighter: Terraria's Player).</summary>
+		public static DummyBody Body(int victim) => victim > 0 && victim < _bodies.Length ? _bodies[victim] : null;
 
 		public static void Reset()
 		{
@@ -81,7 +96,7 @@ namespace MeleeTerraria.Common.Combat
 			_bodiesFrame = s.State.Frame;
 			_bodiesSpawns = s.Spawns;
 			_bodiesSession = s;
-			for (int slot = 1; slot < _bodies.Length; slot++)
+			for (int slot = 1; slot < HitVictimSet.Slots; slot++)
 			{
 				DummyBody b = _bodies[slot];
 				// agent:fable-p2: the local humans of slots 1..3 (IsPlanned) take Terraria's hazards like the dummies.
@@ -93,14 +108,38 @@ namespace MeleeTerraria.Common.Combat
 				int n = HitBridgeVictimNative.HasHurtboxes ? HitBridgeVictimNative.ReadHurtboxes(slot, _hurt) : 0;
 				b.Set(slot, in s.OtherStates[slot], s.Mesh.OriginPxX, s.Mesh.OriginPxY, _hurt, Math.Max(0, n));
 			}
+			RefreshPartners(s);
 			return CountLive();
 		}
+
+		/// <summary>nana-hits: the Nana of every Ice Climbers slot that Terraria's hazards reach, by her own state and hurt capsules.</summary>
+		private static void RefreshPartners(EngineSession s)
+		{
+			bool can = HitBridgeVictimNative.HasPartnerHits;
+			for (int slot = 0; slot < HitVictimSet.Slots; slot++)
+			{
+				DummyBody b = _bodies[HitVictimSet.PartnerOf(slot)];
+				bool climbers = can && (slot == 0 ? s.HasFighter && !s.LocalDetached && s.State.FighterKind == NativeNana.FighterKindPopo
+					: s.IsPlanned(slot) && s.OtherStates[slot].FighterKind == NativeNana.FighterKindPopo);
+				if (!climbers || NativeNana.ReadStateSub(slot, NativeNana.SubPartner, out MtbFighterState st) != 0 || DummyBody.Bodyless(in st) || PartnerHeld(slot))
+				{
+					b.Clear();
+					continue;
+				}
+				int n = HitBridgeVictimNative.ReadPartnerHurtboxes(slot, _hurtPartner);
+				b.Set(slot, in st, s.Mesh.OriginPxX, s.Mesh.OriginPxY, _hurtPartner, Math.Max(0, n));
+			}
+		}
+
+		/// <summary>A fighter holds her (a grab, a swallow). Without the read the engine still drops the hit in its own step.</summary>
+		private static bool PartnerHeld(int slot)
+			=> GrabSeamNative.ReadGrabSub(slot, NativeNana.SubPartner, out MtbGrabState g) >= 0 && g.Held != 0;
 
 		private static int CountLive()
 		{
 			int n = 0;
-			for (int slot = 1; slot < _bodies.Length; slot++)
-				n += _bodies[slot].Live ? 1 : 0;
+			for (int v = 1; v < _bodies.Length; v++)
+				n += _bodies[v].Live ? 1 : 0;
 			return n;
 		}
 
@@ -189,9 +228,10 @@ namespace MeleeTerraria.Common.Combat
 		/// <c>PlayerLoader.SetupPlayer</c> once while <c>modPlayers</c> is empty, then <see cref="MeleePlayer.MeleeModeActive"/> forced
 		/// false so <see cref="MeleePlayer.CanBeHitByNPC"/> lets the hit through.
 		/// </summary>
-		private static Player HookPlayer(int slot, Rectangle box)
+		private static Player HookPlayer(int victim, Rectangle box)
 		{
-			Player published = LocalParticipantRegistry.IdentityForSlot(slot);
+			// nana-hits: a published identity (and P1's own Player) is the main fighter's; Nana always asks through the stand-in.
+			Player published = HitVictimSet.IsPartner(victim) ? null : LocalParticipantRegistry.IdentityForSlot(victim);
 			if (published != null && (uint)published.whoAmI < (uint)Main.maxPlayers && ReferenceEquals(Main.player[published.whoAmI], published))
 			{
 				PinFighter(published, box);
@@ -332,9 +372,11 @@ namespace MeleeTerraria.Common.Combat
 			return cross <= beam;
 		}
 
-		/// <summary>NpcSwingSystem's filter: an enemy that may swing at all (not held in the local fighter's hand).</summary>
+		/// <summary>NpcSwingSystem's filter: an enemy that may swing at all. One in any fighter's hold (the engine's grab, swallowed) or buried
+		/// hurts nobody: MeleePlayer.CanBeHitByNPC says so for P1's main fighter only, and it is held right beside Nana.</summary>
 		private static bool MaySwing(NPC npc, MeleePlayer mp)
-			=> npc.active && !npc.friendly && npc.damage > 0 && mp.Grab.Target != npc.whoAmI;
+			=> npc.active && !npc.friendly && npc.damage > 0 && mp.Grab.Target != npc.whoAmI
+			&& !NpcGrab.IsHeld(npc.whoAmI) && !NpcBury.IsBuried(npc.whoAmI);
 
 		/// <summary>From HitBridge.PostUpdateNpcs: one frame of every enemy's swing against every dummy; a swing out of its Active
 		/// phase may hit that dummy again next time.</summary>
@@ -348,11 +390,11 @@ namespace MeleeTerraria.Common.Combat
 			}
 			var mp = p.GetModPlayer<MeleePlayer>();
 			HitVictimSet victims = HitBridge.Victims;
-			// R29 (InteractionPolicy): an enemy never winds up at a CPU fighter (nor the lab rival), so no contact follows either.
+			// R29: an enemy winds up at a CPU only when this session captured combat. A closed session, and the lab rival, get no contact.
 			Span<bool> meets = stackalloc bool[_bodies.Length];
-			for (int slot = 1; slot < _bodies.Length; slot++)
-				meets[slot] = InteractionPolicyHost.MeetsNpcs(s, slot, InteractionPolicy.Operation.Contact);
-			// R20: a human fighter (P2-P4) is hurt by a dashing boss at once, like the local fighter. A CPU dummy never gets it (R29).
+			for (int v = 1; v < _bodies.Length; v++)
+				meets[v] = (!HitVictimSet.IsPartner(v) || _bodies[v].Live) && InteractionPolicyHost.MeetsNpcs(s, HitVictimSet.SlotOf(v), InteractionPolicy.Operation.Contact);
+			// R20: a human fighter (P2-P4) is hurt by a dashing boss at once, like the local fighter. An authorized CPU gets that charge too.
 			bool fast = HitBridgeConfig.Instance?.FastEnemiesHurtOnContact == true;
 			if (fast)
 				NpcMotion.Update();
@@ -360,30 +402,31 @@ namespace MeleeTerraria.Common.Combat
 			{
 				NPC npc = Main.npc[i];
 				bool may = MaySwing(npc, mp);
-				for (int slot = 1; slot < _bodies.Length; slot++)
+				for (int v = 1; v < _bodies.Length; v++)
 				{
-					if (!meets[slot])
+					if (!meets[v])
 					{
-						_swing.Reset(i, slot);
-						victims.Brains[slot].ClearNpcSpent(i);
+						_swing.Reset(i, v);
+						victims.Brains[v].ClearNpcSpent(i);
 						continue;
 					}
-					DummyBody b = _bodies[slot];
-					bool inRange = may && s.IsHuman(slot) && b.Live && DummySwing.InRange(npc.position.X, npc.position.Y, npc.width, npc.height, b.BoxX, b.BoxY, b.BoxW, b.BoxH);
+					DummyBody b = _bodies[v];
+					bool body = InteractionPolicyHost.NpcBody(s, HitVictimSet.SlotOf(v));
+					bool inRange = may && body && b.Live && DummySwing.InRange(npc.position.X, npc.position.Y, npc.width, npc.height, b.BoxX, b.BoxY, b.BoxW, b.BoxH);
 					// NpcSwing.Step: an enemy that takes no damage does not START a swing (one already started goes on)
-					if (inRange && npc.dontTakeDamage && _swing.PhaseOf(i, slot) == DummySwing.Phase.Idle)
+					if (inRange && npc.dontTakeDamage && _swing.PhaseOf(i, v) == DummySwing.Phase.Idle)
 						inRange = false;
 					bool charging = false;
-					if (fast && inRange && s.IsHuman(slot) && NpcMotion.TryStep(npc, out Vector2 step))
+					if (fast && inRange && body && NpcMotion.TryStep(npc, out Vector2 step))
 					{
 						charging = FastContact.Charges(step.X, step.Y, npc.position.X, npc.position.Y, npc.width, npc.height,
 							b.BoxX, b.BoxY, b.BoxW, b.BoxH)
 							&& IncomingHitReactions.BossOrMiniboss(npc);
 					}
 					// Same instant rule as NpcSwing.Step: a contact shot does not wind up (P2-P4 share SwingRule.Advance).
-					_swing.Step(i, slot, may && s.IsHuman(slot) && b.Live, inRange, charging, DeflectPolicy.ContactShot(DeflectFacts.IsProjectileNpc(npc), npc.type));
-					if (_swing.PhaseOf(i, slot) != DummySwing.Phase.Active)
-						victims.Brains[slot].ClearNpcSpent(i);
+					_swing.Step(i, v, may && body && b.Live, inRange, charging, DeflectPolicy.ContactShot(DeflectFacts.IsProjectileNpc(npc), npc.type));
+					if (_swing.PhaseOf(i, v) != DummySwing.Phase.Active)
+						victims.Brains[v].ClearNpcSpent(i);
 				}
 			}
 		}
@@ -395,17 +438,17 @@ namespace MeleeTerraria.Common.Combat
 				return;
 			var cfg = HitBridgeConfig.Instance;
 			uint frame = s.State.Frame;   // the next step's index, as for the local fighter
-			for (int slot = 1; slot < _bodies.Length; slot++)
+			for (int v = 1; v < _bodies.Length; v++)
 			{
-				DummyBody b = _bodies[slot];
+				DummyBody b = _bodies[v];
 				if (!b.Live)
 					continue;
 				Rectangle box = BoxRect(b);
-				if (InteractionPolicyHost.MeetsNpcs(s, slot, InteractionPolicy.Operation.Contact))
-					OfferContacts(slot, b, box, s, frame, cfg);   // R29: never for a CPU fighter, which passes through enemies
-				OfferProjectiles(slot, b, box, s, frame, cfg);
-				OfferTiles(slot, b, box, s, frame, cfg);
-				OfferLavaFallback(slot, b, box, s, frame, cfg);
+				if (NpcContactOpen(s, HitVictimSet.SlotOf(v)))
+					OfferContacts(v, b, box, s, frame, cfg);   // R29: a CPU passes through enemies unless this session captured combat
+				OfferProjectiles(v, b, box, s, frame, cfg);
+				OfferTiles(v, b, box, s, frame, cfg);
+				OfferLavaFallback(v, b, box, s, frame, cfg);
 			}
 		}
 
@@ -414,7 +457,7 @@ namespace MeleeTerraria.Common.Combat
 			=> new HitBridgeLogic.HitRequest
 			{
 				ApplyFrame = frame,
-				Percent = cfg.Percent(damage, balanceEnemyHit: HumanBalance.Applies(s, slot) && (kind == HitBridgeLogic.KindNpc || kind == HitBridgeLogic.KindProjectile)),
+				Percent = cfg.Percent(damage, balanceEnemyHit: HumanBalance.Pve(s, slot, InteractionPolicyHost.CpuBalance(s, slot)) && (kind == HitBridgeLogic.KindNpc || kind == HitBridgeLogic.KindProjectile)),
 				Angle = cfg.IncomingAngle,
 				Growth = cfg.IncomingKnockbackGrowth,
 				BaseKb = cfg.IncomingBaseKnockback,
@@ -432,11 +475,12 @@ namespace MeleeTerraria.Common.Combat
 				FighterCenterPxX = b.FeetX,
 			};
 
-		private static void OfferContacts(int slot, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg)
+		private static void OfferContacts(int victim, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg)
 		{
+			int slot = HitVictimSet.SlotOf(victim);
 			for (int i = 0; i < Main.maxNPCs; i++)
 			{
-				if (_swing.PhaseOf(i, slot) != DummySwing.Phase.Active)
+				if (_swing.PhaseOf(i, victim) != DummySwing.Phase.Active)
 					continue;
 				NPC npc = Main.npc[i];
 				if (!npc.active || npc.friendly || npc.damage <= 0)
@@ -448,7 +492,7 @@ namespace MeleeTerraria.Common.Combat
 				if (!b.Touches(npcRect.X, npcRect.Y, npcRect.Width, npcRect.Height))
 					continue;
 				// boss-hits-debuffs-team: the same two hooks P1 gets (CombinedHooks.CanNPCHitPlayer). Ceaseless Void still hurts only within 50 px.
-				Player hook = HookPlayer(slot, box);
+				Player hook = HookPlayer(victim, box);
 				if (!NPCLoader.CanHitPlayer(npc, hook, ref specialHit) || !PlayerLoader.CanBeHitByNPC(hook, npc, ref specialHit))
 					continue;
 				int damage = Main.DamageVar(npc.damage * mult, 0f);
@@ -458,56 +502,86 @@ namespace MeleeTerraria.Common.Combat
 				int dir = npc.position.X + npc.width / 2 < b.FeetX ? 1 : -1;
 				HitBridgeLogic.HitRequest req = Request(s, slot, frame, cfg, damage, HitBridgeLogic.KindNpc, HitBridgeNative.HiContact, i, ElementalNpcIdentity.GetSerial(npc),
 					dir, npc.Center, npc.velocity, b);
-				bool human = HumanBalance.Applies(s, slot);
+				bool human = HumanBalance.Pve(s, slot, InteractionPolicyHost.CpuBalance(s, slot));
 				bool shot = DeflectPolicy.ContactShot(DeflectFacts.IsProjectileNpc(npc), npc.type);
 				HitBridgeLogic.ApplyReaction(ref req, shot
 					? IncomingHitReactions.ForContactShot(npc.width, npc.height, npc.scale, cfg, human)
 					: IncomingHitReactions.ForNpc(npc, cfg, human));
-				if (HitBridge.OfferTo(slot, HitSourceId.Npc(i), req, HitBridge.TerrariaDefaultKnockback, damage,
+				if (HitBridge.OfferTo(victim, HitSourceId.Npc(i), req, HitBridge.TerrariaDefaultKnockback, damage,
 					Math.Max(1, cfg.SpikeWindowFrames), cfg))
 					ContactOffers++;
 			}
 		}
 
-		private static void OfferProjectiles(int slot, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg)
+		private static void OfferProjectiles(int victim, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg)
 		{
 			for (int i = 0; i < Main.maxProjectiles; i++)
+				OfferProjectile(victim, b, box, s, frame, cfg, i);
+		}
+
+		/// <summary>One hostile projectile against one live body: the tick's sampling (<see cref="OfferProjectiles"/>) and a dying one (<see cref="OfferDying"/>).</summary>
+		private static void OfferProjectile(int victim, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg, int i)
+		{
+			int slot = HitVictimSet.SlotOf(victim);
+			Projectile proj = Main.projectile[i];
+			if (!proj.active || !proj.hostile || proj.damage <= 0)
+				return;
+			// R29/D12, before any collision test: a CPU meets the environment's projectiles, and an enemy's when this session
+			// captured combat. A Terrarian's or an untraced one (logged once per type) still passes through. A human meets them all.
+			if (!InteractionPolicyHost.ProjectileMeets(s, slot, proj))
+				return;
+			// boss-hits-debuffs-team: Terraria's own damage hitbox (the Twins' fire is 66x66, not its 6x6 body), at every step of the tick
+			Rectangle hb = DamageHitbox(proj);
+			if (!Touches(proj, hb, box, out bool outside))
+				return;
+			// The same two hooks P1 gets (CombinedHooks.CanBeHitByProjectile). IceBomb still cannot hurt before 120 frames.
+			Player hook = HookPlayer(victim, box);
+			if (!ProjectileLoader.CanHitPlayer(proj, hook) || !PlayerLoader.CanBeHitByProjectile(hook, proj))
+				return;
+			int damage = Main.DamageVar(proj.damage, 0f) * 2;   // Projectile.Damage: hostile damage x 2 against a player
+			if (damage <= 0)
+				return;
+			// Projectile.Damage: -1 when the player's centre is left of the projectile's, +1 otherwise
+			int dir = b.FeetX < proj.position.X + proj.width / 2 ? -1 : 1;
+			uint serial = proj.GetGlobalProjectile<HitBridgeProjectile>().Serial;
+			HitBridgeLogic.HitRequest req = Request(s, slot, frame, cfg, damage, HitBridgeLogic.KindProjectile, HitBridgeNative.HiProjectile, i, serial, dir,
+													proj.Center, proj.velocity, b);
+			HitBridgeLogic.ApplyReaction(ref req, IncomingHitReactions.ForProjectile(proj, damage, cfg, human: HumanBalance.Pve(s, slot, InteractionPolicyHost.CpuBalance(s, slot))));
+			DeerclopsIceLaunch.Stamp(proj.type, ref req);
+			bool lineHit = ModLineHit(proj, hb, box, outside);
+			bool continuous = Stream(s, slot, proj.penetrate, proj.aiStyle, proj.type, lineHit);   // R29: never for a CPU unless this session allows it
+			if (HitBridge.OfferTo(victim, HitSourceId.Projectile(i, serial, proj.penetrate, continuous), req,
+								  HitBridge.TerrariaDefaultKnockback, damage, Math.Max(1, cfg.SpikeWindowFrames), cfg))
+				ProjectileOffers++;
+		}
+
+		/// <summary>
+		/// traps-switches (design section 6, "Limites actuales"): a hostile projectile killed during the tick (a dart that reaches a wall, a
+		/// boulder that breaks, an explosion that ends) is gone before <see cref="OfferTick"/> samples the projectiles, so a body it crossed this
+		/// tick was never offered it. HitBridgeProjectile.OnKill offers it here, while it is still active, to every live body with the same
+		/// identity (whoAmI, serial, penetrate) and the same arbiter: one that was already offered it is spent, nothing is offered twice.
+		/// </summary>
+		public static void OfferDying(Projectile proj)
+		{
+			if (proj == null || !proj.active || !proj.hostile || proj.damage <= 0 || proj.whoAmI < 0 || proj.whoAmI >= Main.maxProjectiles)
+				return;
+			Player p = Main.LocalPlayer;
+			EngineSession s = EngineDriver.Session;
+			if (s?.Mesh == null || !(HitBridge.Owns(p) || HitBridge.OwnsCompanions(p)) || RefreshBodies(s) == 0)
+				return;
+			var cfg = HitBridgeConfig.Instance;
+			uint frame = s.State.Frame;
+			for (int v = 1; v < _bodies.Length; v++)
 			{
-				Projectile proj = Main.projectile[i];
-				if (!proj.active || !proj.hostile || proj.damage <= 0)
-					continue;
-				// R29/D12, before any collision test: a CPU fighter meets only the environment's projectiles (traps, tiles); an
-				// enemy's, a Terrarian's or an untraced one (logged once per type) passes through it. A human meets them all.
-				if (!InteractionPolicyHost.ProjectileMeets(s, slot, proj))
-					continue;
-				// boss-hits-debuffs-team: Terraria's own damage hitbox (the Twins' fire is 66x66, not its 6x6 body), at every step of the tick
-				Rectangle hb = DamageHitbox(proj);
-				if (!Touches(proj, hb, box, out bool outside))
-					continue;
-				// The same two hooks P1 gets (CombinedHooks.CanBeHitByProjectile). IceBomb still cannot hurt before 120 frames.
-				Player hook = HookPlayer(slot, box);
-				if (!ProjectileLoader.CanHitPlayer(proj, hook) || !PlayerLoader.CanBeHitByProjectile(hook, proj))
-					continue;
-				int damage = Main.DamageVar(proj.damage, 0f) * 2;   // Projectile.Damage: hostile damage x 2 against a player
-				if (damage <= 0)
-					continue;
-				// Projectile.Damage: -1 when the player's centre is left of the projectile's, +1 otherwise
-				int dir = b.FeetX < proj.position.X + proj.width / 2 ? -1 : 1;
-				uint serial = proj.GetGlobalProjectile<HitBridgeProjectile>().Serial;
-				HitBridgeLogic.HitRequest req = Request(s, slot, frame, cfg, damage, HitBridgeLogic.KindProjectile, HitBridgeNative.HiProjectile, i, serial, dir,
-														proj.Center, proj.velocity, b);
-				HitBridgeLogic.ApplyReaction(ref req, IncomingHitReactions.ForProjectile(proj, damage, cfg, human: HumanBalance.Applies(s, slot)));
-				DeerclopsIceLaunch.Stamp(proj.type, ref req);
-				bool lineHit = ModLineHit(proj, hb, box, outside);
-				bool continuous = s.IsHuman(slot) && HitBridgeLogic.IsContinuous(proj.penetrate, proj.aiStyle, proj.type, lineHit);   // R29: never for a CPU
-				if (HitBridge.OfferTo(slot, HitSourceId.Projectile(i, serial, proj.penetrate, continuous), req,
-									  HitBridge.TerrariaDefaultKnockback, damage, Math.Max(1, cfg.SpikeWindowFrames), cfg))
-					ProjectileOffers++;
+				DummyBody b = _bodies[v];
+				if (b.Live)
+					OfferProjectile(v, b, BoxRect(b), s, frame, cfg, proj.whoAmI);
 			}
 		}
 
-		private static void OfferTiles(int slot, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg)
+		private static void OfferTiles(int victim, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg)
 		{
+			int slot = HitVictimSet.SlotOf(victim);
 			Collision.HurtTile t = Collision.HurtTiles(new Vector2(box.X, box.Y), box.Width, box.Height, null);
 			if (t.type < 0 || t.type >= TileID.Sets.TouchDamageImmediate.Length)
 				return;
@@ -517,14 +591,15 @@ namespace MeleeTerraria.Common.Combat
 			int damage = Main.DamageVar(raw, 0f);
 			if (damage <= 0)
 				return;
-			if (HitBridge.OfferTo(slot, HitSourceId.Tiles(), Request(s, slot, frame, cfg, damage, HitBridgeLogic.KindEnvironment, HitBridgeNative.HiEnvironment,
+			if (HitBridge.OfferTo(victim, HitSourceId.Tiles(), Request(s, slot, frame, cfg, damage, HitBridgeLogic.KindEnvironment, HitBridgeNative.HiEnvironment,
 			                                                         -1, 0, 0, new Vector2(b.FeetX, b.FeetY + 8f), Vector2.Zero, b),
 			                      HitBridge.TerrariaDefaultKnockback, damage, Math.Max(1, cfg.SpikeWindowFrames), cfg))
 				TileOffers++;
 		}
 
-		private static void OfferLavaFallback(int slot, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg)
+		private static void OfferLavaFallback(int victim, DummyBody b, Rectangle box, EngineSession s, uint frame, HitBridgeConfig cfg)
 		{
+			int slot = HitVictimSet.SlotOf(victim);
 			if (!cfg.LavaAsHit || HitBridgeLava.Native)
 				return;   // with the v2.16 device the engine applies the acid itself, from HitBridgeLava's rectangles around every slot
 			if (!Collision.LavaCollision(new Vector2(box.X, box.Y), box.Width, box.Height))
@@ -536,7 +611,7 @@ namespace MeleeTerraria.Common.Combat
 			req.Growth = (int)BrinstarAcid.KbGrowth;
 			req.BaseKb = (int)BrinstarAcid.BaseKb;
 			req.Element = BrinstarAcid.Element;
-			if (HitBridge.OfferTo(slot, HitSourceId.Lava(), req, HitBridge.TerrariaDefaultKnockback, 1, BrinstarAcid.RehitFrames, cfg))
+			if (HitBridge.OfferTo(victim, HitSourceId.Lava(), req, HitBridge.TerrariaDefaultKnockback, 1, BrinstarAcid.RehitFrames, cfg))
 				LavaOffers++;
 		}
 	}

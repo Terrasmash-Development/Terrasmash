@@ -27,12 +27,12 @@ namespace MeleeTerraria.Common.UI.Hud
 		/// a slot nothing names (the lab rival, an empty slot) keeps its own number when that port is free, else the lowest free
 		/// port. The result is always a permutation of 0..3, so two panels never share a place or a colour.
 		/// </summary>
-		public static int[] PortOfSlot(bool[] cpu, int[] charKinds, int[] recorded)
+		public static int[] PortOfSlot(bool[] cpu, int[] charKinds, int[] recorded, bool port0HoldsTheMatch = false)
 		{
 			var port = new[] { -1, -1, -1, -1 };
 			var used = new bool[Count];
 			bool plan = cpu != null && charKinds != null && cpu.Length >= Count && charKinds.Length >= Count;
-			int local = plan ? CpuDummyRules.LocalPort(cpu, charKinds) : -1;
+			int local = plan ? CpuDummyRules.LocalPort(cpu, charKinds, port0HoldsTheMatch) : -1;
 			int[] byPlan = local >= 0 ? CpuDummyRules.PortOfSlot(CpuDummyRules.SlotOfPort(cpu, charKinds, local), local) : null;
 			Take(port, used, 0, local >= 0 ? local : 0);
 			for (int s = 1; s < Count; s++)

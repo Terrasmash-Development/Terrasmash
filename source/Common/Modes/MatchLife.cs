@@ -60,21 +60,75 @@ namespace MeleeTerraria.Common.Modes
 		/// these fighters come from.
 		/// </summary>
 		public void Keep(in MeleeModesNative.MtbSlotMatch slot0, float percent0, int rules, int kind, int hp, int stocks)
+			=> Keep(true, slot0, percent0, ReadFromEngine, rules, kind, hp, stocks);
+
+		/// <summary>terrarian-p1: one slot 1..3 as this step left it (false: the slot has no fighter, or no life to carry).</summary>
+		public delegate bool SlotReader(int slot, out MeleeModesNative.MtbSlotMatch sm, out float percent);
+
+		/// <summary>The DLL's own read of slots 1..3 (the R16 phantom victim has no life to carry).</summary>
+		private static bool ReadFromEngine(int slot, out MeleeModesNative.MtbSlotMatch sm, out float percent)
 		{
-			_slots[0] = new SlotLife { Valid = true, Sm = slot0, Percent = percent0 };
+			sm = default;
+			percent = 0f;
+			if (MeleeCore.Hidden(slot))
+				return false;
+			if (MeleeModesNative.ReadSlotMatch(slot, out sm) < 0 || MeleeCore.ReadStateSlot(slot, out MtbFighterState st) < 0 || st.Exists == 0)
+				return false;
+			percent = st.Percent;
+			return true;
+		}
+
+		/// <summary>
+		/// terrarian-p1 (Astra review 3, H3 and H4): slot 0 is in the snapshot only when it exists (<paramref name="hasSlot0"/>); with slot
+		/// 0 taken out for the Terrarian the partners' lives are still kept, so a re-creation that must give them back can.
+		/// <paramref name="read"/> reads slots 1..3 (the DLL in the game, a fake in the tests).
+		/// </summary>
+		public void Keep(bool hasSlot0, in MeleeModesNative.MtbSlotMatch slot0, float percent0, SlotReader read, int rules, int kind, int hp, int stocks)
+		{
+			_slots[0] = hasSlot0 ? new SlotLife { Valid = true, Sm = slot0, Percent = percent0 } : default;
 			for (int i = 1; i < MaxSlots; i++)
-			{
-				if (MeleeCore.Hidden(i)) { _slots[i].Valid = false; continue; }   // R16: the phantom victim has no life to carry
-				if (MeleeModesNative.ReadSlotMatch(i, out var m) >= 0 && MeleeCore.ReadStateSlot(i, out MtbFighterState st) >= 0 && st.Exists != 0)
-					_slots[i] = new SlotLife { Valid = true, Sm = m, Percent = st.Percent };
-				else
-					_slots[i].Valid = false;
-			}
+				_slots[i] = read != null && read(i, out var m, out float percent) ? new SlotLife { Valid = true, Sm = m, Percent = percent } : default;
 			_valid = true;
 			_rules = rules;
 			_kind = kind;
 			_hp = hp;
 			_stocks = stocks;
+		}
+
+		/// <summary>
+		/// terrarian-p1: the partners' lives with slot 0 out. For the Terrarian slot 0's life goes; with <paramref name="held"/> Terraria
+		/// only holds P1's body, and his stocks and damage wait for the re-creation that brings him back.
+		/// </summary>
+		public void KeepWithoutSlot0(int rules, int kind, int hp, int stocks, bool held = false)
+		{
+			SlotLife slot0 = _slots[0];
+			Keep(false, default, 0f, ReadFromEngine, rules, kind, hp, stocks);
+			if (held)
+				_slots[0] = slot0;
+		}
+
+		/// <summary>terrarian-p1: a copy of this snapshot (a Terrarian start keeps it while it tries a creation that may fail).</summary>
+		public MatchLife Copy()
+		{
+			var c = new MatchLife();
+			c.CopyFrom(this);
+			return c;
+		}
+
+		/// <summary>terrarian-p1: this snapshot becomes <paramref name="other"/> (the life from before a failed Terrarian start).</summary>
+		public void CopyFrom(MatchLife other)
+		{
+			if (other == null)
+			{
+				Forget();
+				return;
+			}
+			Array.Copy(other._slots, _slots, MaxSlots);
+			_valid = other._valid;
+			_rules = other._rules;
+			_kind = other._kind;
+			_hp = other._hp;
+			_stocks = other._stocks;
 		}
 
 		/// <summary>
@@ -233,6 +287,22 @@ namespace MeleeTerraria.Common.Modes
 				}
 			}
 			return n;
+		}
+	}
+
+	/// <summary>
+	/// terrarian-p1 (Astra review 3, H4): one engine step with slot 0 taken out (P1 plays the Terrarian next to partners). What the
+	/// partners need from the host does not depend on slot 0: under Percent rules their own KO at the threshold (the host's, as in
+	/// Terrasmash's percent variant: MeleeModes.NotePlannedOverThreshold), and always their life for a re-creation that must give it
+	/// back. With slot 0 a fighter the normal step does both; this is the step without it (never both on one step).
+	/// </summary>
+	public static class DetachedStep
+	{
+		public static void Run(bool percentRules, Action notePartnersOverThreshold, Action keepPartnersLife)
+		{
+			if (percentRules) // tp1-percent
+				notePartnersOverThreshold?.Invoke();
+			keepPartnersLife?.Invoke(); // tp1-keep-partners
 		}
 	}
 }

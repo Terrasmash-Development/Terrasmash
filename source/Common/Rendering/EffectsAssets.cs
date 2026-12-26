@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using MeleeTerraria.Common.UI.Css;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -196,43 +200,42 @@ namespace MeleeTerraria.Common.Rendering
 		{
 			if (_models.TryGetValue(index, out FxModel m)) return m;
 			string path = System.IO.Path.Combine(Dir, $"m{index}.mtbm");
-			try { m = File.Exists(path) ? FxModel.Load(path) : null; }
+			try { m = _owner.Take(path)?.Model ?? (File.Exists(path) ? FxModel.Load(path) : null); }
 			catch (Exception e) { m = null; _owner.Warn("model" + path, $"could not read {path}: {e.Message}"); }
 			if (m == null) _owner.Warn("nomodel" + path, $"no effect model {path}: that effect is not drawn");
 			_models[index] = m;
 			return m;
 		}
 
-		/// <summary>
-		/// Integration (wave 1, docs/VERIFY_effects_impl.md H3): loads every converted texture and model of this bank now,
-		/// once, so the first time an effect appears its PNGs are not read on the draw thread in the middle of play (5-37 ms
-		/// measured). Same names and caches as Particle / Image / Model; a file that is not one of theirs is skipped.
-		/// Returns how many files it loaded.
-		/// </summary>
-		public int Preload()
+		public void Preload()
 		{
-			if (_preloaded || !Exists) return 0;
+			if (_preloaded || !Exists) return;
 			_preloaded = true;
-			int n = 0;
+			_owner.Schedule(this);
+		}
+
+		// Enumerated on the worker. Only the draw thread invokes the cache accessors.
+		internal IEnumerable<(string Path, Action Apply)> Files()
+		{
 			string pd = System.IO.Path.Combine(Dir, "ptcl");
 			if (Directory.Exists(pd))
 				foreach (string f in Directory.EnumerateFiles(pd, "g*_i*.png"))
-					if (ParticleName(System.IO.Path.GetFileNameWithoutExtension(f), out int g, out int i, out int pal)) { Particle(g, i, pal); n++; }
+					if (ParticleName(System.IO.Path.GetFileNameWithoutExtension(f), out int g, out int i, out int pal))
+						yield return (f, () => Particle(g, i, pal));
 			string id = System.IO.Path.Combine(Dir, "img");
 			if (Directory.Exists(id))
 				foreach (string f in Directory.EnumerateFiles(id, "*.png"))
 				{
 					string s = System.IO.Path.GetFileNameWithoutExtension(f);
 					if (s.Length == 8 && uint.TryParse(s, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out uint h)
-					    && h.ToString("x8") == s) { Image(h); n++; }
+					    && h.ToString("x8") == s) yield return (f, () => Image(h));
 				}
 			foreach (string f in Directory.EnumerateFiles(Dir, "m*.mtbm"))
 			{
 				string s = System.IO.Path.GetFileNameWithoutExtension(f).Substring(1);
 				if (int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int m)
-				    && m.ToString(System.Globalization.CultureInfo.InvariantCulture) == s) { Model(m); n++; }
+				    && m.ToString(System.Globalization.CultureInfo.InvariantCulture) == s) yield return (f, () => Model(m));
 			}
-			return n;
 		}
 
 		/// <summary>Parses g{group}_i{pose}[_p{pal}] (the names Particle builds); pal 0xFF when there is none.</summary>
@@ -260,7 +263,7 @@ namespace MeleeTerraria.Common.Rendering
 
 	/// <summary>
 	/// The user's converted effect banks (private, outside the mod: &lt;ModelsDir&gt;/effects, written on their PC by
-	/// tools/model_convert --effects from their own disc). Loaded lazily on the main thread; a missing file is a warning
+	/// tools/model_convert --effects from their own disc). Decoded in the background or on first use. A missing file is a warning
 	/// once and that particle or effect is not drawn (never a white quad).
 	/// </summary>
 	public sealed class EffectsAssets : IDisposable
@@ -273,13 +276,84 @@ namespace MeleeTerraria.Common.Rendering
 		private readonly HashSet<string> _warned = new();
 		private Texture2D _white;
 
+		internal sealed class Decoded
+		{
+			public int Width, Height;
+			public byte[] Pixels;
+			public FxModel Model;
+		}
+
+		private static readonly Decoded Taken = new();
+		private readonly ConcurrentDictionary<string, Decoded> _prepared = new(StringComparer.OrdinalIgnoreCase);
+		private readonly Channel<Action> _uploads = Channel.CreateBounded<Action>(32);
+		private Task _worker = Task.CompletedTask;
+		private volatile bool _disposed;
+
+		// A request can consume prepared data ahead of the queue. If still pending, load
+		// synchronously and let the worker skip the file or discard its in-flight result.
+		internal Decoded Take(string path)
+		{
+			Decoded data = _prepared.GetOrAdd(path, Taken);
+			if (data == Taken) return null;
+			_prepared.TryRemove(path, out _);
+			return data;
+		}
+
+		internal void Schedule(FxBankAssets bank)
+		{
+			if (_disposed) return;
+			Task previous = _worker;
+			_worker = Task.Run(async () =>
+			{
+				await previous;
+				if (_disposed) return;
+				try
+				{
+					foreach (var (path, apply) in bank.Files())
+					{
+						if (_disposed) return;
+						if (_prepared.ContainsKey(path)) continue;
+						var data = new Decoded();
+						try
+						{
+							if (path.EndsWith(".mtbm", StringComparison.OrdinalIgnoreCase))
+								data.Model = FxModel.Load(path);
+							else if (!CssPng.TryDecodeFile(path, out data.Width, out data.Height, out data.Pixels, out _))
+								continue;
+						}
+						catch (Exception) { continue; } // Leave failures to the normal first-use path.
+						if (_disposed) return;
+						if (_prepared.TryAdd(path, data))
+							await _uploads.Writer.WriteAsync(apply);
+					}
+				}
+				catch (ChannelClosedException) { } // Cache retired.
+				catch (Exception e)
+				{
+					_uploads.Writer.TryWrite(() => Warn("preload" + bank.Dir, $"could not preload {bank.Dir}: {e.Message}"));
+				}
+			});
+		}
+
+		/// <summary>One shared draw budget across all banks. A single upload cannot be interrupted.</summary>
+		public void UploadReady()
+		{
+			long start = Stopwatch.GetTimestamp();
+			for (int i = 0; i < 8 && !_disposed && _uploads.Reader.TryRead(out var apply); i++)
+			{
+				apply();
+				if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 1.5) break;
+			}
+		}
+
 		public EffectsAssets(GraphicsDevice gd, string root)
 		{
 			Gd = gd;
 			Root = root;
+			RootExists = Directory.Exists(root);
 		}
 
-		public bool RootExists => Directory.Exists(Root);
+		public bool RootExists { get; }
 
 		public FxBankAssets Bank(string stem)
 		{
@@ -307,6 +381,18 @@ namespace MeleeTerraria.Common.Rendering
 
 		internal Texture2D LoadPng(string path)
 		{
+			if (Take(path) is Decoded data)
+			{
+				Texture2D texture = null;
+				try
+				{
+					texture = new Texture2D(Gd, data.Width, data.Height);
+					texture.SetData(data.Pixels, 0, data.Pixels.Length); // Straight RGBA.
+					Loaded++;
+					return texture;
+				}
+				catch (Exception) { texture?.Dispose(); } // Retry with the original loader.
+			}
 			if (!File.Exists(path))
 			{
 				Missing++;
@@ -334,6 +420,10 @@ namespace MeleeTerraria.Common.Rendering
 
 		public void Dispose()
 		{
+			_disposed = true;
+			_uploads.Writer.TryComplete();
+			while (_uploads.Reader.TryRead(out _)) { }
+			_prepared.Clear();
 			foreach (var b in _banks.Values) b.Dispose();
 			_banks.Clear();
 			_white?.Dispose();

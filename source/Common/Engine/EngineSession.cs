@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Diagnostics;
+using MeleeTerraria.Common.Debug.Autotest;
 
 namespace MeleeTerraria.Common.Engine
 {
@@ -80,6 +81,8 @@ namespace MeleeTerraria.Common.Engine
 		public const int MaxItems = 64;
 
 		public bool LocalDetached { get; internal set; }
+		/// <summary>Slot 0 is out only while Terraria holds P1's body (EngineDriver.HoldLocal).</summary>
+		public bool LocalHeld { get; internal set; }
 		internal bool LocalHandOverSeen;
 		public int CharKind = MarioCharKind;
 		public int ReloadBudget = DefaultReloadBudget;
@@ -94,11 +97,34 @@ namespace MeleeTerraria.Common.Engine
 		public Action<string> Log = _ => { };
 
 		public bool Ready { get; private set; }
+
+		/// <summary>
+		/// terrarian-p1: a <see cref="Spawn"/> can run: the session is live, or it started once (its files folder is known) and a spawn
+		/// initialises the DLL again. False for a session whose start failed.
+		/// </summary>
+		public bool CanSpawn => Ready || _filesDir != null;
 		public bool HasFighter { get; private set; }
 		public string FailReason { get; private set; }
+
+		/// <summary>
+		/// Set when the DLL could not start because it cannot be handed the files folder (an accented path with no 8.3 name nor ANSI form,
+		/// <see cref="NativePath"/>): one short sentence for the chat. Null otherwise.
+		/// </summary>
+		public string PathNotice { get; private set; }
+		private bool _pathNoted;
 		public MtbAbi Abi { get; private set; }
 		public MtbAbiV2 AbiV2 { get; private set; }
-		public CollisionMesh Mesh { get; private set; }
+		/// <summary>
+		/// The collision the engine holds. It lives in a <see cref="MeshSlot"/>: EVERY assignment (spawn, reload, recovery, restore) writes the
+		/// "[engine] mesh installed" event the lab analyser needs, with the frame (<see cref="Frame"/>), independently of the human log's cadence.
+		/// </summary>
+		public CollisionMesh Mesh { get => Slot.Mesh; private set => Slot.Mesh = value; }
+
+		/// <summary>The game's update counter (EngineDriver sets Main.GameUpdateCount); 0 outside the game.</summary>
+		public Func<uint> Frame = () => 0;
+
+		private MeshSlot _slot;
+		private MeshSlot Slot => _slot ??= new MeshSlot(() => Log, () => Frame());
 
 		/// <summary>The last FINITE state of slot 0.</summary>
 		public MtbFighterState State;
@@ -192,6 +218,33 @@ namespace MeleeTerraria.Common.Engine
 		public const float SpawnClearanceUnits = 1f;
 		public double LastStepMs, MaxStepMs;
 
+		/// <summary>Lab autotest (D15). Timestamps collision reload and creation only while a run is armed, and only when <see cref="TileCollision.LabArmed"/>.</summary>
+		public static bool PhaseArmed;
+		static long _phaseUpdateTicks, _phaseCreateTicks;
+
+		/// <summary>Adds creation time measured outside this type (Kirby preload, the renderer's FighterCreating).</summary>
+		public static void AddCreateTicks(long ticks)
+		{
+			if (!TileCollision.LabArmed) // at-p3-inert-addcreate
+				return;
+			if (PhaseArmed && ticks > 0)
+				_phaseCreateTicks += ticks;
+		}
+
+		public static double TakePhaseUpdate()
+		{
+			long t = _phaseUpdateTicks;
+			_phaseUpdateTicks = 0;
+			return t * 1000.0 / Stopwatch.Frequency;
+		}
+
+		public static double TakePhaseCreate()
+		{
+			long t = _phaseCreateTicks;
+			_phaseCreateTicks = 0;
+			return t * 1000.0 / Stopwatch.Frequency;
+		}
+
 		public const int WarmupSteps = 10;
 
 		/// <summary>Steps completed since the last spawn, from 1. The first <see cref="WarmupSteps"/> are not judged.</summary>
@@ -250,7 +303,7 @@ namespace MeleeTerraria.Common.Engine
 		private bool InitFresh()
 		{
 			Ready = false;
-			HasFighter = LocalDetached = LocalHandOverSeen = false;
+			HasFighter = LocalDetached = LocalHandOverSeen = LocalHeld = false;
 			ForgetOthers();
 			MeleeCore.CloseCalls();
 			int rc = MeleeCore.Reset();
@@ -259,9 +312,24 @@ namespace MeleeTerraria.Common.Engine
 			rc = MeleeCore.Handshake(MeleeCore.Version);
 			if (rc < 0)
 				return FailRc("mtb_handshake(2)", rc);
+			PathNotice = null;
 			rc = MeleeCore.Init(_filesDir);
 			if (rc < 0)
+			{
+				// A folder the DLL cannot be handed (an accented path with no short name): say so, not only MTB_E_ARG.
+				NativePath.Prepared path = MeleeCore.InitPath;
+				if (path.Refused)
+				{
+					PathNotice = path.Notice;
+					return Fail("mtb_init: " + path.Problem);
+				}
 				return FailRc("mtb_init", rc);
+			}
+			if (!_pathNoted && (MeleeCore.InitPath.Via == NativePath.Via.ShortName || MeleeCore.InitPath.Via == NativePath.Via.Ansi))
+			{
+				_pathNoted = true;
+				Log($"[motor] the files folder has non-ASCII characters; the DLL gets its {(MeleeCore.InitPath.Via == NativePath.Via.ShortName ? "8.3 short name" : "ANSI form")}: {MeleeCore.InitPath.Text}");
+			}
 			LoadsSinceInit = 0;
 			MeleeCore.OpenCalls();
 			MeleeCore.SetVerbose(0);   // g72c: a live call, so only once calls are open (a closed session must not enter the DLL)
@@ -276,7 +344,34 @@ namespace MeleeTerraria.Common.Engine
 		/// as slot 0 (mtb_set_slot before the start lock, the rules and mtb_create_fighters), so the "Ready" lock, the match rules and
 		/// the carried life of a re-creation (MatchLife) apply to them too. A slot the DLL refuses is skipped (logged), never the session.
 		/// </summary>
-		public bool Spawn(CollisionMesh mesh, float x, float y, float facing, RivalSpec rival = null, SlotSpec[] others = null)
+		public bool Spawn(CollisionMesh mesh, float x, float y, float facing, RivalSpec rival = null, SlotSpec[] others = null, bool keepPoint = false)
+		{
+			if (TileCollision.LabArmed) // at-p3-inert-spawn
+				return SpawnTimed(mesh, x, y, facing, rival, others, keepPoint);
+			return SpawnCore(mesh, x, y, facing, rival, others, keepPoint); // at-p3-inert-spawn-plain
+		}
+
+		/// <summary>The same creation as <see cref="SpawnCore"/>, with the lab creation timer around it.</summary>
+		bool SpawnTimed(CollisionMesh mesh, float x, float y, float facing, RivalSpec rival, SlotSpec[] others, bool keepPoint)
+		{
+			long phaseT0 = PhaseArmed ? Stopwatch.GetTimestamp() : 0;
+			long phaseUpd0 = _phaseUpdateTicks;
+			try
+			{
+				return SpawnCore(mesh, x, y, facing, rival, others, keepPoint);
+			}
+			finally
+			{
+				if (phaseT0 != 0)
+				{
+					long create = (Stopwatch.GetTimestamp() - phaseT0) - (_phaseUpdateTicks - phaseUpd0);
+					if (create > 0)
+						_phaseCreateTicks += create;
+				}
+			}
+		}
+
+		bool SpawnCore(CollisionMesh mesh, float x, float y, float facing, RivalSpec rival, SlotSpec[] others, bool keepPoint)
 		{
 			if (!Ready && _filesDir == null)
 				return false;
@@ -288,12 +383,14 @@ namespace MeleeTerraria.Common.Engine
 				return FailRc(LastLoadWasEx ? "mtb_load_collision_ex" : "mtb_load_collision", rc);
 			CollisionLoads++;
 			LoadsSinceInit++;
+			Slot.Forget();   // a fresh engine: the first mesh is always written
 			Mesh = mesh;
 			// v2.7: a spawn point inside a solid of the mesh (Terraria's feet on a slope or a half block that an older
 			// converter made a full block) is lifted onto that solid. A safety: the game itself put such a fighter on top
 			// of the block in the verifier's 9 depths (VERIFY_collision_impl section 5), so this is not proven to be the
-			// cause of the resync loop.
-			if (mesh != null && mesh.LiftOutOfSolid(ref x, ref y, SpawnClearanceUnits))
+			// cause of the resync loop. An in-place anchor creation (keepPoint) is already standing on its floor:
+			// lifting it would move a position that was valid.
+			if (!keepPoint && mesh != null && mesh.LiftOutOfSolid(ref x, ref y, SpawnClearanceUnits))
 			{
 				SpawnsLifted++;
 				Log($"[engine] spawn point inside a solid of the collision: lifted to ({x}, {y}) u");
@@ -313,7 +410,7 @@ namespace MeleeTerraria.Common.Engine
 			if (rival != null)
 			{
 				if (want[1] == null)
-					want[1] = new SlotSpec { Slot = 1, CharKind = rival.CharKind, X = rival.X, Y = rival.Y, Facing = rival.Facing, Dummy = false };
+					want[1] = new SlotSpec { Slot = 1, CharKind = rival.CharKind, X = rival.X, Y = rival.Y, Facing = rival.Facing, Dummy = false, CpuLevel = AutotestDirector.RivalLevel };   // at-p3-director-rival: 0 (a neutral dummy, as always) unless a lab autotest duel asks for a level-9 rival
 				else
 				{
 					Log("[engine] the lab rival is not created: slot 1 is a CPU dummy");
@@ -332,9 +429,25 @@ namespace MeleeTerraria.Common.Engine
 			}
 			if (rival != null)
 				rival = new RivalSpec { CharKind = want[1].CharKind, X = want[1].X, Y = want[1].Y, Facing = want[1].Facing };
-			rc = MeleeCore.SetSlot(0, CharKind, x, y, facing);
+			// ExactFeet (keepPoint): the creation adds facing * shift (Popo: 5 u). Ask behind that, so the position
+			// read after creation is the feet the caller asked for. A normal spawn sends x unchanged.
+			float learnedShift = CharKind >= 0 && CharKind < _shiftByKind.Length ? _shiftByKind[CharKind] : float.NaN;
+			float sendX = SpawnShift.RequestX(keepPoint, x, facing, SpawnShift.Units(CharKind, learnedShift));
+			rc = MeleeCore.SetSlot(0, CharKind, sendX, y, facing);
 			if (rc < 0)
 				return FailRc("mtb_set_slot(0)", rc);
+			int level = AutotestDirector.Slot0Level; // at-p3-director-slot0
+			if (level > 0)
+			{
+				if (!CpuNative.Available)
+					Log("[engine] mtb_set_slot_cpu is not in this DLL: slot 0 stays a human");
+				else
+				{
+					int cpuRc = CpuNative.Set(0, level);
+					if (cpuRc < 0)
+						Log($"[engine] mtb_set_slot_cpu(0) refused ({MeleeCore.Describe(cpuRc)}): slot 0 stays a human");
+				}
+			}
 			for (int i = 1; i < MeleeCore.MaxSlots; i++)
 			{
 				if (want[i] == null)
@@ -388,6 +501,13 @@ namespace MeleeTerraria.Common.Engine
 				return FailRc("mtb_read_state_slot(0) tras crear", rc < 0 ? rc : MeleeCore.E_NO_FIGHTER);
 			State = s;
 			HasFighter = true;
+			// The position read back. ExactFeet should be the feet that were asked for. A miss is logged here;
+			// the driver still follows the position the engine actually has.
+			if (keepPoint && !SpawnShift.OnFeet(s.PosX, x))
+				Log($"[engine] in-place creation read x {s.PosX:0.##} u, the feet asked for {x:0.##} u");
+			float slot0Shift = (s.PosX - sendX) * SpawnShift.Sign(s.Facing);
+			if (CharKind >= 0 && CharKind < _shiftByKind.Length && float.IsFinite(slot0Shift) && MathF.Abs(slot0Shift) < 20f && MathF.Abs(s.PosY - y) < 20f)
+				_shiftByKind[CharKind] = slot0Shift;
 			Rival = rival;
 			HasRival = false;
 			for (int i = 1; i < MeleeCore.MaxSlots; i++)
@@ -424,7 +544,9 @@ namespace MeleeTerraria.Common.Engine
 		public int CameraLostSteps;
 
 		/// <summary>One 60 Hz frame. Returns the step's code (MTB_E_CAMERA counts as OK); State holds the last finite state.</summary>
-		public int Step(in MtbPad pad)
+		public int Step(in MtbPad pad) => Step(pad, null);
+
+		internal int Step(in MtbPad pad, MtbPad[] duelPads)
 		{
 			if (!Ready || !HasFighter)
 				return MeleeCore.E_STATE;
@@ -433,7 +555,7 @@ namespace MeleeTerraria.Common.Engine
 			// agent:fable-p2: a local human in slot 1..3 reads its own pad (OtherPads, LocalPads.Feed); a CPU dummy and the lab
 			// rival keep the neutral pad, exactly what the DLL gave the slots beyond npads before.
 			for (int i = 1; i < MeleeCore.MaxSlots; i++)
-				_pads[i] = IsHuman(i) ? OtherPads[i] : default;
+				_pads[i] = IsHuman(i) ? OtherPads[i] : duelPads != null && IsDummy(i) ? duelPads[i] : default;
 			MeleeHealingNative.SetExternalAudio(true);
             Common.Combat.LocalParticipantSystem.PrepareWorldStep(this);
             Common.Camera.NativeBossCameraSystem.BeforeNativeStep(this);
@@ -494,7 +616,12 @@ namespace MeleeTerraria.Common.Engine
 				if (MeleeCore.ReadStateSlot(i, out MtbFighterState r) >= 0 && r.Exists != 0)
 				{
 					if (float.IsFinite(r.PosX) && float.IsFinite(r.PosY))
+					{
 						OtherStates[i] = r;
+						// An empty P1 need not carry a frame number. The bridge schedules
+						// incoming hits against the same step as the live fighters.
+						if (LocalDetached && duelPads != null) State.Frame = r.Frame;
+					}
 				}
 				else
 				{
@@ -592,6 +719,22 @@ namespace MeleeTerraria.Common.Engine
 		/// <summary>Uses atomic collision replacement for live fighters when the DLL supports it.</summary>
 		private int LoadMesh(CollisionMesh mesh)
 		{
+			if (!TileCollision.LabArmed) // at-p3-inert-load
+				return LoadMeshPlain(mesh);
+			long t0 = PhaseArmed ? Stopwatch.GetTimestamp() : 0;
+			try
+			{
+				return LoadMeshPlain(mesh);
+			}
+			finally
+			{
+				if (t0 != 0)
+					_phaseUpdateTicks += Stopwatch.GetTimestamp() - t0;
+			}
+		}
+
+		int LoadMeshPlain(CollisionMesh mesh)
+		{
 			LastLoadWasEx = UseCollisionEx && mesh != null && mesh.JointCount > 0 && MeleeCoreCollision.HasLoadEx;
 			if (HasFighter && MeleeCoreCollision.HasPreservingReload)
 				return MeleeCoreCollision.ReloadPreserving(mesh, LastLoadWasEx);
@@ -609,7 +752,16 @@ namespace MeleeTerraria.Common.Engine
 				return false;
 			}
 			LastLoadWasEx = UseCollisionEx && mesh != null && mesh.JointCount > 0 && MeleeCoreCollision.HasLoadEx;
-			int rc = MeleeCoreCollision.ReloadPreserving(mesh, LastLoadWasEx);
+			int rc;
+			if (TileCollision.LabArmed) // at-p3-inert-recover
+			{
+				long t0 = PhaseArmed ? Stopwatch.GetTimestamp() : 0;
+				rc = MeleeCoreCollision.ReloadPreserving(mesh, LastLoadWasEx);
+				if (t0 != 0)
+					_phaseUpdateTicks += Stopwatch.GetTimestamp() - t0;
+			}
+			else
+				rc = MeleeCoreCollision.ReloadPreserving(mesh, LastLoadWasEx); // at-p3-inert-recover-plain
 			if (rc < 0)
 			{
 				Log($"[engine] collision recovery refused: {MeleeCore.Describe(rc)}; current collision retained");
@@ -628,6 +780,64 @@ namespace MeleeTerraria.Common.Engine
 			Array.Clear(_otherLive, 0, _otherLive.Length);
 		}
 
+		/// <summary>
+		/// terrarian-p1 (Astra review 3, H3): what the C# side knows of the fighters this session holds: slot 0's fighter and last state,
+		/// each slot 1..3's spec, live flag and last state, the collision (its origin) and whether slot 0 was taken out. A Terrarian start
+		/// keeps it before it tries a creation (which re-initialises the DLL); when that creation fails, <see cref="RestoreSlots"/> puts it
+		/// back so the creation that rebuilds the match that was up puts every fighter back where it was (CpuDummies.ForCreation's
+		/// "where it was" reads these) and MatchLife gives each its life.
+		/// </summary>
+		public sealed class SlotsMirror
+		{
+			internal readonly SlotSpec[] Others = new SlotSpec[MeleeCore.MaxSlots];
+			internal readonly bool[] Live = new bool[MeleeCore.MaxSlots];
+			internal readonly MtbFighterState[] States = new MtbFighterState[MeleeCore.MaxSlots];
+			internal MtbFighterState State;
+			internal CollisionMesh Mesh;
+			internal int CharKind;
+			internal bool Detached, HandOverSeen;
+
+			/// <summary>Slot 0's fighter kind when it was saved (the stand-in's while slot 0 was out).</summary>
+			public int Slot0Kind => CharKind;
+
+			/// <summary>Slot 0 was taken out (the Terrarian next to partners).</summary>
+			public bool Slot0Detached => Detached;
+		}
+
+		/// <summary>The C# side of the fighters held now (null when there are none).</summary>
+		public SlotsMirror SaveSlots()
+		{
+			if (!HasFighter)
+				return null;
+			var m = new SlotsMirror { State = State, Mesh = Mesh, CharKind = CharKind, Detached = LocalDetached, HandOverSeen = LocalHandOverSeen };
+			Array.Copy(_others, m.Others, MeleeCore.MaxSlots);
+			Array.Copy(_otherLive, m.Live, MeleeCore.MaxSlots);
+			Array.Copy(OtherStates, m.States, MeleeCore.MaxSlots);
+			return m;
+		}
+
+		/// <summary>
+		/// Puts a <see cref="SaveSlots"/> back on the C# side only (the DLL is not touched; <see cref="Ready"/> and <see cref="HasFighter"/>
+		/// stay as they are), right before the creation that rebuilds those fighters reads it.
+		/// </summary>
+		public void RestoreSlots(SlotsMirror m)
+		{
+			if (m == null)
+				return;
+			State = m.State;
+			Mesh = m.Mesh;
+			CharKind = m.CharKind;
+			LocalDetached = m.Detached;
+			LocalHandOverSeen = m.HandOverSeen;
+			LocalHeld = false;
+			Array.Copy(m.Others, _others, MeleeCore.MaxSlots);
+			Array.Copy(m.Live, _otherLive, MeleeCore.MaxSlots);
+			Array.Copy(m.States, OtherStates, MeleeCore.MaxSlots);
+			HasRival = _otherLive[1];
+			if (HasRival)
+				RivalState = OtherStates[1];
+		}
+
 		/// <summary>Leaves the DLL as freshly loaded (world exit). Never frees the DLL. Live calls stay closed until the next init.</summary>
 		public void Shutdown()
 		{
@@ -635,7 +845,7 @@ namespace MeleeTerraria.Common.Engine
 			if (MeleeCore.IsLoaded)
 				MeleeCore.Reset();
 			Ready = false;
-			HasFighter = LocalDetached = false;
+			HasFighter = LocalDetached = LocalHeld = false;
 			ForgetOthers();
 			ItemCount = 0;
 		}

@@ -1,12 +1,74 @@
-# agent:u04-config-layout -- Mod Configuration > Advanced - Hit Bridge (Common/Combat/HitBridgeAdvancedConfig.cs). These options used to be on the Hit Bridge page; their labels and tooltips are unchanged.
+# agent:u04-config-layout -- Mod Configuration > Advanced - Hit Bridge (Common/Combat/HitBridgeAdvancedConfig.cs). These options used to be on the Hit Bridge page; their labels and tooltips are unchanged. hitbridge-options: the Expert/Master multipliers and the knockback reaction choices came here from General; the invulnerability length and lava went back to General.
 
 DisplayName: 2. Advanced - Hit Bridge
 
 Headers: {
+	ExpertMaster: Expert And Master Worlds
+	ProjectileFlinch: Incoming Hit Reactions
 	CategoryHits: Hit Counts To Defeat Enemies
 	EnemyKnockback: Enemy Knockback And Hitstun
 	TerrariaHitsMelee: Terraria Hits Melee
 	ReactionOverrides: Incoming Reaction Overrides
+}
+
+ExpertOutgoingDamageScale: {
+	Label: Expert Outgoing Damage Multiplier
+	Tooltip: Multiplies normalized damage once, for normal enemies, bosses and parts. Default 1 keeps HP normalization. Classic is unchanged. Journey smoothly interpolates at difficulty 1/2/3 (Classic/Expert/Master).
+}
+
+MasterOutgoingDamageScale: {
+	Label: Master Outgoing Damage Multiplier
+	Tooltip: Same as Expert, but Master takes precedence (not multiplied together). Default 1. Zero disables outgoing bridge damage at this difficulty.
+}
+
+ExpertIncomingDamageScale: {
+	Label: Expert Incoming Damage Multiplier
+	Tooltip: Provisional default 0.75. Multiplies enemy contact and projectile damage BEFORE the percent curve. Classic, terrain, lava and fighter combat are unchanged. Journey smoothly interpolates at difficulty 1/2/3 (Classic/Expert/Master).
+}
+
+MasterIncomingDamageScale: {
+	Label: Master Incoming Damage Multiplier
+	Tooltip: Provisional default 0.60, before the percent curve. Master takes precedence over Expert. Defaults soften the increase without removing it in measured examples; tune after playing.
+}
+
+EnableProjectileFlinchless: {
+	Label: Three Incoming Hit Reactions
+	Tooltip:
+		'''
+		On with Legacy choices: small non-explosive projectiles deal damage without knockback or hitstun, even from bosses and at high damage.
+		All ordinary enemies use Falco laser knockback. Bosses, minibosses, large projectiles and explosives keep normal knockback.
+		Off: all incoming hits keep the original knockback. Damage, shields and immunity stay the same.
+		Full Melee knockback while an arena anchor is placed is on by default, so ordinary enemies give full Melee knockback (strong launches at high percent) while an arena anchor is placed. Off, they keep the choice below with or without an anchor.
+		'''
+}
+
+NormalEnemyKnockback: {
+	Label: Normal Enemy Knockback
+	Tooltip: Legacy keeps Light (Falco laser). Choose Light, Normal, High or legacy None. High currently equals Normal (TODO pending a verified Melee preset). The normal type list takes precedence. The anchor option is on by default. With that option off, a placed anchor does not change this choice. Disabling incoming reactions restores Normal.
+}
+
+BossKnockbackReaction: {
+	Label: Boss Knockback On Fighter
+	Tooltip: Legacy keeps Normal. Light uses Falco laser; None keeps damage without flinching. High currently equals Normal (TODO pending a verified Melee preset). Applies to contact, not boss projectiles. Disabling incoming reactions restores Normal.
+}
+
+MinibossKnockback: {
+	Label: Miniboss Knockback On Fighter
+	Tooltip: Legacy keeps Normal. Uses the explicit miniboss type list, including roots; size alone is not a miniboss. High currently equals Normal (TODO pending a verified Melee preset). Disabling incoming reactions restores Normal.
+}
+
+ProjectileKnockback: {
+	Label: Projectile Knockback On Fighter
+	Tooltip: Legacy keeps small vanilla projectiles flinchless and other projectiles Normal. Explicit choices replace that size rule, also for boss projectiles. Strong type overrides win over weak overrides, then this choice. High currently equals Normal (TODO pending a verified Melee preset). Disabling incoming reactions restores Normal.
+}
+
+FastEnemiesHurtOnContact: {
+	Label: Fast Enemies Hurt On Contact
+	Tooltip:
+		'''
+		On (default): a boss or miniboss too fast for its wind-up to be read (a dashing one such as Duke Fishron) hurts as soon as it reaches your fighter, and one that crosses your fighter between two game ticks still counts as touching it. Ordinary enemies are never affected.
+		Off: every enemy runs the full wind-up before it can hurt, as before.
+		'''
 }
 
 ReferenceMoveDamage: {
@@ -87,15 +149,6 @@ CurveMinPercent: {
 	Tooltip: The smallest percent that any Terraria hit that does damage can add, so even a tiny hit counts.
 }
 
-NpcHitInvulnerabilityFrames: {
-	Label: Terraria Hit Invulnerability (frames)
-	Tooltip:
-		'''
-		After a Terraria hit lands on your fighter (an enemy or boss contact, a projectile, and, with Any Terraria Damage Grants Invulnerability in General - Hit Bridge, spikes, thorny bushes, traps and lava) you are immune to those for this long, and the model blinks.
-		One shared timer: a hit during it is ignored, never stacked. Default 120 frames is two seconds; 0 disables it. Attacks between Melee fighters keep their own rules.
-		'''
-}
-
 IncomingAngle: {
 	Label: Hit Angle
 	Tooltip: The knockback angle, in degrees, of a Terraria hit on your fighter. 361 (default) is Melee's special Sakurai angle.
@@ -118,11 +171,6 @@ SpikeWindowFrames: {
 		Spikes and other harmful tiles can hit your fighter at most once every this many frames while you touch them.
 		60 frames is one second.
 		'''
-}
-
-LavaAsHit: {
-	Label: Lava Hurts Fighter
-	Tooltip: On by default: lava hits your fighter like Melee's Brinstar acid (14% fire damage straight up, through the shield, not while intangible, again only after 30 frames in it). Terraria's lava damage and On Fire! never apply. Off: lava does nothing to your fighter.
 }
 
 WeakProjectileMaxSize: {

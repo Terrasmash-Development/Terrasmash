@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<!-- doorrule: the fighter's door swings the other way when the first one is blocked (Terraria-free rule, compiled as it is). -->
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
+<ItemGroup>
+<Compile Include="DoorRuleTests.cs"/>
+<Compile Include="../../Common/Combat/DoorOpenRule.cs"/>
+</ItemGroup>
+</Project>

@@ -11,7 +11,7 @@ namespace MeleeTerraria.Common.Engine
         {
             var cpu = new bool[4];
             for (int i = 0; i < 4; i++) cpu[i] = p.Kinds[i] == PortKind.Cpu;
-            int local = CpuDummyRules.LocalPort(cpu, p.CharKinds);
+            int local = CpuDummyRules.LocalPort(cpu, p.CharKinds, p.Port0IsTerrarian);
             if (local < 0) local = 0;
             return slot == 0 ? local : slot == local ? 0 : slot;
         }

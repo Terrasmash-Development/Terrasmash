@@ -48,10 +48,13 @@ namespace MeleeTerraria.Common.Engine
 		/// The port whose fighter is the LOCAL one (engine slot 0): port 0 when it is a human with a fighter, else the first human with
 		/// a fighter (CssSystem.HandOver's rule); -1 when no human has one (then nothing is created: the screen refuses that start).
 		/// </summary>
-		public static int LocalPort(bool[] cpu, int[] charKinds)
+		public static int LocalPort(bool[] cpu, int[] charKinds, bool port0HoldsTheMatch = false)
 		{
 			if (cpu == null || charKinds == null || cpu.Length < Ports || charKinds.Length < Ports)
 				return -1;
+			// A Terrarian P1 has no CharacterKind. The flag keeps port 0 as the local slot so P2 is not promoted into it.
+			if (!cpu[0] && port0HoldsTheMatch) // tp1-slot
+				return 0;
 			if (!cpu[0] && Valid(charKinds[0]))
 				return 0;
 			for (int p = 1; p < Ports; p++)
@@ -107,7 +110,25 @@ namespace MeleeTerraria.Common.Engine
 		}
 
 		/// <summary>
-		/// TERRASMASH! (no arena points): where a local human of slot 1..3 stands at a creation, in the creation's units, next to the
+		/// Whether engine slot <paramref name="slot"/> takes part in a run of lives (Boss Rush), so it regains lives and plays the next
+		/// round: the local fighter (slot 0), and every slot the run's plan gives a local human, whether or not the engine holds its
+		/// fighter now (a partner with no life left is not created again). <paramref name="liveHuman"/> is the session's own answer;
+		/// <paramref name="cpu"/> and <paramref name="charKinds"/> are the plan's ports (null: no plan).
+		/// </summary>
+		public static bool HumanInRun(int slot, bool liveHuman, bool[] cpu, int[] charKinds, bool port0IsTerrarian)
+		{
+			if ((uint)slot >= Ports)
+				return false;
+			if (slot == 0 || liveHuman)
+				return true;
+			if (cpu == null || charKinds == null)
+				return false;
+			int[] humans = HumanSlotOfPort(cpu, charKinds, LocalPort(cpu, charKinds, port0IsTerrarian));
+			return Array.IndexOf(humans, slot) >= 0;
+		}
+
+		/// <summary>
+		/// Terrasmash (no arena points): where a local human of slot 1..3 stands at a creation, in the creation's units, next to the
 		/// local fighter (whose feet are the collision origin: x 0, y the spawn lift): P2 8 u to the right, P3 8 u to the left, P4 16 u
 		/// to the right, facing the local fighter. Final Destination's points are for the original modes (<see cref="StageSpawn"/>).
 		/// </summary>
@@ -118,7 +139,7 @@ namespace MeleeTerraria.Common.Engine
 		}
 
 		/// <summary>
-		/// TERRASMASH!: a re-creation keeps a human of slot 1..3 where it was only while that place is still inside the new collision
+		/// Terrasmash: a re-creation keeps a human of slot 1..3 where it was only while that place is still inside the new collision
 		/// window (<paramref name="halfW"/> / <paramref name="halfH"/> units around the local fighter, minus a margin); after the local
 		/// fighter's respawn far away (the bed, the world spawn) the others are placed next to it again, or they would be out of the
 		/// engine's collision and fall for ever.

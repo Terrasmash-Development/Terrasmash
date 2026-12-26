@@ -15,6 +15,8 @@ namespace MeleeTerraria.Common.Combat
 	{
 		/// <summary>MtbIncomingHit.SourceKind: 1 = an NPC's contact, 2 = a projectile, 3 = the environment (spikes, lava).</summary>
 		public const int KindNpc = 1, KindProjectile = 2, KindEnvironment = 3;
+		// Host identity only. Native packets retain the supported projectile format.
+		public const int KindTerrarian = 4;
 
 		/// <summary>
 		/// native-v249 (row 18: "una ventana de 2 segundos de invulnerabilidad con el escudo antes de que se siga gastando, pero que se
@@ -24,7 +26,7 @@ namespace MeleeTerraria.Common.Combat
 		/// of invulnerability in which no Terraria hit is offered. Tiles (spikes) and lava stay blocked without a cost (R19 as before;
 		/// Melee's own hazards ignore shields).
 		/// </summary>
-		public static bool ShieldTakesHit(int kind) => kind == KindNpc || kind == KindProjectile;
+		public static bool ShieldTakesHit(int kind) => kind == KindNpc || kind == KindProjectile || kind == KindTerrarian;
 
 		/// <summary>Terraria's flamethrower AI (aiStyle 23): the Twins' EyeFire (101) and the trap's FlamesTrap (188), streams of short-lived flames.</summary>
 		public const int FlamethrowerAiStyle = 23;
@@ -185,6 +187,8 @@ namespace MeleeTerraria.Common.Combat
 			public int Kind, Index, Angle, Growth, BaseKb, SetKb, HitDirection, OriginPxX, OriginPxY;
 			/// <summary>The engine slot the hit is for: 0 = the local player's fighter, 1..3 = a CPU dummy (agent:bridge-dummies).</summary>
 			public int VictimSlot;
+			/// <summary>nana-hits: 0 = the slot's main fighter, 1 = its Nana (HitBridge.OfferTo fills both from the victim index).</summary>
+			public int VictimSub;
 			/// <summary>Melee HitElement; 0 (Normal) for every Terraria hit except the lava's fallback (Brinstar's acid: fire).</summary>
 			public uint Element;
 			/// <summary>Melee percent (HitBridgeConfig's curve already applied).</summary>
@@ -267,7 +271,7 @@ namespace MeleeTerraria.Common.Combat
 			{
 				ApplyFrame = r.ApplyFrame,
 				VictimSlot = r.VictimSlot >= 0 && r.VictimSlot < MaxSlots ? r.VictimSlot : 0,
-				VictimSub = 0,
+				VictimSub = r.VictimSub == 1 ? 1 : 0,
 				Damage = r.Percent,
 				KbAngle = Math.Clamp(r.Angle, 0, 361),
 				KbGrowth = (uint)Math.Clamp(r.Growth, 0, 500),
@@ -729,6 +733,7 @@ namespace MeleeTerraria.Common.Combat
 		public override int GetHashCode() => HashCode.Combine(Kind, Index, Serial, Penetrate, Continuous);
 		public override string ToString() => Kind switch
 		{
+			HitBridgeLogic.KindTerrarian => $"Terrarian #{Index} use {Serial}",
 			HitBridgeLogic.KindNpc => $"npc #{Index}",
 			HitBridgeLogic.KindProjectile => $"projectile #{Index} serial {Serial} penetrate {Penetrate}" + (Continuous ? " (stream/beam)" : ""),
 			_ => Index == 1 ? "lava" : "tiles",
@@ -810,6 +815,8 @@ namespace MeleeTerraria.Common.Combat
 		}
 
 		private readonly bool[] _npcSpent;
+		// One entry per projectile index plus one for the current weapon swing.
+		private Dictionary<int, (uint Serial, uint Frame)> _pvp;
 		private readonly HashSet<(int WhoAmI, uint Serial, int Penetrate)> _projSpent = new();
 		private uint _tileFrame = uint.MaxValue, _lavaFrame = uint.MaxValue;
 		private readonly List<Candidate> _cands = new();
@@ -865,8 +872,11 @@ namespace MeleeTerraria.Common.Combat
 		{
 			_protectionFrames = 0;
 			_contFrames = 0;   // boss-hits-debuffs-team: a new life starts without the streams' cadence too
+			_shieldFrames = 0;   // nor the last life's shield window
 		}
-		private static bool NpcSource(in HitSourceId id) => id.Kind == HitBridgeLogic.KindNpc || id.Kind == HitBridgeLogic.KindProjectile;
+		/// <summary>The sources that start and respect the recovery window on every fighter, CPU ones too: an enemy, a projectile and the Terrarian's
+		/// own attacks (user 2026-12-26: his swings, shots and summons follow the enemies' rule, or every one of them connects).</summary>
+		private static bool NpcSource(in HitSourceId id) => id.Kind is HitBridgeLogic.KindNpc or HitBridgeLogic.KindProjectile or HitBridgeLogic.KindTerrarian;
 		/// <summary>True when this source starts the shared window and is refused while it runs. Never a stream or a beam
 		/// (boss-hits-debuffs-team: <see cref="ContinuousRehitFrames"/>).</summary>
 		private bool SharesWindow(in HitSourceId id) => !id.Continuous && (NpcSource(id) || (ProtectsAllSources && id.Kind == HitBridgeLogic.KindEnvironment && id.Index != 1));
@@ -885,6 +895,7 @@ namespace MeleeTerraria.Common.Combat
 		}
 
 		public bool InFlight => _inflight;
+		internal HitSourceId LastQueued => _inSrc;
 		public int CandidateCount => _cands.Count;
 		public bool IsNpcSpent(int whoAmI) => (uint)whoAmI < (uint)_npcSpent.Length && _npcSpent[whoAmI];
 
@@ -892,6 +903,7 @@ namespace MeleeTerraria.Common.Combat
 		{
 			Array.Clear(_npcSpent, 0, _npcSpent.Length);
 			_projSpent.Clear();
+			_pvp?.Clear();
 			_tileFrame = _lavaFrame = uint.MaxValue;
 			_cands.Clear();
 			_inflight = false;
@@ -912,6 +924,9 @@ namespace MeleeTerraria.Common.Combat
 			{
 				case HitBridgeLogic.KindNpc:
 					return IsNpcSpent(id.Index);
+				case HitBridgeLogic.KindTerrarian:
+					return _pvp != null && _pvp.TryGetValue(id.Index, out var lastHit)
+						&& lastHit.Serial == id.Serial && unchecked(frame - lastHit.Frame) < (uint)Math.Max(1, windowFrames);
 				case HitBridgeLogic.KindProjectile:
 					return !id.Continuous && _projSpent.Contains((id.Index, id.Serial, id.Penetrate));   // a stream / beam is never spent
 				default:
@@ -929,6 +944,9 @@ namespace MeleeTerraria.Common.Combat
 				case HitBridgeLogic.KindNpc:
 					if ((uint)id.Index < (uint)_npcSpent.Length) _npcSpent[id.Index] = true;
 					break;
+				case HitBridgeLogic.KindTerrarian:
+					(_pvp ??= new())[id.Index] = (id.Serial, frame);
+					break;
 				case HitBridgeLogic.KindProjectile:
 					if (!id.Continuous)
 						_projSpent.Add((id.Index, id.Serial, id.Penetrate));
@@ -945,6 +963,9 @@ namespace MeleeTerraria.Common.Combat
 			{
 				case HitBridgeLogic.KindNpc:
 					if ((uint)id.Index < (uint)_npcSpent.Length) _npcSpent[id.Index] = false;
+					break;
+				case HitBridgeLogic.KindTerrarian:
+					_pvp?.Remove(id.Index);
 					break;
 				case HitBridgeLogic.KindProjectile:
 					_projSpent.Remove((id.Index, id.Serial, id.Penetrate));
@@ -967,7 +988,7 @@ namespace MeleeTerraria.Common.Combat
 
 		// ---------------------------------------------------------------- one tick
 
-		/// <summary>A Terraria hit of this tick. False (nothing recorded) when its source is spent.</summary>
+		/// <summary>A Terraria hit of this tick. False (nothing recorded) when its source is spent or this tick already has that projectile.</summary>
 		public bool Offer(in HitSourceId id, in MtbIncomingHit hit, float knockback, int terrariaDamage, uint frame, int windowFrames)
 		{
 			if ((SharesWindow(id) && IsNpcProtected(frame)) || (id.Continuous && IsContinuousWindow(frame)) || IsSpent(id, frame, windowFrames))
@@ -975,9 +996,21 @@ namespace MeleeTerraria.Common.Combat
 			// native-v249 (row 18): the shield window refuses every enemy / projectile hit (streams and beams included) and every shield-only hit
 			if ((SharesWindow(id) || id.Continuous || (hit.Flags & HitBridgeNative.HiShieldOnly) != 0) && IsShieldWindow(frame))
 				return false;
+			// traps-switches: the identity is spent only when the flush queues the hit. Until then a second OnKill, or OnKill and the
+			// tick's sample of a dart that is still active, would both become candidates. One projectile is one candidate.
+			if ((id.Kind == HitBridgeLogic.KindProjectile || id.Kind == HitBridgeLogic.KindTerrarian) && AlreadyOffered(id))
+				return false;
 			_cands.Add(new Candidate { Src = id, Hit = hit, Knockback = float.IsNaN(knockback) ? 0f : knockback, Damage = terrariaDamage });
 			Offered++;
 			return true;
+		}
+
+		private bool AlreadyOffered(in HitSourceId id)
+		{
+			for (int i = 0; i < _cands.Count; i++)
+				if (_cands[i].Src.Equals(id))
+					return true;
+			return false;
 		}
 
 		private static bool Beats(in Candidate a, in Candidate b)

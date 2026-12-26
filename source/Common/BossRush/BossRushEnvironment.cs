@@ -52,6 +52,8 @@ namespace MeleeTerraria.Common.BossRush
 		public int TilesY => Main.maxTilesY;
 		public bool Remix => Main.remixWorld;
 		public bool EmpressRageMode { get => NPC.empressRageMode; set => NPC.empressRageMode = value; }
+		/// <summary>The decisions about the hour (Main.IsItDay, NPC.ShouldEmpressBeEnraged) are answered for the night: <see cref="TimeAsk"/>, read by the detours in BossHere.</summary>
+		public bool NightDecisions { get => TimeAsk.Shown; set => TimeAsk.Shown = value; }
 		public float PlayerX => Target.position.X;
 		public bool TryHoldGlobals() => WorldStaticsHold.TryEnter();
 		public void ReleaseGlobals() => WorldStaticsHold.Exit();

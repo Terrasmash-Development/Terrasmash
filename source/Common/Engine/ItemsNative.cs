@@ -122,6 +122,9 @@ namespace MeleeTerraria.Common.Engine
 			return _readExt(uid, ref ext);
 		}
 
+		/// <summary>The slot whose fighter holds item uid (MtbItemExt.HolderSlot, -1 when no fighter does), or <paramref name="unknown"/> when the export or the item is missing.</summary>
+		public static int HolderOf(uint uid, int unknown) => ReadExt(uid, out MtbItemExt e) == MeleeCore.OK ? e.HolderSlot : unknown;
+
 		/// <summary>The turnip's face 0..7 of item uid, or -1 (another kind, no export, no such item).</summary>
 		public static int Variant(uint uid) => ReadExt(uid, out MtbItemExt e) == MeleeCore.OK ? e.Variant : -1;
 

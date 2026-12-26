@@ -22,9 +22,25 @@ Keybinds: {
 }
 
 # ans-aim R3 -- the chat line when a port's Auto Aim Assist Mode is toggled (hold the aim toggle button for one second); {0} is the port number.
+# autoaim-self -- AimOn/AimOff: the client.log line (with the feet hint) of every change of a port's Auto Aim itself; {0} is the port number.
 AutoAimAssist: {
 	ModeOn: "P{0} Auto Aim Assist Mode: ON"
 	ModeOff: "P{0} Auto Aim Assist Mode: OFF"
+	AimOn: "P{0} Auto Aim: ON"
+	AimOff: "P{0} Auto Aim: OFF"
+}
+
+# traps-switches -- the prompt over a lever, switch or detonator (Activate) or a timer (OnOff) in reach of a fighter. The button's picture or
+# key comes first ("X: Activate"); {0} is the port when two local players reach the same mechanism.
+Mechanisms: {
+	Activate: Activate
+	OnOff: On/Off
+	Port: "P{0}"
+}
+
+# Shown once when the match mode becomes STOCK, TIME, STAMINA or BOSS RUSH and at least one cheat was on.
+Cheats: {
+	TurnedOff: "Cheats were turned off."
 }
 
 Configs: {
@@ -102,6 +118,8 @@ Configs: {
 				On (default): the Melee fighter reads your controller directly, with the layout chosen in General - Controls.
 				Terraria's own gamepad actions are off while you play.
 				Off: the old path, using Terraria's processed sticks and the Melee keybinds from Settings > Controls.
+				Local multiplayer (P2-P4) needs it on. A match with local players reads this option once, when it starts: changing it
+				during the match does not stop their controllers, and the new value applies from the next match.
 				'''
 		}
 

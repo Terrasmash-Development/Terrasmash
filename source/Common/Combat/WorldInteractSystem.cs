@@ -25,6 +25,8 @@ namespace MeleeTerraria.Common.Combat
 		private static readonly List<CutKey> _expired = new();
 		private static readonly MtbHitbox[] _hits = new MtbHitbox[1024];
 		private static readonly DummyBody[] _bodies = { new(), new(), new(), new() };
+		private static readonly DummyBody _partnerBody = new();
+		private static readonly List<(int Slot, MtbFighterState State)> _partners = new();
 		private static readonly MtbHurtbox[] _hurt = new MtbHurtbox[DummyBody.MaxCapsules];
 		private static EngineSession _session;
 		private static int _spawns;
@@ -42,6 +44,7 @@ namespace MeleeTerraria.Common.Combat
 		{
 			_cuts.Clear(); _session = null; CheckingPickup = false; MeleeHeartCollector.Reset();
 			foreach (var body in _bodies) body.Clear();
+			_partners.Clear();
 		}
 
 		private static void AfterStep(Player p, EngineSession s)
@@ -65,6 +68,16 @@ namespace MeleeTerraria.Common.Combat
 				OpenDoors(body, in st, slot == 0 ? s.LastPad.StickX : s.OtherPads[slot].StickX);
 				float stickY = slot == 0 ? s.LastPad.StickY : s.OtherPads[slot].StickY;
 				if (Math.Abs(st.SelfVelY) < 0.01f && Math.Abs(stickY) >= 0.2875f) OpenTrapdoors(body, stickY);
+			}
+			TileCollisionStreaming.ReadPartners(s, _partners);
+			foreach (var (slot, partner) in _partners)
+			{
+				if ((slot != 0 && !s.IsHuman(slot)) || DummyBody.Bodyless(in partner)) continue;
+				_partnerBody.Set(slot, in partner, s.Mesh.OriginPxX, s.Mesh.OriginPxY, null, 0);
+				// A blocked Nana has no stick to read: her facing counts while walking (15-17), dashing or running (20-22).
+				// Idle, turning and braking do not, since she may face a door she is not pushing.
+				float direction = partner.ActionState is >= 15 and <= 17 or >= 20 and <= 22 ? partner.Facing : 0f;
+				OpenDoors(_partnerBody, in partner, direction); // door-partner
 			}
 			if (HitBridgeNative.Available) Cut(p, s, HitBridgeNative.ReadItemHitboxes(HitBridgeNative.AllItems, _hits));
 			_expired.Clear();
@@ -134,12 +147,48 @@ namespace MeleeTerraria.Common.Combat
 			if (Math.Abs(st.SelfVelY) >= 0.01f) OpenTrapdoors(body, st.SelfVelY);
 			if (Math.Abs(movement) < 0.01f || st.Airborne != 0) return;
 			int direction = movement < 0 ? -1 : 1;
-			int x = (int)MathF.Floor((direction > 0 ? body.BoxX + body.BoxW + 8 : body.BoxX - 8) / 16f);
-			int top = (int)MathF.Floor(body.BoxY / 16f), bottom = (int)MathF.Floor((body.BoxY + body.BoxH - 1) / 16f);
-			// A walking fighter may use a horizontal hatch within the player's nearby tile reach.
-			for (int y = top - 2; y <= bottom + 1; y++) TryOpenDoor(x, y, direction, body, true);
-			for (int y = top; y <= bottom; y++)
-				if (TryOpenDoor(x, y, direction, body, false)) break;
+			// The hurtboxes give the rows, and they dip under the feet and rise over the head. Keep to the door-high band
+			// standing on the floor, or the floor itself reads as a wall.
+			int bottom = (int)MathF.Floor((Math.Min(body.BoxY + body.BoxH, body.FeetY) - 1) / 16f); // door-reach-feet
+			int top = Math.Max((int)MathF.Floor((body.BoxY + 1) / 16f), bottom - 2);
+			float reach = direction > 0 ? body.BoxX + body.BoxW + 8 : body.BoxX - 8;
+			int last = (int)MathF.Floor((direction > 0 ? Math.Max(body.FeetX, reach) : Math.Min(body.FeetX, reach)) / 16f);
+			// The wall stops the fighter well short of the hurtboxes' reach: start at the feet to avoid skipping one.
+			int first = (int)MathF.Floor(body.FeetX / 16f); // door-reach-first
+			for (int x = first; (last - x) * direction >= 0; x += direction)
+			{
+				bool blocked = false;
+				for (int y = top; y <= bottom; y++)
+				{
+					if (TryOpenDoor(x, y, direction, body, false)) return;
+					blocked |= BlocksDoorReach(x, y) && !(y == bottom && IsStep(x, y)); // door-reach-step
+				}
+				if (blocked) return;
+				// Hatches just above or below the walking edge also need a clear path in their row.
+				for (int y = top - 2; y <= bottom + 1; y++)
+				{
+					if (y >= top && y <= bottom) continue;
+					int clear = first;
+					while (clear != x && !BlocksDoorReach(clear, y)) clear += direction;
+					if (clear != x) continue;
+					// Nor through what covers it: the cells of this column between the band and the hatch, a half block included.
+					int cover = y > bottom ? bottom : top;
+					while (cover != y && !BlocksDoorReach(x, cover)) cover += y > bottom ? 1 : -1;
+					if (cover == y && TryOpenDoor(x, y, direction, body, true)) return; // hatch-covered
+				}
+			}
+		}
+
+		// A half block or a floor slope in the feet row is walked up, not a wall.
+		private static bool IsStep(int x, int y) =>
+			TileCollisionWorld.Classify(x, y) is TileCell.HalfBlock or TileCell.SlopeDownLeft or TileCell.SlopeDownRight;
+
+		private static bool BlocksDoorReach(int x, int y)
+		{
+			if (!WorldGen.InWorld(x, y, 3) || !TileCollision.IsOpen(TileCollisionWorld.Classify(x, y))) return true;
+			Tile tile = Main.tile[x, y];
+			return tile.HasUnactuatedTile && (tile.TileType == TileID.TrapdoorClosed ||
+				tile.TileType == TileID.TallGateClosed || WorldGen.IsLockedDoor(x, y) || TileLoader.OpenDoorID(tile) >= 0);
 		}
 
 		private static void OpenTrapdoors(DummyBody body, float movementY)
@@ -166,7 +215,7 @@ namespace MeleeTerraria.Common.Combat
 				// Opening only removes collision. Do not let the host player's proxy rectangle veto it.
 				opened = WorldGen.ShiftTallGate(x, y, false, true);
 			else if (!trapdoorOnly && TileLoader.OpenDoorID(tile) >= 0)
-				opened = WorldGen.OpenDoor(x, y, direction);
+				opened = DoorOpenRule.Open(direction, swing => WorldGen.OpenDoor(x, y, swing)); // door-rule
 			if (opened)
 			{
 				// Door framing changes several tiles; refresh native collision on the next tick.

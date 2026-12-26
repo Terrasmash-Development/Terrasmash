@@ -159,11 +159,11 @@ static class WatchdogTests
 		Check(TerrasmashModes.HasMatchEnd(TerrasmashMode.BossRush), "Boss Rush has an end screen");
 		Check(TerrasmashModes.HasMatchEnd(TerrasmashMode.Stock) && TerrasmashModes.HasMatchEnd(TerrasmashMode.Time)
 			&& TerrasmashModes.HasMatchEnd(TerrasmashMode.Stamina), "stock, time and stamina have an end screen");
-		Check(!TerrasmashModes.HasMatchEnd(TerrasmashMode.Terrasmash), "TERRASMASH! has no end screen");
+		Check(!TerrasmashModes.HasMatchEnd(TerrasmashMode.Terrasmash), "Terrasmash has no end screen");
 		bool bossRush = TerrasmashModes.HasMatchEnd(TerrasmashMode.BossRush);
 		Check(EngineReenter.EndScreenCancelsReentry(bossRush), "a Boss Rush give-up cancels the pending re-entry");
 		Check(!EngineReenter.EndScreenCancelsReentry(TerrasmashModes.HasMatchEnd(TerrasmashMode.Terrasmash)),
-			"TERRASMASH! does not cancel a re-entry");
+			"Terrasmash does not cancel a re-entry");
 
 		bool gaveUp = true, pending = true, fresh = true;
 		Check(EngineReenter.CancelPending(bossRush, ref pending, ref fresh) && !pending && !fresh,

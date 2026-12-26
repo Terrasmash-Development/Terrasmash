@@ -6,11 +6,23 @@
 
 $script:TModLoaderAppId = '1281930'
 
-function Get-TerrasmashTmlSaveDir {
-    if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
-        throw 'USERPROFILE is empty.'
+function Get-TerrasmashDocumentsDir {
+    # The real Documents folder. With OneDrive folder backup (or a relocated Documents) it is not
+    # %USERPROFILE%\Documents, and tModLoader saves under [Environment]::GetFolderPath('MyDocuments').
+    # Keep this function identical in common\TerrasmashRoot.ps1, common\TModLoaderInstall.ps1 and native\TerrasmashRoot.ps1.
+    $docs = $null
+    try { $docs = [Environment]::GetFolderPath('MyDocuments') } catch { $docs = $null }
+    if ([string]::IsNullOrWhiteSpace($docs)) {
+        if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+            throw 'Cannot find the Documents folder: USERPROFILE is empty.'
+        }
+        $docs = [System.IO.Path]::Combine($env:USERPROFILE, 'Documents')
     }
-    return [System.IO.Path]::Combine($env:USERPROFILE, 'Documents', 'My Games', 'Terraria', 'tModLoader')
+    return $docs
+}
+
+function Get-TerrasmashTmlSaveDir {
+    return [System.IO.Path]::Combine((Get-TerrasmashDocumentsDir), 'My Games', 'Terraria', 'tModLoader')
 }
 
 function Get-SteamInstallDir {
@@ -106,10 +118,15 @@ function Get-TModLoaderInstall {
     throw ($where + ' Install tModLoader from Steam and run this file again. This script does not download anything.')
 }
 
-function Test-DotNetSdk {
+# The converters and the mod target net8.0, so the SDK has to be 8 or newer (6 and 7 stop with NETSDK1045).
+$script:MinDotNetSdkMajor = 8
+
+function Get-DotNetSdkVersions {
+    # The versions that `dotnet --list-sdks` reports for this dotnet.exe; empty when it has no SDK.
     param([string]$Exe)
-    if ([string]::IsNullOrWhiteSpace($Exe)) { return $false }
-    if (-not (Test-Path -LiteralPath $Exe)) { return $false }
+    $found = New-Object System.Collections.Generic.List[version]
+    if ([string]::IsNullOrWhiteSpace($Exe)) { return @() }
+    if (-not (Test-Path -LiteralPath $Exe)) { return @() }
     # Windows PowerShell 5.1 turns native stderr (2>&1) into a terminating error when
     # ErrorActionPreference is Stop. A warning from dotnet must mean "no SDK", not an abort.
     $ErrorActionPreference = 'Continue'
@@ -119,18 +136,29 @@ function Test-DotNetSdk {
         $out = @(& $Exe --list-sdks 2>&1)
         $code = $LASTEXITCODE
     } catch {
-        return $false
+        return @()
     }
-    if ($code -ne 0) { return $false }
+    if ($code -ne 0) { return @() }
     foreach ($line in $out) {
-        if ([string]$line -match '\d+\.\d+\.\d+') { return $true }
+        $m = [regex]::Match([string]$line, '^\s*(\d+)\.(\d+)\.(\d+)')
+        if ($m.Success) { $found.Add([version]($m.Groups[1].Value + '.' + $m.Groups[2].Value + '.' + $m.Groups[3].Value)) }
+    }
+    return $found.ToArray()
+}
+
+function Test-DotNetSdk {
+    param([string]$Exe)
+    foreach ($v in @(Get-DotNetSdkVersions $Exe)) {
+        if ($v.Major -ge $script:MinDotNetSdkMajor) { return $true }
     }
     return $false
 }
 
-function Get-DotNetSdk {
+function Get-DotNetCandidates {
+    # Every dotnet.exe worth asking: the one bundled with tModLoader first, then the ones on the PATH.
     param([string]$BundledExe)
-    if ($BundledExe -and (Test-DotNetSdk $BundledExe)) { return $BundledExe }
+    $list = New-Object System.Collections.Generic.List[string]
+    if ($BundledExe) { $list.Add($BundledExe) }
     $names = @()
     $ErrorActionPreference = 'Continue'
     try { $names = @(& where.exe dotnet 2>&1) } catch { $names = @() }
@@ -138,13 +166,52 @@ function Get-DotNetSdk {
         if ($exe -is [System.Management.Automation.ErrorRecord]) { continue }
         $path = ([string]$exe).Trim().Trim('"')
         if ([string]::IsNullOrWhiteSpace($path)) { continue }
-        if ($BundledExe -and $path -eq $BundledExe) { continue }
-        if (Test-DotNetSdk $path) { return $path }
+        if (-not $list.Contains($path)) { $list.Add($path) }
     }
     $cmd = $null
     try { $cmd = Get-Command dotnet -ErrorAction SilentlyContinue } catch { $cmd = $null }
-    if ($cmd -and (Test-DotNetSdk $cmd.Source)) { return $cmd.Source }
-    return $null
+    if ($cmd -and $cmd.Source -and -not $list.Contains([string]$cmd.Source)) { $list.Add([string]$cmd.Source) }
+    return $list.ToArray()
+}
+
+function Get-DotNetSdk {
+    # Of the usable SDKs: a 64-bit one before a 32-bit one, and one with 8.x (what the converters and the mod
+    # target) before one that only has newer versions; otherwise in the order of the candidates.
+    param([string]$BundledExe)
+    $usable = @(Get-DotNetCandidates $BundledExe | Where-Object { Test-DotNetSdk $_ })
+    if ($usable.Count -eq 0) { return $null }
+    $x86 = ${env:ProgramFiles(x86)}
+    $wide = @($usable | Where-Object { -not $x86 -or -not $_.StartsWith($x86 + '\', [System.StringComparison]::OrdinalIgnoreCase) })
+    if ($wide.Count -eq 0) { $wide = $usable }
+    foreach ($exe in $wide) {
+        if (@(Get-DotNetSdkVersions $exe | Where-Object { $_.Major -eq $script:MinDotNetSdkMajor }).Count -gt 0) { return $exe }
+    }
+    return $wide[0]
+}
+
+function Get-DotNetSdkReport {
+    # For the message when there is no usable SDK: which SDKs were found, if any.
+    param([string]$BundledExe)
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($exe in @(Get-DotNetCandidates $BundledExe)) {
+        $versions = @(Get-DotNetSdkVersions $exe)
+        if ($versions.Count -gt 0) { $parts.Add(('{0} ({1})' -f ($versions -join ', '), (Split-Path -Parent $exe))) }
+    }
+    if ($parts.Count -eq 0) {
+        return 'No .NET SDK was found on this PC. The dotnet folder inside tModLoader is only the runtime.'
+    }
+    return ('Only older .NET SDKs were found: ' + ($parts -join '; ') + '. The converters and the mod need version ' + $script:MinDotNetSdkMajor + ' or newer.')
+}
+
+function Get-DotNetSdkNote {
+    # A reminder, not an error. A newer SDK does not carry the .NET 8 targeting pack, so with only SDK 9 or 10
+    # the first build downloads it from NuGet (internet needed once). $null when an 8.x SDK or the pack is there.
+    param([string]$Exe)
+    $versions = @(Get-DotNetSdkVersions $Exe)
+    foreach ($v in $versions) { if ($v.Major -eq 8) { return $null } }
+    $packs = Join-Path (Split-Path -Parent $Exe) 'packs\Microsoft.NETCore.App.Ref'
+    if ((Test-Path -LiteralPath $packs) -and @(Get-ChildItem -LiteralPath $packs -Directory -Filter '8.*' -ErrorAction SilentlyContinue).Count -gt 0) { return $null }
+    return ('Only .NET SDK ' + ($versions -join ', ') + ' was found. The converters and the mod target net8.0, so the first build downloads the .NET 8 targeting pack from NuGet and needs an internet connection once. Installing the .NET 8 SDK avoids that.')
 }
 
 function Test-TModLoaderRunning {
@@ -167,4 +234,53 @@ function Test-TModLoaderRunning {
         }
     }
     return @($hits)
+}
+
+# Used by Build-Terrasmash (to skip step 4) and by Setup's check before the long work. They need
+# Get-TerrasmashTreeHash of TerrasmashRoot.ps1.
+function Get-ModFingerprint {
+    # A hash of what goes into MeleeTerraria.tmod: the source files that Copy-ModTree copies, the generated files and the
+    # tModLoader version. Dates are no help: a ZIP of the repository gives every file the date of its commit, which can be
+    # older than a .tmod the player built from the previous version.
+    param([string]$Tree, [string]$Generated, $Install)
+    $skipDirs = @('tools', 'docs', 'workflow', 'bin', 'obj', '.git', '.vs', '__pycache__')
+    $skipExt = @('.md', '.dll', '.exe', '.tmod', '.wav', '.hps', '.dat', '.iso', '.bin', '.pdb', '.obj')
+    $tmlVersion = ''
+    try { $tmlVersion = [string](Get-Item -LiteralPath (Join-Path $Install.Root 'tModLoader.dll')).VersionInfo.FileVersion } catch { $tmlVersion = '' }
+    $mod = Get-TerrasmashTreeHash -BaseDir $Tree -Paths @('.') -SkipDirNames $skipDirs -SkipExtensions $skipExt -Salt ('mod-fingerprint-1' + "`n" + 'tml=' + $tmlVersion)
+    $gen = ''
+    if (Test-Path -LiteralPath $Generated) {
+        $gen = Get-TerrasmashTreeHash -BaseDir $Generated -Paths @('.') -SkipDirNames $skipDirs -SkipExtensions $skipExt -Salt 'generated'
+    }
+    return ($mod + ':' + $gen)
+}
+
+function Get-ModFileSha256 {
+    param([string]$Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
+
+function Write-ModStamp {
+    # Two lines: what was packed (the fingerprint of the code) and the SHA-256 of the .tmod that came out.
+    param([string]$StampFile, [string]$Fingerprint, [string]$Tmod)
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($StampFile, $Fingerprint + "`n" + (Get-ModFileSha256 $Tmod) + "`n", $utf8)
+}
+
+function Test-ModUpToDate {
+    # True when the .tmod is the very file that was packed here, and from the code of this checkout. A stamp
+    # without the file hash (older scripts) is not current: the mod is packed once again.
+    param([string]$Tmod, [string]$Fingerprint, [string]$StampFile)
+    if (-not (Test-Path -LiteralPath $Tmod)) { return $false }
+    if (-not [System.IO.File]::Exists($StampFile)) { return $false }
+    $lines = @(([System.IO.File]::ReadAllText($StampFile)).Trim() -split "`r?`n")
+    if ($lines.Count -ne 2 -or $lines[0] -ne $Fingerprint) { return $false }
+    try { return ($lines[1] -eq (Get-ModFileSha256 $Tmod)) } catch { return $false }
 }

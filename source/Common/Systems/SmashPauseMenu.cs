@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.GameInput;
 using Terraria.ModLoader;
+using MeleeTerraria.Common.Input;
 using MeleeTerraria.Common.UI.Css;
 
 namespace MeleeTerraria.Common.Systems
@@ -125,15 +126,37 @@ namespace MeleeTerraria.Common.Systems
 	/// it closes is covered whichever system updates first: the previous tick already saw it open. The latch is released
 	/// by the player hooks once Esc and Start are both up (they run after this tick's PlayerInput.UpdateInput, so they see
 	/// the keys as they are now).
+	///
+	/// The settings window closes on a PRESS, so the button is still down on the fighter's next step. <see cref="PadReleaseMask"/> hides it
+	/// until it is let go; the world does not wait.
 	/// </summary>
 	public class SmashPauseMenuSystem : ModSystem
 	{
+		private static bool _windowWasOpen;
+
+		public override void Unload()
+		{
+			_windowWasOpen = false;
+			PadReleaseMask.Reset();
+		}
+
 		public override void UpdateUI(GameTime gameTime)
 		{
 			if (CssMatchStart.ScreenOpen)
 				SmashPauseMenuPlayer.HeldSinceSelectScreen = true;
+			bool open = Main.ingameOptionsWindow;
+			if (_windowWasOpen && !open && TerrariaLockout.Blocks(Main.LocalPlayer))
+				PadReleaseMask.Arm(); // pp-arm
+			else if (open)
+				PadReleaseMask.WhileOpen(); // pp-while-open
+			_windowWasOpen = open;
 		}
 
-		public override void OnWorldUnload() => SmashPauseMenuPlayer.HeldSinceSelectScreen = false;
+		public override void OnWorldUnload()
+		{
+			SmashPauseMenuPlayer.HeldSinceSelectScreen = false;
+			_windowWasOpen = false;
+			PadReleaseMask.Reset();
+		}
 	}
 }

@@ -20,7 +20,8 @@ namespace MeleeTerraria.Common.Engine
 	/// (Main.tileSolidTop[type] and TileFrameY == 0)): a solid-top piece of furniture (a table) is a platform on its top
 	/// row only; platforms are tileSolid too, so every platform style collides. tileSolidTop tiles are one-way. A half
 	/// block's box starts 8 px lower (halfBrick: tileY += 8, height -= 8): the bottom half. Slopes follow SlopeType
-	/// ("SlopeDownLeft: Only the bottom and left sides are solid", ...). Outside the world is solid, as before.
+	/// ("SlopeDownLeft: Only the bottom and left sides are solid", ...). Outside the world is solid, and so is its outer band,
+	/// which Terraria keeps the player out of (<see cref="WorldBorder"/>).
 	/// </summary>
 	public static class TileCollisionWorld
 	{
@@ -32,8 +33,8 @@ namespace MeleeTerraria.Common.Engine
 
 		public static TileCell Classify(int x, int y)
 		{
-			if (!WorldGen.InWorld(x, y))
-				return TileCell.Solid;   // the edge of the world blocks
+			if (WorldBorder.Solid(x, y, Main.maxTilesX, Main.maxTilesY))
+				return TileCell.Solid;   // the edge of the world blocks, where Terraria holds the player (WorldBorder)
 			Tile t = Main.tile[x, y];
 			if (!t.HasUnactuatedTile)
 				return TileCell.Empty;
@@ -100,8 +101,14 @@ namespace MeleeTerraria.Common.Engine
 	///    (its velocity, or what it really moved in the last tick when that is more), before EngineDriver's own 16-tile
 	///    reload box is reached; at most every <see cref="MinTicksBetweenMoves"/> ticks, at once when slot 0 is already
 	///    outside it (attempt 3). Multiple fighters use the union of per-fighter windows, trimmed nearest-first under the
-	///    mesh caps with every fighter's supporting neighbourhood retained. Nana is not exposed by the DLL: she is covered as
-	///    long as she stays near Popo.
+	///    mesh caps with every fighter's supporting neighbourhood retained.
+	///  - PARTNERS (Nana fix, 2026-10-22): the DLL exposes a slot's sub-fighter, the Ice Climbers' Nana (NativeNana.ReadStateSub,
+	///    MTB v2.8; <see cref="ReadPartners"/>). She is a fighter of the union and of the keep-out, after the mains: her own ring,
+	///    else her 8 x 8 support, before a main's ring shrinks (LocalCollisionWindows.Build). Before this she was covered only
+	///    while she stayed inside Popo's window, about the screen around him: off screen she lost her floor (and a new step ramp
+	///    could close over her feet) and fell through the world, with no blast zone to end it in Terrasmash. When she does not
+	///    fit at all the window is built for the mains alone, as before (a partner never costs a main its floor), and she is
+	///    tried again after <see cref="PartnerRetryTicks"/> ticks.
 	///  - CONVERTER: a mesh EngineDriver built (its spawn or its reload, with its own sampler) is rebuilt with this one on
 	///    the next tick. With EngineDriver.Sample calling TileCollisionWorld.Sample both give the same arrays and the
 	///    reload is skipped by the hash.
@@ -114,17 +121,22 @@ namespace MeleeTerraria.Common.Engine
 	/// </summary>
 	public sealed class TileCollisionStreaming : ModSystem
 	{
-		public const int PollTicks = 4;
+		public const int PollTicks = WindowPlanner.PollTicks;
 		public const int LeadFrames = 30;
-		public const int MinTicksBetweenMoves = 10;
+		public const int MinTicksBetweenMoves = WindowPlanner.MinTicksBetweenMoves;
 		public const int DiagnosticEveryTicks = 30;
 		public const int StatsEveryTicks = 60;
 
 		private static readonly (int W, int H)[] Sizes = { (EngineDriver.WindowTilesW, EngineDriver.WindowTilesH), (60, 34), (30, 20), (24, 16), (16, 16) };   // the last two: fire run, finding 5 (EngineDriver.WindowSizes)
 
-		private static bool _dirty;
-		private static CollisionMesh _mine;
-		private static uint _lastMove, _lastPoll, _lastDiag, _lastStats;
+		/// <summary>
+		/// Grok review of the Nana fix: when the partners (Nana) are tried again, shared with EngineDriver's reload so neither retries every
+		/// few ticks. The streamer's decision itself (when to move, what to build) is <see cref="WindowPlanner"/>, which the tests run.
+		/// </summary>
+		public static readonly PartnerCadence Cadence = new();
+		private static readonly WindowPlanner Planner = new(Cadence, Sizes);
+
+		private static uint _lastDiag, _lastStats;
 		private static readonly uint[] _stats = new uint[MeleeCoreCollision.StatCount];
 		private static uint _seenCapped, _seenGroundLeft;
 		private static float _lastX, _lastY;
@@ -133,47 +145,123 @@ namespace MeleeTerraria.Common.Engine
 		/// <summary>A per-frame move of slot 0 above this (Melee units) is a jump of the host (a re-creation), not motion
 		/// (Kirby's up throw carries its victim at about 24.5 u per frame).</summary>
 		public const float MaxLeadDeltaUnits = 64f;
-		private static readonly List<(int X, int Y)> _fighters = new();
+		private static readonly WindowPlanner.Positions _fighters = new(MeleeCore.MaxSlots);
+
+		/// <summary>Ticks before partners left out of the window (they did not fit with the mains) are tried again.</summary>
+		public const int PartnerRetryTicks = PartnerCadence.RetryTicks;
+		private static readonly List<(int Slot, MtbFighterState State)> _partnerStates = new();
+		private static readonly WindowPlanner.Positions _partners = new(MeleeCore.MaxSlots);
 
 		/// <summary>Counters for the log and the lab.</summary>
 		public static int TileReloads, WindowMoves, ConverterReloads, BuildFailures, NotAllCovered, HostMoves;
+
+		/// <summary>How many times the partners (Nana) were left out of a window (the streamer's and EngineDriver's reload).</summary>
+		public static int PartnersLeftOut => Cadence.TimesLeftOut;
 
 		/// <summary>From the tile hooks: (i, j) changed; the next tick re-reads the window if it is inside.</summary>
 		public static void MarkDirty(int i, int j)
 		{
 			CollisionMesh m = EngineDriver.Session?.Mesh;
 			if (m != null && i >= m.TileX - 1 && i <= m.TileX + m.Width && j >= m.TileY - 1 && j <= m.TileY + m.Height)
-				_dirty = true;
+				Planner.MarkDirty();
 		}
 
 		public override void OnWorldUnload()
 		{
-			_dirty = false;
-			_mine = null;
-			_lastMove = _lastPoll = _lastDiag = _lastStats = 0;
+			Planner.Reset();
+			_lastDiag = _lastStats = 0;
 			_seenCapped = _seenGroundLeft = 0;
 			_haveLast = false;
 			TileCollision.KeepOut.Clear();
 			TileCollision.Installed = null;
+			HoleDiagLog.WorldChanged();
 		}
 
 		/// <summary>
 		/// D-user-terrasmash-stepup: the 1-block and half-block steps of Terraria's terrain are 45 degree ramps in the engine's
-		/// collision in TERRASMASH! only (the world arena, no arena anchor). The original modes (an anchor: STOCK, TIME, STAMINA,
+		/// collision in Terrasmash only (the world arena, no arena anchor). The original modes (an anchor: STOCK, TIME, STAMINA,
 		/// key G) keep the plain tile collision. Read by every TileCollision.Build (EngineDriver's spawn and reload, this streamer).
 		/// </summary>
 		public static bool StepRampsWanted()
 			=> global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Mode == global::MeleeTerraria.Common.Terrasmash.TerrasmashMode.Terrasmash
 			   && !global::MeleeTerraria.Common.Modes.MeleeModes.AnchorActive;
 
-		public override void Load() => TileCollision.StepRampsGate = StepRampsWanted;
+		public override void Load()
+		{
+			TileCollision.StepRampsGate = StepRampsWanted;
+			// 1-tile holes are a floor in every mode that builds Melee collision from Terraria tiles (Terrasmash and the
+			// anchor modes on that terrain). Narrow to Terrasmash only by changing the next line to:
+			// () => StepRampsWanted() ? 1 : 0
+			TileCollision.GapBridgeGate = () => 1;
+			// Hole diagnostics (2026-10-23): a "[holediag]" line when the gap pass rejects a 1-tile hole near a fighter and when a fighter stays
+			// inside a 1-tile column (HoleDiagPolicy.cs). Throttled; reads tiles and fighters, changes none.
+			HoleDiagLog.Install(line => Mod.Logger.Info(line), () => Main.GameUpdateCount, HoleLiquidChar, HoleRawCell);
+		}
 
-		public override void Unload() => TileCollision.StepRampsGate = null;
+		public override void Unload()
+		{
+			TileCollision.StepRampsGate = null;
+			TileCollision.GapBridgeGate = null;
+			HoleDiagLog.Uninstall();
+		}
+
+		/// <summary>Hole diagnostics: the liquid in a world tile ('.' none, 'w' water, 'l' lava, 'h' honey, 's' shimmer). The gap pass never reads it: Classify sees no liquid.</summary>
+		private static char HoleLiquidChar(int x, int y)
+		{
+			if (!WorldGen.InWorld(x, y))
+				return '?';
+			Tile t = Main.tile[x, y];
+			if (t.LiquidAmount == 0)
+				return '.';
+			return t.LiquidType switch
+			{
+				LiquidID.Water => 'w',
+				LiquidID.Lava => 'l',
+				LiquidID.Honey => 'h',
+				LiquidID.Shimmer => 's',
+				_ => '?',
+			};
+		}
+
+		/// <summary>Hole diagnostics: Terraria's own view of a tile (type and the flags Classify reads), so a rim that is not what it looks like shows in the log.</summary>
+		private static string HoleRawCell(int x, int y)
+		{
+			if (!WorldGen.InWorld(x, y))
+				return "outside";
+			Tile t = Main.tile[x, y];
+			if (!t.HasTile)
+				return t.WallType > 0 ? "none+wall" : "none";
+			int type = t.TileType;
+			string flags = (Main.tileSolid[type] ? "solid" : "notsolid") + (Main.tileSolidTop[type] ? ",solidtop" : "") + (TileID.Sets.Platforms[type] ? ",platform" : "")
+				+ (t.IsActuated ? ",actuated" : "") + (t.IsHalfBlock ? ",half" : "") + (t.Slope != SlopeType.Solid ? ",slope" + (int)t.Slope : "")
+				+ (t.LiquidAmount > 0 ? ",liquid" : "");
+			return "T" + type + "[" + flags + "]";
+		}
 
 		private static (int X, int Y) TileOf(float ux, float uy, CollisionMesh m)
 		{
 			float px = TileCollision.UnitsToPxX(ux, m.OriginPxX), py = TileCollision.UnitsToPxY(uy, m.OriginPxY);
 			return ((int)MathF.Floor(px / TileCollision.TilePx), (int)MathF.Floor(py / TileCollision.TilePx));
+		}
+
+		/// <summary>
+		/// Nana fix (2026-10-22): the partner fighters the collision must cover (LocalCollisionWindows.CoversPartner), with their slot:
+		/// sub-fighter 1 of every slot that has a fighter (NativeNana.ReadStateSub; today only the Ice Climbers' Nana), slot 0 while
+		/// it is the local fighter. Empty with a DLL without mtb_read_state_sub. EngineDriver's own reload reads them here too.
+		/// </summary>
+		public static void ReadPartners(EngineSession s, List<(int Slot, MtbFighterState State)> into)
+		{
+			into.Clear();
+			if (s == null || !NativeNana.HasStateSub)
+				return;
+			for (int slot = 0; slot < MeleeCore.MaxSlots; slot++)
+			{
+				if (slot == 0 ? !s.HasFighter || s.LocalDetached : !s.HasOther(slot))
+					continue;
+				if (NativeNana.ReadStateSub(slot, NativeNana.SubPartner, out MtbFighterState st) >= 0
+				    && LocalCollisionWindows.CoversPartner(st.Exists, st.ActionState, st.PosX, st.PosY))
+					into.Add((slot, st));
+			}
 		}
 
 		public override void PreUpdatePlayers()
@@ -216,6 +304,10 @@ namespace MeleeTerraria.Common.Engine
 				ReportStats(p);
 			}
 
+			// Nana fix: the partners (the Ice Climbers' Nana) are always in the keep-out, and in the window unless they were left out
+			// less than PartnerRetryTicks ago (they did not fit with the mains; the planner's cadence decides).
+			ReadPartners(s, _partnerStates);
+
 			// D-user-terrasmash-stepup: every fighter's feet, so no build of this tick (this one, EngineDriver's) puts a NEW ramp's
 			// virtual solid around a fighter (TileCollision.KeepOut; the ramps of the installed mesh stay).
 			TileCollision.Installed = m;
@@ -224,6 +316,10 @@ namespace MeleeTerraria.Common.Engine
 			for (int i = 1; i < MeleeCore.MaxSlots; i++)
 				if (s.HasOther(i))
 					TileCollision.KeepOut.Add((TileCollision.UnitsToPxX(s.OtherStates[i].PosX, m.OriginPxX), TileCollision.UnitsToPxY(s.OtherStates[i].PosY, m.OriginPxY)));
+			foreach (var (_, ps) in _partnerStates)
+				TileCollision.KeepOut.Add((TileCollision.UnitsToPxX(ps.PosX, m.OriginPxX), TileCollision.UnitsToPxY(ps.PosY, m.OriginPxY)));
+			// Hole diagnostics: a fighter that stays inside a 1-tile column gets a "[holediag] fall-in" line (allocation free until one is due).
+			HoleDiagLog.Watch.Step(now, m, TileCollision.KeepOut);
 
 			_fighters.Clear();
 			_fighters.Add(TileOf(st.PosX, st.PosY, m));
@@ -232,84 +328,72 @@ namespace MeleeTerraria.Common.Engine
 			for (int i = 1; i < MeleeCore.MaxSlots; i++)
 				if (s.HasOther(i) && !(s.IsPlanned(i) && s.OtherStates[i].ActionState >= 0 && s.OtherStates[i].ActionState <= 11))   // agent:fable-p2: local humans too
 					_fighters.Add(TileOf(s.OtherStates[i].PosX, s.OtherStates[i].PosY, m));
-
-			string reason = null;
-			bool near = false;
-			foreach (var (fx, fy) in _fighters)
-				near |= !LocalCollisionWindows.Contains(m, fx, fy, 3);
-			// Any fighter already outside the sampled union moves it at once, without waiting
-			// MinTicksBetweenMoves (a throw can carry it 5 tiles per frame).
-			bool out0 = false;
-			foreach (var (fx, fy) in _fighters)
-				out0 |= !LocalCollisionWindows.Contains(m, fx, fy, 1);
-			if (_fighters.Count > 1 && !ReferenceEquals(m, _mine)) out0 = near = true;
-			if (near && (now - _lastMove >= MinTicksBetweenMoves || out0))
-				reason = "window";
-			else if (!ReferenceEquals(m, _mine))
-				reason = "converter";
-			else if (_dirty || now - _lastPoll >= PollTicks)
-			{
-				_lastPoll = now;
-				_dirty = false;
-				if (m.Grid != null && m.StepRamps == TileCollision.StepRampsActive && m.DeferredRamps == 0 && LocalCollisionWindows.SameAsWorld(m, TileCollisionWorld.Classify))
-					return;   // (a flipped step-ramp gate, or a ramp waiting for a fighter to leave its corner: rebuilt as a tile change)
-				reason = "tiles";
-			}
-			if (reason == null)
-				return;
+			_partners.Clear();
+			foreach (var (_, ps) in _partnerStates)
+				_partners.Add(TileOf(ps.PosX, ps.PosY, m));
 
 			// Slot 0's motion (vx, vy above), Melee units per frame -> tiles per frame (Y flips), LeadFrames ahead; ChooseWindow
-			// clamps it with the margins of the size it builds.
+			// clamps it with the margins of the size it builds, and so does a union with partners for the local fighter's ring.
 			float k = MeleeUnits.ToPixels / TileCollision.TilePx;
 			int leadX = (int)MathF.Round(vx * k * LeadFrames);
 			int leadY = (int)MathF.Round(-vy * k * LeadFrames);
 
-			CollisionMesh mesh = null;
-			string why = null;
-			bool all = true;
-			var span = _fighters.ToArray();
-			if (span.Length > 1)
-				mesh = LocalCollisionWindows.Build(span, TileCollisionWorld.Classify, m.OriginPxX, m.OriginPxY, out why);
-			if (span.Length == 1 && reason != "window")
-				mesh = TileCollision.Build(TileCollisionWorld.Sample(m.TileX, m.TileY, m.Width, m.Height), m.TileX, m.TileY,
-					m.OriginPxX, m.OriginPxY, out why);
-			foreach (var (sw, sh) in Sizes)
+			var input = new WindowPlanner.WindowInput(m, _fighters.Current(), _partners.Current(), now, leadX, leadY);
+			WindowPlanner.WindowResult r = Planner.Step(in input, TileCollisionWorld.Classify, TileCollisionWorld.Sample, mesh => s.ReloadCollision(mesh) ? s.Mesh : null);
+			if (r.PartnersTried)
+				NotePartners(r);
+			switch (r.Kind)
 			{
-				if (span.Length > 1) break; // Never fall back to a P1-only window after a union build failure.
-				if (mesh != null)
-					break;
-				if (reason != "window" && sw >= m.Width && sh >= m.Height)
-					continue;   // already tried at that size
-				all = TileCollision.ChooseWindow(span, leadX, leadY, sw, sh, out int ax, out int ay);
-				mesh = TileCollision.Build(TileCollisionWorld.Sample(ax, ay, sw, sh), ax, ay, m.OriginPxX, m.OriginPxY, out why);
+				case WindowPlanner.StepKind.None:
+					return;
+				case WindowPlanner.StepKind.BuildFailed:
+					BuildFailures++;
+					Mod.Logger.Warn($"[engine] collision kept: the terrain does not fit the engine's limits ({(string.IsNullOrEmpty(r.Why) ? "no window fits" : r.Why)})");
+					return;
+				case WindowPlanner.StepKind.ReloadFailed:
+					Mod.Logger.Warn($"[engine] collision reload ({r.Reason}) failed: {s.FailReason}");
+					return;   // the session failed: EngineDriver gives up on its next PreUpdate
 			}
-			if (mesh == null)
-			{
-				BuildFailures++;
-				_mine = m;   // keep the installed collision, and do not rebuild three windows every tick
-				_lastPoll = now;
-				_lastMove = now;
-				Mod.Logger.Warn($"[engine] collision kept: the terrain does not fit the engine's limits ({why})");
-				return;
-			}
-			if (!s.ReloadCollision(mesh))
-			{
-				Mod.Logger.Warn($"[engine] collision reload ({reason}) failed: {s.FailReason}");
-				return;   // the session failed: EngineDriver gives up on its next PreUpdate
-			}
-			_mine = s.Mesh;
-			_lastPoll = now;
-			if (!all)
+			if (!r.All)
 				NotAllCovered++;
-			switch (reason)
+			switch (r.Reason)
 			{
-				case "window": WindowMoves++; _lastMove = now; break;
+				case "window": WindowMoves++; break;
 				case "converter": ConverterReloads++; break;
 				default: TileReloads++; break;
 			}
-			if (reason != "tiles")
-				Mod.Logger.Info($"[engine] collision ({reason}): {s.Mesh.Summary()}; ex {s.LastLoadWasEx}, skipped {s.SkippedReloads}" +
-				                (all ? "" : "; the fighters are too far apart: the window follows slot 0 only"));
+			// Grok review: a window move writes its line at most every MoveLogGate.EveryTicks ticks (a Nana on her 8 x 8 support and a hit of 9 u per
+			// frame moved it every tick and wrote every one).
+			if (r.LogMove)
+				Mod.Logger.Info($"[engine] collision ({r.Reason}): {s.Mesh.Summary()}; ex {s.LastLoadWasEx}, skipped {s.SkippedReloads}" +
+				                (r.All ? "" : "; the fighters are too far apart: the window follows slot 0 only") +
+				                (r.PartnersIn ? $"; with {_partners.Count} partner(s) (Nana)" : r.PartnersTried ? "; the partners (Nana) left out" : "") +
+				                (r.HeldMoves > 0 ? $"; {r.HeldMoves} more window move(s) since the last line" : "") +
+				                $"; f={Main.GameUpdateCount}");
+		}
+
+		/// <summary>
+		/// Nana fix: after a build with the partners, whether they fit. Left out (the mains alone were built), they wait
+		/// <see cref="PartnerRetryTicks"/> ticks (<see cref="Cadence"/>); one log line when they leave the window, with where they are and why
+		/// (never empty), and one when they come back.
+		/// </summary>
+		private static void NotePartners(in WindowPlanner.WindowResult r)
+		{
+			var log = ModContent.GetInstance<MeleeTerraria>()?.Logger;
+			switch (r.PartnerOutcome)
+			{
+				case PartnerCadence.Outcome.BackAgain:
+					log?.Info("[engine] collision: the partners (Nana) are covered again");
+					break;
+				case PartnerCadence.Outcome.FirstLeftOut:
+					var who = new System.Text.StringBuilder();
+					foreach (var (slot, ps) in _partnerStates)
+						who.Append($"; slot {slot}'s partner at ({ps.PosX:F1}, {ps.PosY:F1}) u, action {ps.ActionState} ({EngineActionClips.MotionName(ps.ActionState) ?? "?"}), " +
+						           $"airborne {ps.Airborne}, floor line {ps.FloorLine}");
+					log?.Warn($"[engine] collision: the partners (Nana) do not fit with the mains ({r.PartnerWhy}): the window covers the mains only, " +
+					          $"partners tried again every {PartnerRetryTicks} ticks (left out {Cadence.TimesLeftOut} time(s))" + who);
+					break;
+			}
 		}
 
 		/// <summary>Attempt 3: one log line when the DLL's squeeze-loop cap or its lost-floor answer acted since the last look.</summary>

@@ -5,8 +5,45 @@ InfiniteAirJumps: {
 	Label: Infinite Air Jumps
 	Tooltip:
 		'''
-		Off by default. In Terrasmash mode, human fighters can keep jumping in the air, including Kirby and Jigglypuff.
+		Off by default. Works only in Terrasmash mode (Melee's original modes ignore it). Human fighters can keep jumping in the air, including Kirby and Jigglypuff.
 		CPU fighters never receive this option. It keeps at least one air jump available; it does not restore up-B or air dodge.
 		This option needs an engine build with mtb_set_air_jump_refill (v2.43); without that export it has no effect.
+		'''
+}
+
+ImmuneToEverything: {
+	Label: Immune To Everything
+	Tooltip:
+		'''
+		Off by default. Works only in Terrasmash mode (Melee's original modes ignore it).
+		On: nothing from Terraria hurts the human fighters: enemies, bosses, projectiles, traps, spikes and lava.
+		No damage, no knockback, no hitstun and no debuff from those hits. CPU fighters never receive this option.
+		Hits between Melee fighters (another player, a CPU) still land. What the world itself forces stays:
+		the Wall of Flesh's Horrified and The Tongue, and Shimmer.
+		'''
+}
+
+RespectBossEnrage: {
+	Label: Respect boss biome/time enrage
+	Tooltip:
+		'''
+		Off by default. Works only in Terrasmash mode, and only for the bosses that the pause menu's Start boss fight here summons (a boss that appears any other way is never touched).
+		Off: those bosses fight as if they were at home, with no enrage from the biome, the depth or the hour of the day. On: they behave as in Terraria and get that enrage.
+
+		Covered when Off: the Eye of Cthulhu, the Twins, the Destroyer, Skeletron and Skeletron Prime (they stay and fight by day instead of flying away or going into their dawn mode), the Empress of Light (no daytime rage), Queen Bee, Plantera, the Golem and Brain of Cthulhu (outside their biome), the Eater of Worlds (outside the Corruption) and Duke Fishron (away from the ocean). With Calamity: Desert Scourge, Hive Mind, Perforator Hive, Plaguebringer Goliath, Dragonfolly, Polterghast, Ceaseless Void, Old Duke, Anahita and the Leviathan.
+
+		Not covered (Terraria's own rule still applies): Plantera in the Underworld, Duke Fishron in the top 50 tiles of the world and, with Calamity, Old Duke in the top 18 tiles, the Golem under Calamity's own AI, Aquatic Scourge, Brimstone Elemental, Primordial Wyrm and Providence. client.log notes it when one of the first two applies.
+
+		The summon is Terraria's own, so Terraria places the boss. The Golem needs a Lihzahrd altar within 20 tiles of you and Duke Fishron your fishing line out (its bobber); without them it is skipped (the picker shows what each needs and client.log says why). Terraria's "has awoken!" line is hidden while a Melee fighter is selected (the mod's quiet-chat rule, on purpose). Single player only.
+		'''
+}
+
+NoEnemyLoot: {
+	Label: No enemy loot
+	Tooltip:
+		'''
+		Off by default. Works only in Terrasmash mode. STOCK, TIME, STAMINA and BOSS RUSH ignore it, and switching to one of them turns every cheat off and saves it off.
+		On: an enemy that dies drops no items and no coins. Boss defeat, progression, events and death effects still happen.
+		Hearts and mana stars still drop, including this mod's heart pickups.
 		'''
 }

@@ -138,8 +138,7 @@ namespace MeleeTerraria.Common.Engine
 
 namespace MeleeTerraria.Common.Terrasmash
 {
-	public enum TerrasmashMode { Terrasmash = 0, Stock = 1 }
-
+	// TerrasmashMode and TerrasmashModes are the real ones (Common/Terrasmash/TerrasmashModes.cs: InfiniteAirJumps asks TerrasmashModes.TerrasmashOnlyAllowed)
 	public static class TerrasmashSystem
 	{
 		public static TerrasmashMode Mode { get; set; } = TerrasmashMode.Terrasmash;

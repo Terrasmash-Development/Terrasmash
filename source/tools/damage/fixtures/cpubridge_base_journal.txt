@@ -1,0 +1,2435 @@
+## strike: body capsule of each owner
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 100000->99976
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/10/5010 frame=101 seq=1 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 101, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 200000->199976
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/11/5011 frame=101 seq=2 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 101, contact queued
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99976->99952
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/10/5010 frame=101 seq=3 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir -1, angle 45, frame 101, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199976->199952
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/11/5011 frame=101 seq=4 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir -1, angle 45, frame 101, contact queued
+state strikes=4 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=18 human=1 -> 36
+strike npc#10 type=1 damage=36 kb=0 crit=0 hideText=1 life 99952->99916
+NpcMeleeLaunch.Apply npc#10 damage=18 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=1 act=2 dmg=18 action=20 victim=1/10/5010 frame=102 seq=5 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 1, activation 2, 18 %, kb 3) -> npc1 #10: 36 damage, knockback 0, dir 1, angle 45, frame 102, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=18 human=1 -> 36
+strike npc#11 type=4 damage=36 kb=0 crit=0 hideText=1 life 199952->199916
+NpcMeleeLaunch.Apply npc#11 damage=18 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=1 act=2 dmg=18 action=20 victim=1/11/5011 frame=102 seq=6 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 1, activation 2, 18 %, kb 3) -> npc4 #11: 36 damage, knockback 0, dir 1, angle 45, frame 102, contact queued
+NpcDamageProfile.NormalizedDamage npc#10 percent=18 human=1 -> 36
+strike npc#10 type=1 damage=36 kb=0 crit=0 hideText=1 life 99916->99880
+NpcMeleeLaunch.Apply npc#10 damage=18 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=1 act=2 dmg=18 action=20 victim=1/10/5010 frame=102 seq=7 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 1, activation 2, 18 %, kb 3) -> npc1 #10: 36 damage, knockback 0, dir -1, angle 45, frame 102, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=18 human=1 -> 36
+strike npc#11 type=4 damage=36 kb=0 crit=0 hideText=1 life 199916->199880
+NpcMeleeLaunch.Apply npc#11 damage=18 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=1 act=2 dmg=18 action=20 victim=1/11/5011 frame=102 seq=8 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 1, activation 2, 18 %, kb 3) -> npc4 #11: 36 damage, knockback 0, dir -1, angle 45, frame 102, contact queued
+state strikes=8 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=8 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99880->99856
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=1 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=2 act=3 dmg=12 action=20 victim=1/10/5010 frame=104 seq=9 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 2, activation 3, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 104, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199880->199856
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=1 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=2 act=3 dmg=12 action=20 victim=1/11/5011 frame=104 seq=10 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 2, activation 3, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 104, contact queued
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99856->99832
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=1 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=2 act=3 dmg=12 action=20 victim=1/10/5010 frame=104 seq=11 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 2, activation 3, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir -1, angle 45, frame 104, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199856->199832
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=1 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=2 act=3 dmg=12 action=20 victim=1/11/5011 frame=104 seq=12 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 2, activation 3, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir -1, angle 45, frame 104, contact queued
+state strikes=12 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=0.4 human=1 -> 1
+strike npc#10 type=1 damage=1 kb=0 crit=0 hideText=1 life 99832->99831
+NpcMeleeLaunch.Apply npc#10 damage=0.4 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=3 act=4 dmg=0.4 action=20 victim=1/10/5010 frame=105 seq=13 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 3, activation 4, 0.4 %, kb 3) -> npc1 #10: 1 damage, knockback 0, dir 1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=0.4 human=1 -> 1
+strike npc#11 type=4 damage=1 kb=0 crit=0 hideText=1 life 199832->199831
+NpcMeleeLaunch.Apply npc#11 damage=0.4 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=3 act=4 dmg=0.4 action=20 victim=1/11/5011 frame=105 seq=14 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 3, activation 4, 0.4 %, kb 3) -> npc4 #11: 1 damage, knockback 0, dir 1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#10 percent=0.4 human=1 -> 1
+strike npc#10 type=1 damage=1 kb=0 crit=0 hideText=1 life 99831->99830
+NpcMeleeLaunch.Apply npc#10 damage=0.4 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=3 act=4 dmg=0.4 action=20 victim=1/10/5010 frame=105 seq=15 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 3, activation 4, 0.4 %, kb 3) -> npc1 #10: 1 damage, knockback 0, dir -1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=0.4 human=1 -> 1
+strike npc#11 type=4 damage=1 kb=0 crit=0 hideText=1 life 199831->199830
+NpcMeleeLaunch.Apply npc#11 damage=0.4 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=3 act=4 dmg=0.4 action=20 victim=1/11/5011 frame=105 seq=16 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 3, activation 4, 0.4 %, kb 3) -> npc4 #11: 1 damage, knockback 0, dir -1, angle 45, frame 105, contact queued
+state strikes=16 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## strike: a capsule handed to StrikeWith
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 100000->99976
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=9 act=40 dmg=12 action=20 victim=1/10/5010 frame=100 seq=17 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 9, activation 40, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 200000->199976
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=9 act=40 dmg=12 action=20 victim=1/11/5011 frame=100 seq=18 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 9, activation 40, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99976->99952
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=9 act=40 dmg=12 action=20 victim=1/10/5010 frame=100 seq=19 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 9, activation 40, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir -1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199976->199952
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=9 act=40 dmg=12 action=20 victim=1/11/5011 frame=100 seq=20 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 9, activation 40, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir -1, angle 45, frame 105, contact queued
+state strikes=4 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## strike: humans only
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 100000->99976
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/10/5010 frame=101 seq=21 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 101, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 200000->199976
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/11/5011 frame=101 seq=22 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 101, contact queued
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99976->99952
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/10/5010 frame=101 seq=23 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir -1, angle 45, frame 101, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199976->199952
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/11/5011 frame=101 seq=24 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir -1, angle 45, frame 101, contact queued
+state strikes=4 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## strike: two CPUs
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=1
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 100000->99976
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/10/5010 frame=101 seq=25 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 101, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 200000->199976
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=1 act=1 dmg=12 action=20 victim=1/11/5011 frame=101 seq=26 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 1, activation 1, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 101, contact queued
+state strikes=2 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## strike: catch, detection, sleep, thrown, sub, grab-only
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcGrab.TryCatch slot=0 kind=0 flags=23 group=1 act=10
+NpcGrab.TryCatch slot=1 kind=0 flags=23 group=1 act=10
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+notify attacker=0 owner=0 uid=0 hitbox=0 group=2 act=11 dmg=0 action=20 victim=1/10/5010 frame=102 seq=27 flags=1
+log [hit bridge] A: slot 0 detection capsule 0 (group 2, activation 11) -> npc1 #10: contact queued, frame 102
+notify attacker=0 owner=0 uid=0 hitbox=0 group=2 act=11 dmg=0 action=20 victim=1/11/5011 frame=102 seq=28 flags=1
+log [hit bridge] A: slot 0 detection capsule 0 (group 2, activation 11) -> npc4 #11: contact queued, frame 102
+notify attacker=1 owner=0 uid=0 hitbox=0 group=2 act=11 dmg=0 action=20 victim=1/10/5010 frame=102 seq=29 flags=1
+log [hit bridge] A: slot 1 detection capsule 0 (group 2, activation 11) -> npc1 #10: contact queued, frame 102
+notify attacker=1 owner=0 uid=0 hitbox=0 group=2 act=11 dmg=0 action=20 victim=1/11/5011 frame=102 seq=30 flags=1
+log [hit bridge] A: slot 1 detection capsule 0 (group 2, activation 11) -> npc4 #11: contact queued, frame 102
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 100000->99976
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+log [hit bridge] A: slot 0 capsule 0 (group 3, activation 12, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 103
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 200000->199976
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+log [hit bridge] A: slot 0 capsule 0 (group 3, activation 12, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 103
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99976->99952
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+log [hit bridge] A: slot 1 capsule 0 (group 3, activation 12, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir -1, angle 45, frame 103
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199976->199952
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+log [hit bridge] A: slot 1 capsule 0 (group 3, activation 12, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir -1, angle 45, frame 103
+state strikes=4 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99952->99928
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+log [hit bridge] A: slot 0 capsule 0 (group 4, activation 13, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 104
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199952->199928
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+log [hit bridge] A: slot 0 capsule 0 (group 4, activation 13, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 104
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99928->99904
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+log [hit bridge] A: slot 1 capsule 0 (group 4, activation 13, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 104
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199928->199904
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+log [hit bridge] A: slot 1 capsule 0 (group 4, activation 13, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 104
+state strikes=8 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99904->99880
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=5 act=14 dmg=12 action=20 victim=1/10/5010 frame=105 seq=31 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 5, activation 14, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199904->199880
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=5 act=14 dmg=12 action=20 victim=1/11/5011 frame=105 seq=32 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 5, activation 14, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99880->99856
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=5 act=14 dmg=12 action=20 victim=1/10/5010 frame=105 seq=33 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 5, activation 14, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir -1, angle 45, frame 105, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199880->199856
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=5 act=14 dmg=12 action=20 victim=1/11/5011 frame=105 seq=34 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 5, activation 14, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir -1, angle 45, frame 105, contact queued
+state strikes=12 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=12 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcHitEffects.Apply npc#10 element=7 itemKind=-1 confusion=0 percent=50 human=1
+NpcHitEffects.Apply npc#11 element=7 itemKind=-1 confusion=0 percent=50 human=1
+NpcHitEffects.Apply npc#10 element=7 itemKind=-1 confusion=0 percent=50 human=1
+NpcHitEffects.Apply npc#11 element=7 itemKind=-1 confusion=0 percent=50 human=1
+state strikes=12 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99856->99832
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=6 act=21 dmg=12 action=20 victim=1/10/5010 frame=108 seq=35 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 6, activation 21, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 108, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199856->199832
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=6 act=21 dmg=12 action=20 victim=1/11/5011 frame=108 seq=36 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 6, activation 21, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 108, contact queued
+notify attacker=0 owner=0 uid=0 hitbox=1 group=7 act=21 dmg=0 action=20 victim=1/10/5010 frame=108 seq=37 flags=1
+log [hit bridge] A: slot 0 detection capsule 1 (group 7, activation 21) -> npc1 #10: contact queued, frame 108
+notify attacker=0 owner=0 uid=0 hitbox=1 group=7 act=21 dmg=0 action=20 victim=1/11/5011 frame=108 seq=38 flags=1
+log [hit bridge] A: slot 0 detection capsule 1 (group 7, activation 21) -> npc4 #11: contact queued, frame 108
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99832->99808
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=6 act=21 dmg=12 action=20 victim=1/10/5010 frame=108 seq=39 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 6, activation 21, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir -1, angle 45, frame 108, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199832->199808
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=6 act=21 dmg=12 action=20 victim=1/11/5011 frame=108 seq=40 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 6, activation 21, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir -1, angle 45, frame 108, contact queued
+notify attacker=1 owner=0 uid=0 hitbox=1 group=7 act=21 dmg=0 action=20 victim=1/10/5010 frame=108 seq=41 flags=1
+log [hit bridge] A: slot 1 detection capsule 1 (group 7, activation 21) -> npc1 #10: contact queued, frame 108
+notify attacker=1 owner=0 uid=0 hitbox=1 group=7 act=21 dmg=0 action=20 victim=1/11/5011 frame=108 seq=42 flags=1
+log [hit bridge] A: slot 1 detection capsule 1 (group 7, activation 21) -> npc4 #11: contact queued, frame 108
+state strikes=16 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99808->99784
+NpcBury.TryBegin npc#10 slot=0 motion=20 angle=45 dir=1
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=9 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=8 act=22 dmg=12 action=20 victim=1/10/5010 frame=109 seq=43 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 8, activation 22, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 109, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199808->199784
+NpcBury.TryBegin npc#11 slot=0 motion=20 angle=45 dir=1
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=9 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:0 uid=0
+notify attacker=0 owner=0 uid=0 hitbox=0 group=8 act=22 dmg=12 action=20 victim=1/11/5011 frame=109 seq=44 flags=0
+log [hit bridge] A: slot 0 capsule 0 (group 8, activation 22, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 109, contact queued
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99784->99760
+NpcBury.TryBegin npc#10 slot=1 motion=20 angle=45 dir=-1
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#10 element=9 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=8 act=22 dmg=12 action=20 victim=1/10/5010 frame=109 seq=45 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 8, activation 22, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir -1, angle 45, frame 109, contact queued
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199784->199760
+NpcBury.TryBegin npc#11 slot=1 motion=20 angle=45 dir=-1
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=-1
+NpcHitEffects.Apply npc#11 element=9 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=0:1 uid=0
+notify attacker=1 owner=0 uid=0 hitbox=0 group=8 act=22 dmg=12 action=20 victim=1/11/5011 frame=109 seq=46 flags=0
+log [hit bridge] A: slot 1 capsule 0 (group 8, activation 22, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir -1, angle 45, frame 109, contact queued
+state strikes=20 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## strike: item capsules and their provenance
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 100000->99976
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=1:1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1001, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 200000->199976
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=1:1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1001, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 101
+log [r29] Item item kind 3 of slot 2: rejected, R29: a CPU fighter and a Terraria enemy never interact (logged once)
+log [r29] Item item kind 3 of slot 3: rejected, D12: the fighter's role is not a declared human (logged once)
+state strikes=2 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,2,0,0,1
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99976->99964
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1005, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199976->199964
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1005, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 102
+log [r29] Item item kind 3 of slot -1: rejected, R29: a CPU fighter and a Terraria enemy never interact (logged once)
+log [r29] Item item kind 3 of slot -1: rejected, D12: the fighter's role is not a declared human (logged once)
+state strikes=4 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,3,0,0,3
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99964->99952
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1009, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 103
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199964->199952
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1009, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 103
+state strikes=6 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,4,0,0,5
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99952->99928
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=1:0 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1013, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 104
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199952->199928
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=1:0 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1013, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 104
+state strikes=8 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,5,0,0,7
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99928->99916
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1017, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 105
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199928->199916
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1017, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 105
+state strikes=10 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,6,0,0,9
+## strike: items after a cut read
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 100000->99976
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=1:1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1021, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 200000->199976
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=1:1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1021, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 101
+log [r29] Item item kind 3 of slot 2: rejected, R29: a CPU fighter and a Terraria enemy never interact (logged once)
+log [r29] Item item kind 3 of slot 3: rejected, D12: the fighter's role is not a declared human (logged once)
+state strikes=2 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,2,0,0,1
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99976->99964
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1025, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199976->199964
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1025, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 102
+log [r29] Item item kind 3 of slot -1: rejected, R29: a CPU fighter and a Terraria enemy never interact (logged once)
+log [r29] Item item kind 3 of slot -1: rejected, D12: the fighter's role is not a declared human (logged once)
+state strikes=4 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,4,0,0,2
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99964->99952
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1029, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 103
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199964->199952
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1029, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 103
+state strikes=6 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,6,0,0,3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [r29] Item item kind 3 of slot -1: rejected, D12: UNKNOWN origin, no effect by default (logged once)
+state strikes=6 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,8,0,1,4
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=6 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,10,0,2,5
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=6 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,12,0,3,6
+## strike: items, humans only
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 100000->99976
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=1:1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1042, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 200000->199976
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=1:1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1042, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=1 -> 24
+strike npc#10 type=1 damage=24 kb=0 crit=0 hideText=1 life 99976->99952
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#10 owner=1:0 uid=920
+log [hit bridge] A: item 920 capsule 0 (group 1, activation 1043, 12 %, kb 3) -> npc1 #10: 24 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=1 -> 24
+strike npc#11 type=4 damage=24 kb=0 crit=0 hideText=1 life 199976->199952
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=1
+ItemsNpcNote.AfterStrike npc#11 owner=1:0 uid=920
+log [hit bridge] A: item 920 capsule 0 (group 1, activation 1043, 12 %, kb 3) -> npc4 #11: 24 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99952->99940
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=930
+log [hit bridge] A: item 930 capsule 0 (group 1, activation 1044, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199952->199940
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=930
+log [hit bridge] A: item 930 capsule 0 (group 1, activation 1044, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99940->99928
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=940
+log [hit bridge] A: item 940 capsule 0 (group 1, activation 1045, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 101
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199940->199928
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=940
+log [hit bridge] A: item 940 capsule 0 (group 1, activation 1045, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 101
+state strikes=8 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99928->99916
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1046, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199928->199916
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=910
+log [hit bridge] A: item 910 capsule 0 (group 1, activation 1046, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99916->99904
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=920
+log [hit bridge] A: item 920 capsule 0 (group 1, activation 1047, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199916->199904
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=920
+log [hit bridge] A: item 920 capsule 0 (group 1, activation 1047, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99904->99892
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=930
+log [hit bridge] A: item 930 capsule 0 (group 1, activation 1048, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199904->199892
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=930
+log [hit bridge] A: item 930 capsule 0 (group 1, activation 1048, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#10 percent=12 human=0 -> 12
+strike npc#10 type=1 damage=12 kb=0 crit=0 hideText=1 life 99892->99880
+NpcMeleeLaunch.Apply npc#10 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#10 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#10 owner=1:-1 uid=940
+log [hit bridge] A: item 940 capsule 0 (group 1, activation 1049, 12 %, kb 3) -> npc1 #10: 12 damage, knockback 0, dir 1, angle 45, frame 102
+NpcDamageProfile.NormalizedDamage npc#11 percent=12 human=0 -> 12
+strike npc#11 type=4 damage=12 kb=0 crit=0 hideText=1 life 199892->199880
+NpcMeleeLaunch.Apply npc#11 damage=12 angle=45 kb=30/100/0 dir=1
+NpcHitEffects.Apply npc#11 element=0 itemKind=-1 confusion=0 percent=5 human=0
+ItemsNpcNote.AfterStrike npc#11 owner=1:-1 uid=940
+log [hit bridge] A: item 940 capsule 0 (group 1, activation 1049, 12 %, kb 3) -> npc4 #11: 12 damage, knockback 0, dir 1, angle 45, frame 102
+state strikes=16 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## strike: an article of a recycled port
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [r29] Item item kind 3 of slot 2: rejected, R29: a CPU fighter and a Terraria enemy never interact (logged once)
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,1,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [r29] Item item kind 3 of slot -1: rejected, R29: a CPU fighter and a Terraria enemy never interact (logged once)
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,2,0,0,0
+set_contact_slots mask=7
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,3,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,4,0,0,0
+## incoming: the local fighter
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+IncomingHitReactions.ForNpc npc#10 human=1
+log [hit bridge] B: offered npc #10: 40 damage -> 10.71 %, knockback 4.5
+IncomingHitReactions.ForNpc npc#11 human=1
+log [hit bridge] B: offered npc #11: 90 damage -> 15.7 %, knockback 6
+applyhit victim=0 dmg=15.698 kb=361/100/5/0 element=0 src=-17.143,3.429 vel=0,-0 flags=2 kind=1 index=11 gen=5011 frame=100 seq=2
+log [hit bridge] B: tick with 2 hit(s): npc #11 (knockback 6, 90 damage) queued for step 100; 1 other(s) of the tick lost the arbitration
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit: Applied
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+IncomingHitReactions.ForProjectile projectile#20 damage=25 human=1
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+IncomingHitReactions.ForProjectile projectile#21 damage=26 human=1
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+IncomingHitReactions.ForProjectile projectile#22 damage=27 human=1
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+IncomingHitReactions.ForProjectile projectile#23 damage=28 human=1
+log [hit bridge] B: offered projectile #23 serial 723 penetrate 1: 28 damage -> 8.61 %, knockback 3
+log [hit bridge] B: deflect class of projectile100 (projectile type 100): neither reflected nor absorbed (it reached the fighter: no bubble took it)
+log [r29] Projectile projectile type 100: rejected, D12: UNKNOWN origin, no effect by default (logged once)
+applyhit victim=0 dmg=8.607 kb=361/100/5/0 element=0 src=-22,9.143 vel=0,-0 flags=1 kind=2 index=23 gen=723 frame=233 seq=6
+log [hit bridge] B: tick with 1 hit(s): projectile #23 serial 723 penetrate 1 (knockback 3, 28 damage) queued for step 233
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit: Applied
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+log [hit bridge] B: offered lava: 12 damage -> 14 %, knockback 0
+applyhit victim=0 dmg=14 kb=90/35/0/110 element=1 src=-20,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=300 seq=8
+log [hit bridge] B: tick with 1 hit(s): lava (knockback 0, 12 damage) queued for step 300
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit: Applied
+state strikes=0 queued=3 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=3 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## incoming dummies: enemy contact
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #1 raw=40 -> 34
+IncomingHitReactions.ForNpc npc#10 human=1
+log [hit bridge] B: offered npc #10 to slot 1: 34 damage -> 9.73 %, knockback 4.5
+applyhit victim=1 dmg=9.733 kb=361/100/5/0 element=0 src=102.286,7.143 vel=0,-0 flags=2 kind=1 index=10 gen=5010 frame=112 seq=9
+log [hit bridge] B: tick with 1 hit(s) for slot 1: npc #10 (knockback 4.5, 34 damage) queued for step 112
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #2 raw=40 -> 34
+IncomingHitReactions.ForNpc npc#10 human=1
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #3 raw=40 -> 41
+IncomingHitReactions.ForNpc npc#10 human=1
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #4 raw=40 -> 42
+IncomingHitReactions.ForNpc npc#10 human=1
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #5 raw=40 -> 45
+IncomingHitReactions.ForNpc npc#10 human=1
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=1/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## incoming dummies: projectiles
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #6 raw=20 -> 18
+IncomingHitReactions.ForProjectile projectile#30 damage=36 human=1
+log [hit bridge] B: offered projectile #30 serial 730 penetrate 1 to slot 1: 36 damage -> 10.07 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #7 raw=21 -> 21
+IncomingHitReactions.ForProjectile projectile#31 damage=42 human=1
+log [hit bridge] B: offered projectile #31 serial 731 penetrate 1 to slot 1: 42 damage -> 11.01 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #8 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#32 damage=44 human=1
+log [hit bridge] B: offered projectile #32 serial 732 penetrate 1 to slot 1: 44 damage -> 11.3 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #9 raw=23 -> 24
+IncomingHitReactions.ForProjectile projectile#33 damage=48 human=1
+log [hit bridge] B: offered projectile #33 serial 733 penetrate 1 to slot 1: 48 damage -> 11.84 %, knockback 4.5
+log [r29] Projectile projectile type 203: rejected, D12: UNKNOWN origin, no effect by default (logged once)
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #10 raw=22 -> 24
+IncomingHitReactions.ForProjectile projectile#36 damage=48 human=0
+log [hit bridge] B: offered projectile #36 serial 736 penetrate 1 to slot 2: 48 damage -> 13.64 %, knockback 4.5
+applyhit victim=1 dmg=11.842 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=33 gen=733 frame=100 seq=13
+applyhit victim=2 dmg=13.636 kb=361/100/0/20 element=0 src=197.714,6.286 vel=0,-0 flags=1 kind=2 index=36 gen=736 frame=100 seq=14
+log [hit bridge] B: tick with 4 hit(s) for slot 1: projectile #33 serial 733 penetrate 1 (knockback 4.5, 48 damage) queued for step 100; 3 other(s) of the tick lost the arbitration
+log [hit bridge] B: tick with 1 hit(s) for slot 2: projectile #36 serial 736 penetrate 1 (knockback 4.5, 48 damage) queued for step 100
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #11 raw=20 -> 17
+IncomingHitReactions.ForProjectile projectile#30 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #12 raw=21 -> 23
+IncomingHitReactions.ForProjectile projectile#31 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #13 raw=22 -> 25
+IncomingHitReactions.ForProjectile projectile#32 damage=50 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #14 raw=23 -> 20
+IncomingHitReactions.ForProjectile projectile#33 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #15 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#36 damage=46 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #16 raw=20 -> 20
+IncomingHitReactions.ForProjectile projectile#30 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #17 raw=21 -> 20
+IncomingHitReactions.ForProjectile projectile#31 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #18 raw=22 -> 25
+IncomingHitReactions.ForProjectile projectile#32 damage=50 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #19 raw=23 -> 22
+IncomingHitReactions.ForProjectile projectile#33 damage=44 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #20 raw=22 -> 25
+IncomingHitReactions.ForProjectile projectile#36 damage=50 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #21 raw=20 -> 23
+IncomingHitReactions.ForProjectile projectile#30 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #22 raw=21 -> 22
+IncomingHitReactions.ForProjectile projectile#31 damage=44 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #23 raw=22 -> 21
+IncomingHitReactions.ForProjectile projectile#32 damage=42 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #24 raw=23 -> 23
+IncomingHitReactions.ForProjectile projectile#33 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #25 raw=22 -> 21
+IncomingHitReactions.ForProjectile projectile#36 damage=42 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #26 raw=20 -> 20
+IncomingHitReactions.ForProjectile projectile#30 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #27 raw=21 -> 22
+IncomingHitReactions.ForProjectile projectile#31 damage=44 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #28 raw=22 -> 20
+IncomingHitReactions.ForProjectile projectile#32 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #29 raw=23 -> 20
+IncomingHitReactions.ForProjectile projectile#33 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #30 raw=22 -> 24
+IncomingHitReactions.ForProjectile projectile#36 damage=48 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #31 raw=20 -> 19
+IncomingHitReactions.ForProjectile projectile#30 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #32 raw=21 -> 18
+IncomingHitReactions.ForProjectile projectile#31 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #33 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#32 damage=44 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #34 raw=23 -> 22
+IncomingHitReactions.ForProjectile projectile#33 damage=44 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #35 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#36 damage=44 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #36 raw=20 -> 23
+IncomingHitReactions.ForProjectile projectile#30 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #37 raw=21 -> 18
+IncomingHitReactions.ForProjectile projectile#31 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #38 raw=22 -> 24
+IncomingHitReactions.ForProjectile projectile#32 damage=48 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #39 raw=23 -> 22
+IncomingHitReactions.ForProjectile projectile#33 damage=44 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #40 raw=22 -> 21
+IncomingHitReactions.ForProjectile projectile#36 damage=42 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #41 raw=20 -> 23
+IncomingHitReactions.ForProjectile projectile#30 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #42 raw=21 -> 21
+IncomingHitReactions.ForProjectile projectile#31 damage=42 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #43 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#32 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #44 raw=23 -> 24
+IncomingHitReactions.ForProjectile projectile#33 damage=48 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #45 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#36 damage=46 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #46 raw=20 -> 18
+IncomingHitReactions.ForProjectile projectile#30 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #47 raw=21 -> 24
+IncomingHitReactions.ForProjectile projectile#31 damage=48 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #48 raw=22 -> 24
+IncomingHitReactions.ForProjectile projectile#32 damage=48 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #49 raw=23 -> 23
+IncomingHitReactions.ForProjectile projectile#33 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #50 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#36 damage=46 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #51 raw=20 -> 19
+IncomingHitReactions.ForProjectile projectile#30 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #52 raw=21 -> 22
+IncomingHitReactions.ForProjectile projectile#31 damage=44 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #53 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#32 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #54 raw=23 -> 25
+IncomingHitReactions.ForProjectile projectile#33 damage=50 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #55 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#36 damage=44 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #56 raw=20 -> 18
+IncomingHitReactions.ForProjectile projectile#30 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #57 raw=21 -> 21
+IncomingHitReactions.ForProjectile projectile#31 damage=42 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #58 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#32 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #59 raw=23 -> 23
+IncomingHitReactions.ForProjectile projectile#33 damage=46 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #60 raw=22 -> 24
+IncomingHitReactions.ForProjectile projectile#36 damage=48 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #61 raw=20 -> 19
+IncomingHitReactions.ForProjectile projectile#30 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #62 raw=21 -> 24
+IncomingHitReactions.ForProjectile projectile#31 damage=48 human=1
+hook ProjectileLoader.CanHitPlayer projectile#32 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#32
+roll #63 raw=22 -> 24
+IncomingHitReactions.ForProjectile projectile#32 damage=48 human=1
+hook ProjectileLoader.CanHitPlayer projectile#33 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#33
+roll #64 raw=23 -> 21
+IncomingHitReactions.ForProjectile projectile#33 damage=42 human=1
+hook ProjectileLoader.CanHitPlayer projectile#36 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#36
+roll #65 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#36 damage=46 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+## incoming dummies: a stream
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #66 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#41 damage=34 human=1
+log [hit bridge] B: offered projectile #41 serial 741 penetrate -1 to slot 1: 34 damage -> 9.73 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #67 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#42 damage=34 human=1
+log [hit bridge] B: offered projectile #42 serial 742 penetrate -1 (stream/beam) to slot 1: 34 damage -> 9.73 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #68 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+log [hit bridge] B: offered projectile #43 serial 743 penetrate -1 to slot 2: 40 damage -> 12.5 %, knockback 4.5
+applyhit victim=1 dmg=9.733 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=41 gen=741 frame=100 seq=15
+applyhit victim=2 dmg=12.5 kb=361/100/0/20 element=0 src=197.714,6.286 vel=0,-0 flags=1 kind=2 index=43 gen=743 frame=100 seq=17
+log [hit bridge] B: tick with 2 hit(s) for slot 1: projectile #41 serial 741 penetrate -1 (knockback 4.5, 34 damage) queued for step 100; 1 other(s) of the tick lost the arbitration
+log [hit bridge] B: tick with 1 hit(s) for slot 2: projectile #43 serial 743 penetrate -1 (knockback 4.5, 40 damage) queued for step 100
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=2 refused=0 shield=0 offers=0/3/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #69 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#41 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #70 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#42 damage=32 human=1
+log [hit bridge] B: offered projectile #42 serial 742 penetrate -1 (stream/beam) to slot 1: 32 damage -> 9.38 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #71 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#43 damage=32 human=0
+applyhit victim=1 dmg=9.375 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=42 gen=742 frame=101 seq=18
+log [hit bridge] B: tick with 1 hit(s) for slot 1: projectile #42 serial 742 penetrate -1 (stream/beam) (knockback 4.5, 32 damage) queued for step 101
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+state strikes=0 queued=3 refused=0 shield=0 offers=0/4/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #72 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#41 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #73 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#42 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #74 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#43 damage=38 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=3 refused=0 shield=0 offers=0/4/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #75 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#41 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #76 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#42 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #77 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#43 damage=34 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=3 refused=0 shield=0 offers=0/4/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #78 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#41 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #79 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#42 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #80 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#43 damage=34 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=3 refused=0 shield=0 offers=0/4/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #81 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#41 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #82 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#42 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #83 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#43 damage=36 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=3 refused=0 shield=0 offers=0/4/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #84 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#41 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #85 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#42 damage=38 human=1
+log [hit bridge] B: offered projectile #42 serial 742 penetrate -1 (stream/beam) to slot 1: 38 damage -> 10.4 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #86 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+applyhit victim=1 dmg=10.401 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=42 gen=742 frame=116 seq=23
+log [hit bridge] B: tick with 1 hit(s) for slot 1: projectile #42 serial 742 penetrate -1 (stream/beam) (knockback 4.5, 38 damage) queued for step 116
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+state strikes=0 queued=4 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #87 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#41 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #88 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#42 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #89 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #90 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#41 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #91 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#42 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #92 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#43 damage=38 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #93 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#41 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #94 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#42 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #95 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #96 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#41 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #97 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#42 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #98 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/5/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #99 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#41 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #100 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#42 damage=34 human=1
+log [hit bridge] B: offered projectile #42 serial 742 penetrate -1 (stream/beam) to slot 1: 34 damage -> 9.73 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #101 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#43 damage=32 human=0
+applyhit victim=1 dmg=9.733 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=42 gen=742 frame=131 seq=28
+log [hit bridge] B: tick with 1 hit(s) for slot 1: projectile #42 serial 742 penetrate -1 (stream/beam) (knockback 4.5, 34 damage) queued for step 131
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+state strikes=0 queued=5 refused=0 shield=0 offers=0/6/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #102 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#41 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #103 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#42 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #104 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#43 damage=34 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=5 refused=0 shield=0 offers=0/6/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #105 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#41 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #106 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#42 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #107 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#43 damage=32 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=5 refused=0 shield=0 offers=0/6/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #108 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#41 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #109 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#42 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #110 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#43 damage=36 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=5 refused=0 shield=0 offers=0/6/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #111 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#41 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #112 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#42 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #113 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#43 damage=34 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=5 refused=0 shield=0 offers=0/6/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #114 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#41 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #115 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#42 damage=38 human=1
+log [hit bridge] B: offered projectile #42 serial 742 penetrate -1 (stream/beam) to slot 1: 38 damage -> 10.4 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #116 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+applyhit victim=1 dmg=10.401 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=42 gen=742 frame=146 seq=33
+log [hit bridge] B: tick with 1 hit(s) for slot 1: projectile #42 serial 742 penetrate -1 (stream/beam) (knockback 4.5, 38 damage) queued for step 146
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+state strikes=0 queued=6 refused=0 shield=0 offers=0/7/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #117 raw=18 -> 21
+IncomingHitReactions.ForProjectile projectile#41 damage=42 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #118 raw=18 -> 15
+IncomingHitReactions.ForProjectile projectile#42 damage=30 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #119 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#43 damage=38 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/7/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #120 raw=18 -> 15
+IncomingHitReactions.ForProjectile projectile#41 damage=30 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #121 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#42 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #122 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#43 damage=32 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/7/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #123 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#41 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #124 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#42 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #125 raw=18 -> 21
+IncomingHitReactions.ForProjectile projectile#43 damage=42 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/7/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #126 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#41 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #127 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#42 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #128 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/7/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #129 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#41 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #130 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#42 damage=32 human=1
+log [hit bridge] B: offered projectile #42 serial 742 penetrate -1 (stream/beam) to slot 1: 32 damage -> 9.38 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #131 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#43 damage=38 human=0
+applyhit victim=1 dmg=9.375 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=42 gen=742 frame=161 seq=38
+log [hit bridge] B: tick with 1 hit(s) for slot 1: projectile #42 serial 742 penetrate -1 (stream/beam) (knockback 4.5, 32 damage) queued for step 161
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+state strikes=0 queued=7 refused=0 shield=0 offers=0/8/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #132 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#41 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #133 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#42 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #134 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#43 damage=34 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=7 refused=0 shield=0 offers=0/8/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #135 raw=18 -> 21
+IncomingHitReactions.ForProjectile projectile#41 damage=42 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #136 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#42 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #137 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#43 damage=38 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=7 refused=0 shield=0 offers=0/8/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #138 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#41 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #139 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#42 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #140 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#43 damage=36 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=7 refused=0 shield=0 offers=0/8/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #141 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#41 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #142 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#42 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #143 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=7 refused=0 shield=0 offers=0/8/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #144 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#41 damage=34 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #145 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#42 damage=32 human=1
+log [hit bridge] B: offered projectile #42 serial 742 penetrate -1 (stream/beam) to slot 1: 32 damage -> 9.38 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #146 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#43 damage=38 human=0
+applyhit victim=1 dmg=9.375 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=42 gen=742 frame=176 seq=43
+log [hit bridge] B: tick with 1 hit(s) for slot 1: projectile #42 serial 742 penetrate -1 (stream/beam) (knockback 4.5, 32 damage) queued for step 176
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+state strikes=0 queued=8 refused=0 shield=0 offers=0/9/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #147 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#41 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #148 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#42 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #149 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#43 damage=40 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=8 refused=0 shield=0 offers=0/9/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #150 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#41 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #151 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#42 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #152 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#43 damage=38 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=8 refused=0 shield=0 offers=0/9/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #153 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#41 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #154 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#42 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #155 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#43 damage=36 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=8 refused=0 shield=0 offers=0/9/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #156 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#41 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #157 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#42 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #158 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#43 damage=34 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=8 refused=0 shield=0 offers=0/9/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #159 raw=18 -> 19
+IncomingHitReactions.ForProjectile projectile#41 damage=38 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #160 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#42 damage=32 human=1
+log [hit bridge] B: offered projectile #42 serial 742 penetrate -1 (stream/beam) to slot 1: 32 damage -> 9.38 %, knockback 4.5
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #161 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#43 damage=34 human=0
+applyhit victim=1 dmg=9.375 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=1 kind=2 index=42 gen=742 frame=191 seq=48
+log [hit bridge] B: tick with 1 hit(s) for slot 1: projectile #42 serial 742 penetrate -1 (stream/beam) (knockback 4.5, 32 damage) queued for step 191
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+state strikes=0 queued=9 refused=0 shield=0 offers=0/10/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #162 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#41 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #163 raw=18 -> 18
+IncomingHitReactions.ForProjectile projectile#42 damage=36 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #164 raw=18 -> 15
+IncomingHitReactions.ForProjectile projectile#43 damage=30 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=9 refused=0 shield=0 offers=0/10/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#41 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#41
+roll #165 raw=18 -> 16
+IncomingHitReactions.ForProjectile projectile#41 damage=32 human=1
+hook ProjectileLoader.CanHitPlayer projectile#42 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#42
+roll #166 raw=18 -> 20
+IncomingHitReactions.ForProjectile projectile#42 damage=40 human=1
+hook ProjectileLoader.CanHitPlayer projectile#43 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#43
+roll #167 raw=18 -> 17
+IncomingHitReactions.ForProjectile projectile#43 damage=34 human=0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=9 refused=0 shield=0 offers=0/10/0/0 candidates=0 rej=0,0,0,0,0,0
+## incoming dummies: a hook that vetoes
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+## hazards: tiles
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+roll #168 raw=20 -> 22
+log [hit bridge] B: offered tiles to slot 1: 22 damage -> 8.87 %, knockback 4.5
+roll #169 raw=20 -> 18
+log [hit bridge] B: offered tiles to slot 2: 18 damage -> 7.76 %, knockback 4.5
+applyhit victim=1 dmg=8.871 kb=361/100/0/20 element=0 src=100,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=100 seq=51
+applyhit victim=2 dmg=7.759 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=100 seq=52
+log [hit bridge] B: tick with 1 hit(s) for slot 1: tiles (knockback 4.5, 22 damage) queued for step 100
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 18 damage) queued for step 100
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/2/0 candidates=0 rej=0,0,0,0,0,0
+roll #170 raw=20 -> 19
+roll #171 raw=20 -> 20
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/2/0 candidates=0 rej=0,0,0,0,0,0
+roll #172 raw=20 -> 17
+roll #173 raw=20 -> 18
+log [hit bridge] B: offered tiles to slot 2: 18 damage -> 7.76 %, knockback 4.5
+applyhit victim=2 dmg=7.759 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=107 seq=54
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 18 damage) queued for step 107
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=3 refused=0 shield=0 offers=0/0/3/0 candidates=0 rej=0,0,0,0,0,0
+roll #174 raw=20 -> 18
+roll #175 raw=20 -> 22
+log [hit bridge] B: offered tiles to slot 2: 22 damage -> 8.87 %, knockback 4.5
+applyhit victim=2 dmg=8.871 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=113 seq=56
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 22 damage) queued for step 113
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/4/0 candidates=0 rej=0,0,0,0,0,0
+roll #176 raw=20 -> 18
+roll #177 raw=20 -> 17
+log [hit bridge] B: offered tiles to slot 2: 17 damage -> 7.46 %, knockback 4.5
+applyhit victim=2 dmg=7.456 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=119 seq=58
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 17 damage) queued for step 119
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=5 refused=0 shield=0 offers=0/0/5/0 candidates=0 rej=0,0,0,0,0,0
+roll #178 raw=20 -> 19
+roll #179 raw=20 -> 21
+log [hit bridge] B: offered tiles to slot 2: 21 damage -> 8.61 %, knockback 4.5
+applyhit victim=2 dmg=8.607 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=125 seq=60
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 21 damage) queued for step 125
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/6/0 candidates=0 rej=0,0,0,0,0,0
+roll #180 raw=20 -> 19
+roll #181 raw=20 -> 21
+log [hit bridge] B: offered tiles to slot 2: 21 damage -> 8.61 %, knockback 4.5
+applyhit victim=2 dmg=8.607 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=131 seq=62
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 21 damage) queued for step 131
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=7 refused=0 shield=0 offers=0/0/7/0 candidates=0 rej=0,0,0,0,0,0
+roll #182 raw=20 -> 21
+roll #183 raw=20 -> 18
+log [hit bridge] B: offered tiles to slot 2: 18 damage -> 7.76 %, knockback 4.5
+applyhit victim=2 dmg=7.759 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=137 seq=64
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 18 damage) queued for step 137
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=8 refused=0 shield=0 offers=0/0/8/0 candidates=0 rej=0,0,0,0,0,0
+roll #184 raw=20 -> 18
+roll #185 raw=20 -> 21
+log [hit bridge] B: offered tiles to slot 2: 21 damage -> 8.61 %, knockback 4.5
+applyhit victim=2 dmg=8.607 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=143 seq=66
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 21 damage) queued for step 143
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=9 refused=0 shield=0 offers=0/0/9/0 candidates=0 rej=0,0,0,0,0,0
+roll #186 raw=20 -> 18
+roll #187 raw=20 -> 19
+log [hit bridge] B: offered tiles to slot 2: 19 damage -> 8.05 %, knockback 4.5
+applyhit victim=2 dmg=8.051 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=149 seq=68
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 19 damage) queued for step 149
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=10 refused=0 shield=0 offers=0/0/10/0 candidates=0 rej=0,0,0,0,0,0
+## hazards: lava
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+log [hit bridge] B: offered lava to slot 1: 1 damage -> 14 %, knockback 4.5
+log [hit bridge] B: offered lava to slot 2: 1 damage -> 14 %, knockback 4.5
+applyhit victim=1 dmg=14 kb=90/35/0/110 element=1 src=100,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=100 seq=69
+applyhit victim=2 dmg=14 kb=90/35/0/110 element=1 src=200,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=100 seq=70
+log [hit bridge] B: tick with 1 hit(s) for slot 1: lava (knockback 4.5, 1 damage) queued for step 100
+log [hit bridge] B: tick with 1 hit(s) for slot 2: lava (knockback 4.5, 1 damage) queued for step 100
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/2 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/2 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/2 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/2 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/2 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/0/2 candidates=0 rej=0,0,0,0,0,0
+log [hit bridge] B: offered lava to slot 1: 1 damage -> 14 %, knockback 4.5
+log [hit bridge] B: offered lava to slot 2: 1 damage -> 14 %, knockback 4.5
+applyhit victim=1 dmg=14 kb=90/35/0/110 element=1 src=100,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=136 seq=71
+applyhit victim=2 dmg=14 kb=90/35/0/110 element=1 src=200,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=136 seq=72
+log [hit bridge] B: tick with 1 hit(s) for slot 1: lava (knockback 4.5, 1 damage) queued for step 136
+log [hit bridge] B: tick with 1 hit(s) for slot 2: lava (knockback 4.5, 1 damage) queued for step 136
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/0/4 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/0/4 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/0/4 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/0/4 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/0/4 candidates=0 rej=0,0,0,0,0,0
+log [hit bridge] B: offered lava to slot 1: 1 damage -> 14 %, knockback 4.5
+log [hit bridge] B: offered lava to slot 2: 1 damage -> 14 %, knockback 4.5
+applyhit victim=1 dmg=14 kb=90/35/0/110 element=1 src=100,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=171 seq=73
+applyhit victim=2 dmg=14 kb=90/35/0/110 element=1 src=200,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=171 seq=74
+log [hit bridge] B: tick with 1 hit(s) for slot 1: lava (knockback 4.5, 1 damage) queued for step 171
+log [hit bridge] B: tick with 1 hit(s) for slot 2: lava (knockback 4.5, 1 damage) queued for step 171
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/0/6 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/0/6 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/0/6 candidates=0 rej=0,0,0,0,0,0
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/0/6 candidates=0 rej=0,0,0,0,0,0
+## hazards: tiles and lava together (a second source inside the first one's window)
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+roll #188 raw=20 -> 17
+log [hit bridge] B: offered tiles to slot 1: 17 damage -> 7.46 %, knockback 4.5
+log [hit bridge] B: offered lava to slot 1: 1 damage -> 14 %, knockback 4.5
+roll #189 raw=20 -> 19
+log [hit bridge] B: offered tiles to slot 2: 19 damage -> 8.05 %, knockback 4.5
+log [hit bridge] B: offered lava to slot 2: 1 damage -> 14 %, knockback 4.5
+applyhit victim=1 dmg=7.456 kb=361/100/0/20 element=0 src=100,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=100 seq=75
+applyhit victim=2 dmg=8.051 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=100 seq=77
+log [hit bridge] B: tick with 2 hit(s) for slot 1: tiles (knockback 4.5, 17 damage) queued for step 100; 1 other(s) of the tick lost the arbitration
+log [hit bridge] B: tick with 2 hit(s) for slot 2: tiles (knockback 4.5, 19 damage) queued for step 100; 1 other(s) of the tick lost the arbitration
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/2/2 candidates=0 rej=0,0,0,0,0,0
+roll #190 raw=20 -> 22
+roll #191 raw=20 -> 19
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/2/2 candidates=0 rej=0,0,0,0,0,0
+roll #192 raw=20 -> 20
+roll #193 raw=20 -> 19
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/2/2 candidates=0 rej=0,0,0,0,0,0
+roll #194 raw=20 -> 19
+roll #195 raw=20 -> 21
+log [hit bridge] B: offered tiles to slot 2: 21 damage -> 8.61 %, knockback 4.5
+applyhit victim=2 dmg=8.607 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=105 seq=80
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 21 damage) queued for step 105
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=3 refused=0 shield=0 offers=0/0/3/2 candidates=0 rej=0,0,0,0,0,0
+roll #196 raw=20 -> 21
+roll #197 raw=20 -> 18
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=3 refused=0 shield=0 offers=0/0/3/2 candidates=0 rej=0,0,0,0,0,0
+roll #198 raw=20 -> 21
+roll #199 raw=20 -> 23
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=3 refused=0 shield=0 offers=0/0/3/2 candidates=0 rej=0,0,0,0,0,0
+roll #200 raw=20 -> 18
+roll #201 raw=20 -> 18
+log [hit bridge] B: offered tiles to slot 2: 18 damage -> 7.76 %, knockback 4.5
+applyhit victim=2 dmg=7.759 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=111 seq=84
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 18 damage) queued for step 111
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/4/2 candidates=0 rej=0,0,0,0,0,0
+roll #202 raw=20 -> 19
+roll #203 raw=20 -> 22
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/4/2 candidates=0 rej=0,0,0,0,0,0
+roll #204 raw=20 -> 23
+roll #205 raw=20 -> 19
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/4/2 candidates=0 rej=0,0,0,0,0,0
+roll #206 raw=20 -> 21
+roll #207 raw=20 -> 19
+log [hit bridge] B: offered tiles to slot 2: 19 damage -> 8.05 %, knockback 4.5
+applyhit victim=2 dmg=8.051 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=117 seq=88
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 19 damage) queued for step 117
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=5 refused=0 shield=0 offers=0/0/5/2 candidates=0 rej=0,0,0,0,0,0
+roll #208 raw=20 -> 18
+roll #209 raw=20 -> 18
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=5 refused=0 shield=0 offers=0/0/5/2 candidates=0 rej=0,0,0,0,0,0
+roll #210 raw=20 -> 21
+roll #211 raw=20 -> 21
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=5 refused=0 shield=0 offers=0/0/5/2 candidates=0 rej=0,0,0,0,0,0
+roll #212 raw=20 -> 22
+roll #213 raw=20 -> 19
+log [hit bridge] B: offered tiles to slot 2: 19 damage -> 8.05 %, knockback 4.5
+applyhit victim=2 dmg=8.051 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=123 seq=92
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 19 damage) queued for step 123
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/6/2 candidates=0 rej=0,0,0,0,0,0
+roll #214 raw=20 -> 20
+roll #215 raw=20 -> 19
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/6/2 candidates=0 rej=0,0,0,0,0,0
+roll #216 raw=20 -> 23
+roll #217 raw=20 -> 18
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/6/2 candidates=0 rej=0,0,0,0,0,0
+roll #218 raw=20 -> 20
+roll #219 raw=20 -> 23
+log [hit bridge] B: offered tiles to slot 2: 23 damage -> 9.13 %, knockback 4.5
+applyhit victim=2 dmg=9.127 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=129 seq=96
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 23 damage) queued for step 129
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=7 refused=0 shield=0 offers=0/0/7/2 candidates=0 rej=0,0,0,0,0,0
+roll #220 raw=20 -> 21
+log [hit bridge] B: offered lava to slot 1: 1 damage -> 14 %, knockback 4.5
+roll #221 raw=20 -> 19
+log [hit bridge] B: offered lava to slot 2: 1 damage -> 14 %, knockback 4.5
+applyhit victim=1 dmg=14 kb=90/35/0/110 element=1 src=100,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=131 seq=98
+applyhit victim=2 dmg=14 kb=90/35/0/110 element=1 src=200,0 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=131 seq=99
+log [hit bridge] B: tick with 1 hit(s) for slot 1: lava (knockback 4.5, 1 damage) queued for step 131
+log [hit bridge] B: tick with 1 hit(s) for slot 2: lava (knockback 4.5, 1 damage) queued for step 131
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=9 refused=0 shield=0 offers=0/0/7/4 candidates=0 rej=0,0,0,0,0,0
+roll #222 raw=20 -> 19
+roll #223 raw=20 -> 21
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=9 refused=0 shield=0 offers=0/0/7/4 candidates=0 rej=0,0,0,0,0,0
+roll #224 raw=20 -> 19
+roll #225 raw=20 -> 22
+log [hit bridge] B: offered tiles to slot 2: 22 damage -> 8.87 %, knockback 4.5
+applyhit victim=2 dmg=8.871 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=135 seq=102
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 22 damage) queued for step 135
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=10 refused=0 shield=0 offers=0/0/8/4 candidates=0 rej=0,0,0,0,0,0
+roll #226 raw=20 -> 20
+roll #227 raw=20 -> 22
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=10 refused=0 shield=0 offers=0/0/8/4 candidates=0 rej=0,0,0,0,0,0
+## shield: raised on slots 1 and 2
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #228 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#30 damage=46 human=1
+log [hit bridge] B: offered projectile #30 serial 730 penetrate 1 to slot 1: 46 damage -> 11.58 %, knockback 4.5 (shield up: Melee's shield damage and shieldstun only)
+roll #229 raw=20 -> 21
+log [hit bridge] B: shield up, tiles not offered to slot 1 (1 blocked so far)
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #230 raw=22 -> 23
+IncomingHitReactions.ForProjectile projectile#31 damage=46 human=0
+log [hit bridge] B: offered projectile #31 serial 731 penetrate 1 to slot 2: 46 damage -> 13.37 %, knockback 4.5
+roll #231 raw=20 -> 23
+log [hit bridge] B: offered tiles to slot 2: 23 damage -> 9.13 %, knockback 4.5
+applyhit victim=1 dmg=11.577 kb=361/100/5/0 element=0 src=97.714,6.286 vel=0,-0 flags=9 kind=2 index=30 gen=730 frame=100 seq=104
+applyhit victim=2 dmg=13.372 kb=361/100/0/20 element=0 src=197.714,6.286 vel=0,-0 flags=1 kind=2 index=31 gen=731 frame=100 seq=105
+log [hit bridge] B: tick with 1 hit(s) for slot 1: projectile #30 serial 730 penetrate 1 (knockback 4.5, 46 damage) queued for step 100
+log [hit bridge] B: tick with 2 hit(s) for slot 2: projectile #31 serial 731 penetrate 1 (knockback 4.5, 46 damage) queued for step 100; 1 other(s) of the tick lost the arbitration
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 1: Applied
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=2 refused=0 shield=1 offers=0/2/1/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #232 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#30 damage=44 human=1
+roll #233 raw=20 -> 22
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #234 raw=22 -> 19
+IncomingHitReactions.ForProjectile projectile#31 damage=38 human=0
+roll #235 raw=20 -> 21
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=2 offers=0/2/1/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #236 raw=22 -> 19
+IncomingHitReactions.ForProjectile projectile#30 damage=38 human=1
+roll #237 raw=20 -> 22
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #238 raw=22 -> 19
+IncomingHitReactions.ForProjectile projectile#31 damage=38 human=0
+roll #239 raw=20 -> 20
+log [hit bridge] B: offered tiles to slot 2: 20 damage -> 8.33 %, knockback 4.5
+applyhit victim=2 dmg=8.333 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=106 seq=107
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 20 damage) queued for step 106
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=3 refused=0 shield=3 offers=0/2/2/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #240 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#30 damage=44 human=1
+roll #241 raw=20 -> 22
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #242 raw=22 -> 20
+IncomingHitReactions.ForProjectile projectile#31 damage=40 human=0
+roll #243 raw=20 -> 21
+log [hit bridge] B: offered tiles to slot 2: 21 damage -> 8.61 %, knockback 4.5
+applyhit victim=2 dmg=8.607 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=111 seq=108
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 21 damage) queued for step 111
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=4 refused=0 shield=4 offers=0/2/3/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #244 raw=22 -> 24
+IncomingHitReactions.ForProjectile projectile#30 damage=48 human=1
+roll #245 raw=20 -> 22
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #246 raw=22 -> 20
+IncomingHitReactions.ForProjectile projectile#31 damage=40 human=0
+roll #247 raw=20 -> 18
+log [hit bridge] B: offered tiles to slot 2: 18 damage -> 7.76 %, knockback 4.5
+applyhit victim=2 dmg=7.759 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=116 seq=109
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 18 damage) queued for step 116
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=5 refused=0 shield=5 offers=0/2/4/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #248 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#30 damage=44 human=1
+roll #249 raw=20 -> 20
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #250 raw=22 -> 21
+IncomingHitReactions.ForProjectile projectile#31 damage=42 human=0
+roll #251 raw=20 -> 21
+log [hit bridge] B: offered tiles to slot 2: 21 damage -> 8.61 %, knockback 4.5
+applyhit victim=2 dmg=8.607 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=121 seq=110
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 21 damage) queued for step 121
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=6 refused=0 shield=6 offers=0/2/5/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #252 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#30 damage=44 human=1
+roll #253 raw=20 -> 21
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #254 raw=22 -> 22
+IncomingHitReactions.ForProjectile projectile#31 damage=44 human=0
+roll #255 raw=20 -> 19
+log [hit bridge] B: offered tiles to slot 2: 19 damage -> 8.05 %, knockback 4.5
+applyhit victim=2 dmg=8.051 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=126 seq=111
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 19 damage) queued for step 126
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=7 refused=0 shield=7 offers=0/2/6/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #256 raw=22 -> 21
+IncomingHitReactions.ForProjectile projectile#30 damage=42 human=1
+roll #257 raw=20 -> 22
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #258 raw=22 -> 20
+IncomingHitReactions.ForProjectile projectile#31 damage=40 human=0
+roll #259 raw=20 -> 21
+log [hit bridge] B: offered tiles to slot 2: 21 damage -> 8.61 %, knockback 4.5
+applyhit victim=2 dmg=8.607 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=131 seq=112
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 21 damage) queued for step 131
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=8 refused=0 shield=8 offers=0/2/7/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #260 raw=22 -> 20
+IncomingHitReactions.ForProjectile projectile#30 damage=40 human=1
+roll #261 raw=20 -> 20
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #262 raw=22 -> 21
+IncomingHitReactions.ForProjectile projectile#31 damage=42 human=0
+roll #263 raw=20 -> 19
+log [hit bridge] B: offered tiles to slot 2: 19 damage -> 8.05 %, knockback 4.5
+applyhit victim=2 dmg=8.051 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=136 seq=113
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 19 damage) queued for step 136
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=9 refused=0 shield=9 offers=0/2/8/0 candidates=0 rej=0,0,0,0,0,0
+hook ProjectileLoader.CanHitPlayer projectile#30 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#30
+roll #264 raw=22 -> 19
+IncomingHitReactions.ForProjectile projectile#30 damage=38 human=1
+roll #265 raw=20 -> 18
+hook ProjectileLoader.CanHitPlayer projectile#31 player#254
+hook PlayerLoader.CanBeHitByProjectile player#254 projectile#31
+roll #266 raw=22 -> 20
+IncomingHitReactions.ForProjectile projectile#31 damage=40 human=0
+roll #267 raw=20 -> 23
+log [hit bridge] B: offered tiles to slot 2: 23 damage -> 9.13 %, knockback 4.5
+applyhit victim=2 dmg=9.127 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=141 seq=114
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 23 damage) queued for step 141
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=10 refused=0 shield=10 offers=0/2/9/0 candidates=0 rej=0,0,0,0,0,0
+## cheats: immune to everything
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+IncomingHitReactions.ForNpc npc#12 human=1
+roll #268 raw=20 -> 19
+roll #269 raw=20 -> 19
+log [hit bridge] B: offered tiles to slot 2: 19 damage -> 8.05 %, knockback 4.5
+applyhit victim=2 dmg=8.051 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=100 seq=115
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 19 damage) queued for step 100
+set_contact_slots mask=3
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/1/0 candidates=0 rej=0,0,0,0,0,0
+roll #270 raw=20 -> 22
+roll #271 raw=20 -> 22
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/1/0 candidates=0 rej=0,0,0,0,0,0
+roll #272 raw=20 -> 22
+roll #273 raw=20 -> 19
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=1 refused=0 shield=0 offers=0/0/1/0 candidates=0 rej=0,0,0,0,0,0
+roll #274 raw=20 -> 18
+roll #275 raw=20 -> 22
+log [hit bridge] B: offered tiles to slot 2: 22 damage -> 8.87 %, knockback 4.5
+applyhit victim=2 dmg=8.871 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=107 seq=116
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 22 damage) queued for step 107
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/2/0 candidates=0 rej=0,0,0,0,0,0
+roll #276 raw=20 -> 21
+roll #277 raw=20 -> 23
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=2 refused=0 shield=0 offers=0/0/2/0 candidates=0 rej=0,0,0,0,0,0
+roll #278 raw=20 -> 18
+roll #279 raw=20 -> 18
+log [hit bridge] B: offered tiles to slot 2: 18 damage -> 7.76 %, knockback 4.5
+applyhit victim=2 dmg=7.759 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=113 seq=117
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 18 damage) queued for step 113
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=3 refused=0 shield=0 offers=0/0/3/0 candidates=0 rej=0,0,0,0,0,0
+roll #280 raw=20 -> 18
+roll #281 raw=20 -> 19
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=3 refused=0 shield=0 offers=0/0/3/0 candidates=0 rej=0,0,0,0,0,0
+roll #282 raw=20 -> 20
+roll #283 raw=20 -> 19
+log [hit bridge] B: offered tiles to slot 2: 19 damage -> 8.05 %, knockback 4.5
+applyhit victim=2 dmg=8.051 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=119 seq=118
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 19 damage) queued for step 119
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/4/0 candidates=0 rej=0,0,0,0,0,0
+roll #284 raw=20 -> 21
+roll #285 raw=20 -> 19
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=4 refused=0 shield=0 offers=0/0/4/0 candidates=0 rej=0,0,0,0,0,0
+roll #286 raw=20 -> 22
+roll #287 raw=20 -> 20
+log [hit bridge] B: offered tiles to slot 2: 20 damage -> 8.33 %, knockback 4.5
+applyhit victim=2 dmg=8.333 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=125 seq=119
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 20 damage) queued for step 125
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=5 refused=0 shield=0 offers=0/0/5/0 candidates=0 rej=0,0,0,0,0,0
+roll #288 raw=20 -> 20
+roll #289 raw=20 -> 19
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=5 refused=0 shield=0 offers=0/0/5/0 candidates=0 rej=0,0,0,0,0,0
+roll #290 raw=20 -> 17
+roll #291 raw=20 -> 20
+log [hit bridge] B: offered tiles to slot 2: 20 damage -> 8.33 %, knockback 4.5
+applyhit victim=2 dmg=8.333 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=131 seq=120
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 20 damage) queued for step 131
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/6/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #292 raw=40 -> 38
+IncomingHitReactions.ForNpc npc#10 human=1
+roll #293 raw=20 -> 19
+roll #294 raw=20 -> 18
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=6 refused=0 shield=0 offers=0/0/6/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #295 raw=40 -> 43
+IncomingHitReactions.ForNpc npc#10 human=1
+roll #296 raw=20 -> 22
+roll #297 raw=20 -> 18
+log [hit bridge] B: offered tiles to slot 2: 18 damage -> 7.76 %, knockback 4.5
+applyhit victim=2 dmg=7.759 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=137 seq=121
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 18 damage) queued for step 137
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=7 refused=0 shield=0 offers=0/0/7/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #298 raw=40 -> 40
+IncomingHitReactions.ForNpc npc#10 human=1
+roll #299 raw=20 -> 19
+roll #300 raw=20 -> 21
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=7 refused=0 shield=0 offers=0/0/7/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #301 raw=40 -> 36
+IncomingHitReactions.ForNpc npc#10 human=1
+roll #302 raw=20 -> 22
+roll #303 raw=20 -> 22
+log [hit bridge] B: offered tiles to slot 2: 22 damage -> 8.87 %, knockback 4.5
+applyhit victim=2 dmg=8.871 kb=361/100/0/20 element=0 src=200,-2.286 vel=0,-0 flags=4 kind=3 index=-1 gen=0 frame=143 seq=122
+log [hit bridge] B: tick with 1 hit(s) for slot 2: tiles (knockback 4.5, 22 damage) queued for step 143
+DeflectBridge.AfterEngineStep slotsSynced=1
+log [hit bridge] B: the engine's verdict on the queued hit for slot 2: Applied
+state strikes=0 queued=8 refused=0 shield=0 offers=0/0/8/0 candidates=0 rej=0,0,0,0,0,0
+hook NPCLoader.CanHitPlayer npc#10 player#254 cooldown=-1
+hook PlayerLoader.CanBeHitByNPC player#254 npc#10
+roll #304 raw=40 -> 35
+IncomingHitReactions.ForNpc npc#10 human=1
+roll #305 raw=20 -> 22
+roll #306 raw=20 -> 18
+DeflectBridge.AfterEngineStep slotsSynced=1
+state strikes=0 queued=8 refused=0 shield=0 offers=0/0/8/0 candidates=0 rej=0,0,0,0,0,0
+## not owned: the player is dead
+NpcSwallow.Reset
+NpcBury.Reset
+NpcGrab.Reset
+DeflectBridge.Reset
+IncomingHitReactions.ForNpc npc#10 human=1
+log [hit bridge] B: offered npc #10: 30 damage -> 9 %, knockback 4.5
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0
+HitBridgeLava.Disown
+NpcSwallow.Disown
+NpcBury.Disown
+NpcGrab.Disown
+DeflectBridge.Disown
+state strikes=0 queued=0 refused=0 shield=0 offers=0/0/0/0 candidates=0 rej=0,0,0,0,0,0

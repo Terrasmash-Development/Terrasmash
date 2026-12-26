@@ -16,6 +16,7 @@ using MeleeTerraria.Common.Physics;
 using MeleeTerraria.Common.Players;
 using MeleeTerraria.Common.Rendering;
 using MeleeTerraria.Common.Systems;
+using MeleeTerraria.Common.Debug.Autotest;
 
 namespace MeleeTerraria.Common.Debug
 {
@@ -117,7 +118,7 @@ namespace MeleeTerraria.Common.Debug
 
 		private readonly List<Beat> _script = new();
 		private int _beat, _beatFrame, _settle = 90;
-		private bool _enabled, _done;
+		private bool _enabled, _done, _worldKnown, _keepWorld;
 		private StringBuilder _buffer;
 		private int _sinceFlush;
 		private bool _ranOnce;
@@ -190,6 +191,31 @@ namespace MeleeTerraria.Common.Debug
 			_lightTour = _shotsDir != null && _labDay
 			             && string.Equals(Environment.GetEnvironmentVariable("MELEE_LAB_LIGHT"), "1", StringComparison.Ordinal);
 			Mod.Logger.Info($"[lab] vista: dia {_labDay}, zoom {_labZoom}, zoom2 {_labZoom2}, capturas {_shotsDir ?? "no"}, recorrido de luz {_lightTour}");
+		}
+
+		/// <summary>
+		/// One question per world. While a lab autotest is running, the script keeps driving and leaves the floor,
+		/// immunity, and hostile clear to the world that was loaded.
+		/// </summary>
+		private void EnsureWorld()
+		{
+			if (_worldKnown)
+				return;
+			if (string.IsNullOrEmpty(Main.SavePath))
+				return;
+			string save;
+			try { save = Path.GetFullPath(Main.SavePath); }
+			catch
+			{
+				_worldKnown = true;
+				_keepWorld = false;
+				return;
+			}
+			_keepWorld = AutotestDirector.WorldRun(
+				Environment.GetEnvironmentVariable("MELEE_LAB"),
+				Environment.GetEnvironmentVariable("MELEE_AUTOTEST"),
+				save);
+			_worldKnown = true;
 		}
 
 		/// <summary>True only for the lab: MELEE_LAB=1 AND the save folder is under MELEE_LAB_ROOT.</summary>
@@ -289,6 +315,7 @@ namespace MeleeTerraria.Common.Debug
 			if (p == null || !p.active)
 				return;
 
+			EnsureWorld();
 			var mp = p.GetModPlayer<MeleePlayer>();
 			ApplyLabView();
 			if (EngineConfig.Enabled)
@@ -321,7 +348,8 @@ namespace MeleeTerraria.Common.Debug
 					mp.Movement.Reset();
 					CharacterSelectSystem.Close();
 					LabScenario.ApplyConfig(Mod);   // fire tests: in-memory config of the scenario (rules are read by the next creation)
-					BuildTestFloor(p);
+					if (!_keepWorld) // at-p3-director-floor
+						BuildTestFloor(p);
 					Driving = true;
 					if (EngineConfig.Enabled)
 					{
@@ -373,13 +401,13 @@ namespace MeleeTerraria.Common.Debug
 			// sent me looking for a bug in the movement code that was not there. A take
 			// has to measure the thing it is measuring; the showcase-video skill makes
 			// the same point about restoring the world before every take.
-			if (!LabScenario.Mortal)   // fire tests with damage (mortal): the player is NOT made immune, or Terraria's Hurt would never run
+			if (!_keepWorld && !LabScenario.Mortal)   // fire tests with damage (mortal): the player is NOT made immune, or Terraria's Hurt would never run
 			{
 				p.immune = true;
 				p.immuneTime = 2;
 				p.immuneNoBlink = true;   // the take used to blink every frame: immune with blink is Terraria's i-frame flash
 			}
-			if (Main.GameUpdateCount % 30 == 0 && !LabScenario.KeepHostiles)
+			if (!_keepWorld && Main.GameUpdateCount % 30 == 0 && !LabScenario.KeepHostiles)
 				ClearHostiles(p);
 
 			Beat b = _script[_beat];
@@ -724,6 +752,8 @@ namespace MeleeTerraria.Common.Debug
 
 		public override void OnWorldLoad()
 		{
+			_worldKnown = false;
+			_keepWorld = false;
 			if (!_enabled)
 				return;
 			// Start each run from an empty trace: an oracle that answers with yesterday's

@@ -3,6 +3,7 @@ using MeleeTerraria.Common.BossRush;
 using MeleeTerraria.Common.Input;
 using MeleeTerraria.Common.Terrasmash;
 using MeleeTerraria.Common.UI.Css;
+using MeleeTerraria.Common.UI.Prompts;
 
 // g56-menu-buttons: Melee B at the VS. Mode list does not close the menus, and every hint names the physical Xbox letter
 // of the active ButtonMap. Suite menubuttons-new (run_private.py). The mutations menu-root-back, menu-hint-letters and
@@ -36,6 +37,7 @@ static class MenuButtonTests
 		Hints();
 		LayoutTable();
 		SongHints();
+		PromptLines();
 		Console.WriteLine($"MENUBUTTON TESTS {checks - failed}/{checks}, failures {failed}");
 		return failed == 0 ? 0 : 1;
 	}
@@ -285,5 +287,65 @@ static class MenuButtonTests
 		Check(bosses.Description == "Super Mario. B: song on / off (kept for when Random is off). A: sources.", "boss rush random-on names nintendo select and back");
 		bosses.Buttons = ButtonMap.Xbox;
 		Check(bosses.Description == "Super Mario. A: song on / off (kept for when Random is off). B: sources.", "boss rush songs name xbox select and back");
+	}
+
+	// button-icons: the hint lines the mod really writes (every layout) read as the controls they name, and every control has a picture in the Xbox family.
+	static PromptKey K(string word) => word switch
+	{
+		"A" => PromptKey.PadA, "B" => PromptKey.PadB, "X" => PromptKey.PadX, "Y" => PromptKey.PadY, "START" => PromptKey.PadStart, "BACK" => PromptKey.PadBack, "-" => PromptKey.PadBack,
+		"LB" => PromptKey.PadLB, "RB" => PromptKey.PadRB, "LT" => PromptKey.PadLT, "RT" => PromptKey.PadRT, "VIEW" => PromptKey.PadBack,
+		"ENTER" => PromptKey.KeyEnter, "ESC" => PromptKey.KeyEsc, "Q" => PromptKey.KeyQ, "E" => PromptKey.KeyE, "G" => PromptKey.KeyG, _ => PromptKey.None,
+	};
+
+	static string KeySequence(string line)
+	{
+		var b = new System.Text.StringBuilder();
+		foreach (PromptPart p in PromptTokenizer.Parse(line))
+			if (p.IsKey)
+				b.Append(p.Key).Append(' ');
+		return b.ToString().TrimEnd();
+	}
+
+	static string Sequence(params PromptKey[] keys) => string.Join(" ", keys);
+
+	static void PromptLines()
+	{
+		var custom = new ButtonMap { XboxA = GameCubeButton.X, XboxB = GameCubeButton.A, XboxX = GameCubeButton.B, XboxY = GameCubeButton.Y, Start = GameCubeButton.Y, RightBumper = GameCubeButton.Z };
+		foreach (var (name, map) in new[] { ("nintendo", ButtonMap.Nintendo), ("gamecube", ButtonMap.GameCube), ("xbox", ButtonMap.Xbox), ("custom", custom) })
+		{
+			string select = MenuButtonHints.Select(map), back = MenuButtonHints.Back(map), jx = MenuButtonHints.JumpX(map), jy = MenuButtonHints.JumpY(map), start = MenuButtonHints.Start(map);
+			string[] lines =
+			{
+				MenuButtonHints.ModeMenu(map), MenuButtonHints.CharacterSelect(map), MenuButtonHints.Stage(map, false), MenuButtonHints.Stage(map, true), MenuButtonHints.Stage(map, true, true),
+				MenuButtonHints.Results(map), MenuButtonHints.Anchor(map), MenuButtonHints.PressStart(map), "HOLD " + MenuButtonHints.Grab(map) + ": JOIN AS P2",
+			};
+			Check(lines.All(l => PromptTokenizer.Join(PromptTokenizer.Parse(l)) == l), name + ": every hint line reads back as itself");
+			Check(KeySequence(MenuButtonHints.ModeMenu(map)) == Sequence(PromptKey.DpadVertical, PromptKey.DpadHorizontal, K(select), PromptKey.KeyEnter, K(back), PromptKey.KeyEsc), name + ": the mode line's controls");
+			Check(KeySequence(MenuButtonHints.CharacterSelect(map)) == Sequence(K(select), K(jx), K(jy), PromptKey.KeyQ, PromptKey.KeyE, K(back), K(start)), name + ": the character line's controls");
+			Check(KeySequence(MenuButtonHints.Stage(map, false)) == Sequence(K(select), K(jx), PromptKey.PadLT, PromptKey.PadRT, K(back)), name + ": the stage line's controls");
+			Check(KeySequence(MenuButtonHints.Results(map)) == Sequence(K(select), K(back), K(start)), name + ": the results line's controls");
+			Check(KeySequence(MenuButtonHints.Anchor(map)) == Sequence(K(select), PromptKey.KeyEnter, K(back), PromptKey.KeyEsc, PromptKey.KeyG, K(MenuButtonHints.AnchorSelect(map))), name + ": the anchor line's controls");
+			Check(KeySequence(MenuButtonHints.PressStart(map)) == Sequence(K(start)), name + ": PRESS START names its button");
+			// every control of every line has a picture on an Xbox pad, except a Z (only a GameCube pad has one)
+			foreach (string line in lines)
+				foreach (PromptPart p in PromptTokenizer.Parse(line))
+					if (p.IsKey && p.Key != PromptKey.PadZ)
+						Check(PromptAtlas.TryGet(PromptFamily.Xbox, p.Key, out _), $"{name}: \"{p.Text}\" in \"{line}\" has an Xbox picture");
+		}
+		// the stage select's own controls line, with the zoom and D-pad fragments and the time of day
+		foreach (string line in new[] { StageSelectSession.Hint, StageSelectSession.HintStages, StageSelectSession.HintNoTime, StageSelectSession.HintStagesNoTime })
+		{
+			Check(PromptTokenizer.Join(PromptTokenizer.Parse(line)) == line, "stage controls line reads back as itself: " + line);
+			Check(PromptTokenizer.Parse(line).Where(p => p.IsKey).All(p => PromptAtlas.TryGet(PromptFamily.Xbox, p.Key, out _)), "every control of the stage controls line has a picture: " + line);
+		}
+		Check(KeySequence(StageSelectSession.HintNoTime).EndsWith(Sequence(PromptKey.PadLT, PromptKey.PadRT, PromptKey.StickRight, PromptKey.DpadAll, K(MenuButtonHints.Back(ButtonMap.Default)))), "the stage line ends with zoom, R-Stick, the D-pad and back: " + KeySequence(StageSelectSession.HintNoTime));
+		Check(KeySequence(StageSelectSession.Hint).Contains(Sequence(PromptKey.PadX, PromptKey.KeyV)), "the time-of-day fragment names XBOX X and V: " + KeySequence(StageSelectSession.Hint));
+		foreach (string back in new[] { "XBOX Y: BACK", "RB: BACK", "LB: BACK", "VIEW: BACK", "B: BACK" })
+			Check(KeySequence(back).Split(' ').Length == 1 && PromptTokenizer.Parse(back)[0].IsKey, "the spare back \"" + back + "\" is one control");
+		// the songs and boss lines
+		var songs = new BossRushMenu(BossRushRoster.Default);
+		Check(KeySequence(songs.Description) == Sequence(PromptKey.PadB), "a boss cell's \"B: toggle.\" is one control, its name none: " + songs.Description);
+		// the boss tabs
+		Check(KeySequence("LB < Terraria") == "PadLB" && KeySequence("Thorium > RB") == "PadRB" && KeySequence("Q < Terraria") == "KeyQ" && KeySequence("Thorium > E") == "KeyE", "the boss tabs");
 	}
 }

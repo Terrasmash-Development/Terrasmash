@@ -16,6 +16,7 @@ using Terraria.UI;
 using MeleeTerraria.Common.Configs;
 using MeleeTerraria.Common.Fighters;
 using MeleeTerraria.Common.Input;
+using MeleeTerraria.Common.UI.Prompts;
 using MeleeTerraria.Common.Modes;
 using MeleeTerraria.Common.Multiplayer;
 using MeleeTerraria.Common.Players;
@@ -94,6 +95,17 @@ namespace MeleeTerraria.Common.UI.Css
 		private static bool _menuWheelKnown;
 		private static bool _menuMouseKnown;
 		private static ulong _menuPollFlip;
+		// The Terrasmash pause menu's "Start boss fight here" (OpenBossPickerHere): the mode menu is its Boss Rush screen alone, driven
+		// by the port that opened the pause menu (its controller; the keyboard and the mouse only when that port is P1), and its Start
+		// begins the fight where the player stands (StartBossRushHere) instead of opening the character screen.
+		private static bool _menuHere;
+		/// <summary>The controller that drives the mode menu: -1 every controller (the usual menus), -2 none (the keyboard alone), else that index.</summary>
+		private static int _menuOnlyPad = -1;
+		private static bool _menuKeyboard = true;
+		private static Action _menuHereBack;
+		// controllers-screen: the mode menu's "Controllers" screen while it is up (the menu stays under it, on that row)
+		private static ControllersScreen _controllers;
+		private static long _controllersVersion;
 
 		/// <summary>The rules Custom Rules edits (the local player's; CssPlayer saves them; ModesConfig gives the defaults).</summary>
 		public static MeleeRules Rules = new();
@@ -113,6 +125,21 @@ namespace MeleeTerraria.Common.UI.Css
 
 		public static bool MenuOpen => _menu != null;
 
+		/// <summary>controllers-screen: the Controllers screen is up (it draws P1's hand itself).</summary>
+		public static bool ControllersOpen => _controllers != null;
+
+		/// <summary>controllers-screen: the character screen is up or closing (its hands are the players' own).</summary>
+		public static bool CharacterScreenOpen => Host.IsOpen;
+
+		/// <summary>controllers-screen: the mode menu's screen now (VS. Mode, Custom Rules, a song list, Boss Rush...), -1 without the menu.</summary>
+		public static int MenuScreenNow => _menu != null ? (int)_menu.Screen : -1;
+
+		/// <summary>controllers-screen: the 16:9 view the mode menus draw in (the menus' mouse hand is sized by it).</summary>
+		internal static CssView MenuViewNow() => ModeMenuView(_menuSetup ?? MeleeMatchSetup.Current);
+
+		/// <summary>controllers-screen: the canvas of the Melee screens (the converted hand pictures), for the menus' mouse hand.</summary>
+		internal static CssSpriteBatchCanvas SharedCanvas() => Canvas();
+
 		public static CssSession Session => Host.Session;
 
 		// ---------------------------------------------------------------- lifecycle
@@ -123,6 +150,16 @@ namespace MeleeTerraria.Common.UI.Css
 			Host.Log = Log;
 			if (Main.dedServ)
 				return;
+			// menu-ab: each hand's tooltips speak for its own device and controller (P1's mouse, P2's DualSense)
+			CssPainter.PortPrompt = p =>
+			{
+				int pad = p.PadIndex;
+				var map = pad >= 0 ? MenuPad.MapForPad(pad) : MenuPad.Map();
+				return new CssPainter.PortPromptInfo(map, MenuPad.ContextOfPort(p.Index, pad));
+			};
+			// controllers-screen (round 2, Sol S5): P1's hand without a controller is the mouse's: shown only while the menus' mouse hand is
+			// (the mouse moved) or the keyboard moves it; a hand with a controller always shows
+			CssPainter.HandHidden = p => p.Index == 0 && p.PadIndex < 0 && !MenuHandSystem.Policy.Visible && !Host.KeyboardMovedRecently; // css-hand-hidden
 			On_Main.CanPauseGame += PauseWhileOpen;
 			On_Main.DoUpdate_Enter_ToggleChat += NoChatWhileOpen;
 			On_Player.ToggleInv += EscapeIsBack;
@@ -170,15 +207,29 @@ namespace MeleeTerraria.Common.UI.Css
 			_menuClosing = false;
 			_backToMenu = false;
 			_menuSetup = null;
+			_menuHere = false;
+			_menuOnlyPad = -1;
+			_menuKeyboard = true;
+			_menuHereBack = null;
+			CloseControllers();
 			Host.Reset();
 			_queued = false;
 			_startPending = false;
 			_pendingAnchorPlan = null;
+			_terrarianRetry = null;
+			_terrarianRetryNotice = null;
 			Countdown.Stop();
 			CssMatchStart.ReadyStepsLeft = 0;
 			CssMatchStart.ScreenOpen = false;
-			CssMatchStart.InputLocked = false;
+			CssMatchStart.SetPadLock(false, false);
 			CssMatchStart.HudVisible = true;
+			_music?.Dispose();
+			_music = null;
+		}
+
+		/// <summary>Save and exit: the menu song stops on this thread. The screen itself stays as it is.</summary>
+		internal static void StopMusicNow()
+		{
 			_music?.Dispose();
 			_music = null;
 		}
@@ -232,9 +283,9 @@ namespace MeleeTerraria.Common.UI.Css
 				return false;
 			_queued = false;
 			_startPending = false;
-			Countdown.Stop();
+			CutCountdown();
 			CssMatchStart.ReadyStepsLeft = 0;
-			CssMatchStart.InputLocked = false;
+			CssMatchStart.SetPadLock(false, false);
 			CssMatchStart.HudVisible = true;
 			// The chat that sent /meleecss is done; the screen never shares the keyboard with it.
 			if (Main.drawingPlayerChat)
@@ -251,25 +302,30 @@ namespace MeleeTerraria.Common.UI.Css
 				                            () => ModContent.GetInstance<EngineConfig>()?.GetButtonMap() ?? ButtonMap.Default);
 			}
 
-			string saved = player.GetModPlayer<MeleePlayer>().EngineFighter;
+			MeleePlayer melee = player.GetModPlayer<MeleePlayer>();
+			string saved = melee.EngineFighter;
+			// The mode the screen shows is the one of the match in progress (Terrasmash by default; the key-G anchor
+			// outside a match counts as STOCK).
+			TerrasmashMode rules = mode ?? (TerrasmashSystem.Plan != null ? TerrasmashSystem.Mode
+				: MeleeModes.AnchorActive ? TerrasmashMode.Stock : TerrasmashModes.Default);
 			var cells = new int[CssSession.PortCount];
 			PortBinding[] ports = setup.Ports;
 			for (int i = 0; i < cells.Length; i++)
 			{
 				cells[i] = -1;
 				if (i == 0)
-					cells[i] = FighterPicked ? CssGrid.IndexOfRoster(saved) : -1;
+				{
+					// terrarian-p1: a character saved as the Terrarian opens on the Terrarian while the mode allows it (a fresh process
+					// included: the selection is saved with the player), else on the last fighter picked here.
+					int portrait = FighterPicked ? CssGrid.IndexOfRoster(saved) : -1;
+					cells[i] = TerrarianPick.OpenCell(melee.TerrarianSelected, FighterPicked, portrait, rules, Configs.ExperimentalConfig.Instance?.TerrarianPvpEnabled == true);
+				}
 				else if (ports[i].CharKind >= 0)
 				{
 					int r = MeleeRoster.IndexOfCss(ports[i].CharKind);
 					cells[i] = r >= 0 ? CssGrid.IndexOfRoster(MeleeRoster.All[r].Name) : -1;
 				}
 			}
-
-			// The mode the screen shows is the one of the match in progress (TERRASMASH! by default; the key-G anchor
-			// outside a match counts as STOCK).
-			TerrasmashMode rules = mode ?? (TerrasmashSystem.Plan != null ? TerrasmashSystem.Mode
-				: MeleeModes.AnchorActive ? TerrasmashMode.Stock : TerrasmashModes.Default);
 			if (resume != null)
 			{
 				// Back from the stage select: nothing of that Start reached the setup or the saved fighter yet (HandOver
@@ -282,11 +338,18 @@ namespace MeleeTerraria.Common.UI.Css
 			}
 
 			Host.Map = ButtonMapNow();
+			Host.PadMap = MenuPad.MapForPad;
+			Host.SlotJoin = ControllerSlotsSystem.CssJoin;   // controllers-screen: joins by the Controllers screen's slot order once the player set them
+			Host.SlotJoinUnassigned = ControllerSlotsSystem.CssJoinUnassigned;   // dual reader (Sol S2): a present controller that does not play joins through the slots too
+			Host.SlotsVersion = () => MeleeMatchSetup.Slots?.Version ?? 0;
 			Host.PreferredPad = MeleeControls.PreferredControllerIndex;
 			ApplyKeyboardFighter();
 			Host.View = View(setup, global::MeleeTerraria.Common.Camera.ViewportMath.ForcesWidescreen(rules));
 			// Back from the stage select: the costumes and team battle of that Start come back too (verification B.1).
+			Host.TerrarianPvp = Configs.ExperimentalConfig.Instance?.TerrarianPvpEnabled == true;
 			Host.Open(setup, local, cells, rules, ReadRaw(), resume);
+			Host.Session.SavePvp = SaveTerrarianPvp;
+			Host.Session.HitBridgeOff = Combat.HitBridgeConfig.Instance?.EnableHitBridge != true;
 			// The numbers of Custom Rules (the player's saved rules): the marquee shows them, the plan carries them, and
 			// TerrasmashSystem.Begin hands them to the engine and the HUD for that match only.
 			var mc = ModContent.GetInstance<ModesConfig>();
@@ -309,7 +372,8 @@ namespace MeleeTerraria.Common.UI.Css
 			return true;
 		}
 
-		private static ButtonMap ButtonMapNow() => ModContent.GetInstance<EngineConfig>()?.GetButtonMap() ?? ButtonMap.Default;
+		/// <summary>menu-ab: the MENUS' map (accept = the printed A of the controller in use), not the fight's layout.</summary>
+		private static ButtonMap ButtonMapNow() => MenuPad.Map();
 
 		/// <summary>The keyboard and mouse of this frame. Focus is the window's; the chat cannot be open with the screen.</summary>
 		private static CssRawInput ReadRaw()
@@ -520,10 +584,28 @@ namespace MeleeTerraria.Common.UI.Css
 			}
 		}
 
+		private static bool SaveTerrarianPvp(bool on)
+		{
+			var cfg = Configs.ExperimentalConfig.Instance;
+			if (cfg == null || on && Combat.HitBridgeConfig.Instance?.EnableHitBridge != true) return false;
+			try
+			{
+				var copy = (Configs.ExperimentalConfig)Terraria.ModLoader.Config.ConfigManager.GeneratePopulatedClone(cfg);
+				copy.TerrarianPvpEnabled = on;
+				cfg.SaveChanges(copy, (text, _) => Log(text.ToString()), silent: true, broadcast: false);
+				return cfg.TerrarianPvpEnabled;
+			}
+			catch (Exception ex) { Log("Cannot save Terrarian PvP: " + ex.Message); return !on && cfg.TerrarianPvpEnabled; }
+		}
+
 		private static void StepScreen()
 		{
 			ApplyKeyboardFighter();
 			Host.Map = ButtonMapNow();
+			Host.PadMap = MenuPad.MapForPad;
+			Host.SlotJoin = ControllerSlotsSystem.CssJoin;   // controllers-screen: joins by the Controllers screen's slot order once the player set them
+			Host.SlotJoinUnassigned = ControllerSlotsSystem.CssJoinUnassigned;   // dual reader (Sol S2): a present controller that does not play joins through the slots too
+			Host.SlotsVersion = () => MeleeMatchSetup.Slots?.Version ?? 0;
 			Host.PreferredPad = MeleeControls.PreferredControllerIndex;
 			Host.View = View(Host.Setup, ScreenIsBossRush());
 			if (Main.drawingPlayerChat)
@@ -654,21 +736,44 @@ namespace MeleeTerraria.Common.UI.Css
 		private static void OnBack()
 		{
 			_startPending = false;
+			if (AnchorFlowSystem.Flow.BackLeavesScreens)
+			{
+				// the pause menu's "Back to character selection": BACK leaves the screens and the snapshot is put back (AnchorFlow.BackLeavesScreens)
+				_backToMenu = false;
+				Log("BACK: the pause menu's character screen closes (once the buttons are released); nothing was started, so what the screen changed is put back");
+				return;
+			}
 			_backToMenu = true;
 			Log("BACK: the screen closes (once the buttons are released) and the mode menu comes back, as Melee returns to its VS menu");
 		}
 
 		/// <summary>
-		/// Start. TERRASMASH! (the whole world is the arena): everything is handed over now, the world still paused, and
+		/// Start. Terrasmash (the whole world is the arena): everything is handed over now, the world still paused, and
 		/// the countdown begins at the close. An original mode (STOCK, TIME, STAMINA): the plan waits for the stage select,
 		/// which opens at the close and asks where the arena goes (docs/TERRASMASH_MODES.md); the hand-over and the
 		/// countdown follow its confirm, and its Back reopens this screen.
 		/// </summary>
 		private static void OnStarted(CssSession s)
 		{
-			_music?.FadeOut(30);
 			List<CssParticipant> plan = CssStart.Plan(s);
 			TerrasmashMatchPlan matchPlan = CssStart.PlanOf(s);
+			if (TerrarianStart.IsHost(matchPlan) && matchPlan.Mode == TerrasmashMode.Terrasmash)
+			{
+				StartTerrarian(s, plan, matchPlan);
+				return;
+			}
+			// S20-H2: this Start takes P1 back from the Terrarian. While Terraria keeps him (MeleePlayer.PickWaits) nothing would step the
+			// partners, so it is refused before anything is published, and the screen opens again with the same picks, as below.
+			if (Main.LocalPlayer.GetModPlayer<MeleePlayer>().PickWaits) // fp-start
+			{
+				_startPending = false;
+				_terrarianRetry = matchPlan;
+				_terrarianRetryNotice = "P1 MUST BE ALIVE AND FREE TO CHANGE FIGHTER";
+				PlayMenuSound(3);
+				Log("the Start was refused before anything changed: the Terrarian is down, in Shimmer or in the tongue, next to partners");
+				return;
+			}
+			_music?.FadeOut(30);
 			if (s.Rules == TerrasmashMode.BossRush)
 			{
 				// g16: the menu's choice; without one (the screen opened by itself in this mode), the player's remembered choice and rules.
@@ -696,6 +801,134 @@ namespace MeleeTerraria.Common.UI.Css
 		}
 
 		private static TerrasmashMatchPlan _pendingAnchorPlan;
+
+		/// <summary>terrarian-p1: a Terrarian start that did not go through: the screen comes back with its picks when it closes, and says why.</summary>
+		private static TerrasmashMatchPlan _terrarianRetry;
+		private static string _terrarianRetryNotice;
+
+		/// <summary>
+		/// terrarian-p1: Start with P1 on the Terrarian (Terrasmash or PvP Stock: TerrarianPick). The transaction is
+		/// <see cref="TerrarianStart.Run"/>: checks first, the partners created before anything is published, a failure that gives the
+		/// previous state back, and only then the publication (<see cref="TerrarianHost.Publish"/>: the plan, P1 as the Terrarian, the
+		/// match setup) and here the screen's last plan, "a fighter was picked" and the countdown at the close. A start that does not go
+		/// through publishes none of that: the screen closes (its buttons are still held) and opens again with the same picks and the
+		/// reason on its rules line. No re-creation request is raised: a Terrarian start never creates P1's fighter.
+		/// </summary>
+		private static void StartTerrarian(CssSession s, List<CssParticipant> plan, TerrasmashMatchPlan matchPlan)
+		{
+			Log($"START by P{s.StartedBy + 1}: {string.Join("; ", plan)}; mode {TerrasmashModes.Name(s.Rules)}; P1 is the Terrarian");
+			// Round 7 (Astra reviews 5 and 6): every human player is linked to the DEVICE he used on this screen (MeleeGamepads.ConfirmableDevice:
+			// used since it became that device), not to an index: an index whose device changed since is never linked.
+			PadStartLinks links = PadStartLinks.Of(matchPlan);
+			for (int p = 0; p < TerrasmashMatchPlan.PortCount; p++)
+				if (links.Plays[p])
+					Log($"P{p + 1}'s controller: " + (links.Indices[p] < 0 ? "none (the keyboard)"
+						: links.Devices[p] == 0 ? $"none linked (controller {links.Indices[p]} was not used since it became that device); LB + RB held on it in the match links it"
+						: $"controller {links.Indices[p]}: {MeleeGamepads.IdentityOf(links.Indices[p])}, device #{links.Devices[p]}"));
+			TerrarianStartOutcome outcome = TerrarianStart.Run(new TerrarianHost(Host, links), matchPlan, out string notice, out string detail);
+			if (outcome != TerrarianStartOutcome.Started)
+			{
+				_startPending = false;
+				_terrarianRetry = matchPlan;
+				_terrarianRetryNotice = notice;
+				PlayMenuSound(3);
+				Log((outcome == TerrarianStartOutcome.Refused ? "the Terrarian start was refused before anything changed: "
+					: "the Terrarian start failed; its plan was not published: ") + detail + "; the screen opens again with the same picks");
+				return;
+			}
+			_music?.FadeOut(30);
+			CssMatchStart.LastPlan = plan;
+			CssMatchStart.LastMatchPlan = matchPlan;
+			CssMatchStart.Rules = s.Rules;
+			FighterPicked = true;
+			_startPending = true;
+			Log("START published: " + detail);
+			AnchorFlowSystem.Commit("Terrasmash Start: P1 plays the Terrarian");
+		}
+
+		/// <summary>terrarian-p1 round 7: each human player's device at the Start (PadLinks.Confirm), taken from the plan's controllers.</summary>
+		private sealed class PadStartLinks
+		{
+			public readonly long[] Devices = new long[TerrasmashMatchPlan.PortCount];
+			public readonly int[] Indices = { -1, -1, -1, -1 };
+			public readonly bool[] Plays = new bool[TerrasmashMatchPlan.PortCount], WithController = new bool[TerrasmashMatchPlan.PortCount];
+
+			public static PadStartLinks Of(TerrasmashMatchPlan plan)
+			{
+				var links = new PadStartLinks();
+				for (int p = 0; plan != null && p < TerrasmashMatchPlan.PortCount; p++)
+				{
+					links.Plays[p] = plan.Kinds[p] == PortKind.Human && (p == 0 ? plan.Port0IsTerrarian : plan.CharKinds[p] >= 0);
+					links.Indices[p] = links.Plays[p] ? plan.PadOf[p] : -1;
+					links.WithController[p] = links.Plays[p] && links.Indices[p] >= 0;
+					links.Devices[p] = links.WithController[p] ? MeleeGamepads.ConfirmableDevice(links.Indices[p]) : 0;
+				}
+				return links;
+			}
+		}
+
+		/// <summary>terrarian-p1: the game's side of <see cref="TerrarianStart"/> (the engine, the world, the publication).</summary>
+		private sealed class TerrarianHost : ITerrarianStartHost
+		{
+			private readonly CssHost _host;
+			private readonly Player _player;
+			private readonly PadStartLinks _links;
+			private readonly bool _confirmedStock;
+
+			public TerrarianHost(CssHost host, PadStartLinks links, bool confirmedStock = false)
+			{
+				_confirmedStock = confirmedStock;
+				_host = host;
+				_player = Main.LocalPlayer;
+				_links = links;
+			}
+
+			private MeleePlayer Melee => _player?.GetModPlayer<MeleePlayer>();
+
+			public string PlayerProblem()
+				=> _player == null || !_player.active ? "the local player is gone"
+				 : _player.dead ? "the local player is dead"
+				 : Main.netMode != NetmodeID.SinglePlayer ? "not single player" : null;
+
+			public bool ArenaLive => !_confirmedStock && (TerrasmashModes.Arena(TerrasmashSystem.Mode) == ArenaKind.MapAnchor || MeleeModes.AnchorActive);
+
+			/// <summary>Read once by TerrarianStart.Run, before the prepare: the engine also keeps a copy of the match that is up (H3).</summary>
+			public TerrarianStartBefore Before => global::MeleeTerraria.Common.Engine.EngineDriver.CaptureTerrarianBefore(Melee?.TerrarianSelected == true);
+
+			public string PrepareEngine(out string detail)
+				=> global::MeleeTerraria.Common.Engine.EngineDriver.PrepareTerrarianPartners(_player, out detail);
+
+			public PartnerCreation CreatePartners(TerrasmashMatchPlan plan, out string detail)
+				=> global::MeleeTerraria.Common.Engine.EngineDriver.CreateTerrarianPartners(_player, plan, out detail);
+
+			public int MissingPartners(TerrasmashMatchPlan plan)
+				=> global::MeleeTerraria.Common.Engine.EngineDriver.MissingTerrarianPartners(plan);
+
+			public bool DetachLocal() => global::MeleeTerraria.Common.Engine.EngineDriver.DetachLocal(_confirmedStock || Configs.ExperimentalConfig.Instance?.TerrarianPvpEnabled == true);
+
+			public string DropFailedCreation(TerrarianStartBefore before, string why, bool touched)
+				=> global::MeleeTerraria.Common.Engine.EngineDriver.DropFailedTerrarianPartners(_player, before, why, touched);
+
+			/// <summary>The plan begins (TerrasmashSystem.Begin: no arena is up with partners), P1 becomes the Terrarian, the setup learns the ports.</summary>
+			public void Publish(TerrasmashMatchPlan plan, bool partners)
+			{
+				global::MeleeTerraria.Common.Engine.EngineDriver.ForgetTerrarianUndo();
+				TerrasmashSystem.Begin(plan);
+				global::MeleeTerraria.Common.Engine.LocalPads.Links.Confirm(_links.Devices, _links.Indices, _links.Plays, _links.WithController);   // the devices, with the plan
+				Melee?.BecomeCssTerrarian(partners);
+				IMeleeMatchSetup setup = _host.Setup ?? MeleeMatchSetup.Current;
+				if (setup != null && !_host.SetupIsLocal)
+					for (int i = 0; i < TerrasmashMatchPlan.PortCount; i++)
+					{
+						setup.SetPortKind(i, plan.Kinds[i]);
+						// P1 has no Melee fighter: the setup's port 0 keeps its controller and gets no CharacterKind.
+						setup.SetFighter(i, i == 0 ? -1 : plan.CharKinds[i], plan.Costumes[i]);
+						if (plan.Kinds[i] == PortKind.Cpu)
+							setup.SetCpuLevel(i, plan.CpuLevels[i]);
+					}
+				CssMatchStart.RaiseRulesChosen(plan.Mode);
+			}
+		}
 
 		/// <summary>The fighters go to the match setup (RequestStart) or, when no starter takes them, to the select panel's route; then one re-creation.</summary>
 		private static void HandOver(TerrasmashMatchPlan matchPlan, List<CssParticipant> plan)
@@ -761,10 +994,125 @@ namespace MeleeTerraria.Common.UI.Css
 		private static void OnStageConfirmed(TerrasmashMatchPlan matchPlan)
 		{
 			CssMatchStart.LastMatchPlan = matchPlan;
+			if (TerrarianStart.IsHost(matchPlan))
+			{
+				string notice = "Stock requires PvP, the hit bridge, an arena and a rival.";
+				string detail = null;
+				if (!TerrarianStock.CanStart(matchPlan, out string cannot) ||
+					TerrarianStart.Run(new TerrarianHost(Host, PadStartLinks.Of(matchPlan), confirmedStock: true),
+						matchPlan, out notice, out detail) != TerrarianStartOutcome.Started)
+				{
+					Log("Stock start refused: " + (cannot ?? detail)); // oo8-why
+					TerrarianStock.CancelStart();
+					if (Open("Stock start failed", matchPlan)) Host.Session.Say(notice);
+					else Main.NewText(notice);
+					return;
+				}
+				TerrarianStock.Start(matchPlan);
+				BeginCountdown();
+				AnchorFlowSystem.Commit("Terrarian Stock");
+				return;
+			}
 			TerrasmashSystem.Begin(matchPlan);
 			HandOver(matchPlan, CssMatchStart.LastPlan as List<CssParticipant> ?? new List<CssParticipant>(CssMatchStart.LastPlan));
 			BeginCountdown();
 			AnchorFlowSystem.Commit($"{TerrasmashModes.Name(matchPlan.Mode)} arena confirmed");
+		}
+
+		/// <summary>
+		/// The pause menu's "Start boss fight here" outside Terrasmash (Stock, Time, Stamina, Boss Rush; in Terrasmash the bosses are only
+		/// summoned, BossHere), after its picker's Start: a Boss Rush match with the match's players, the picked bosses and rules, on the
+		/// arena that is up (its anchor and whatever floor stands under the players stay), then the same start as a confirmed stage
+		/// (OnStageConfirmed: the plan, the hand-over, Ready / GO). Grok review: the participants and the plan are worked out BEFORE
+		/// anything ends, so a fight with nobody to hand over is left as it was, and the Final Destination under the players is never
+		/// removed (the old order ended the fight, which took the floor away and moved the player, and only then looked for people).
+		/// </summary>
+		private static void StartBossRushHere(global::MeleeTerraria.Common.BossRush.BossRushPlan run)
+		{
+			Player p = Main.LocalPlayer;
+			if (run == null || p == null || !p.active || p.dead)
+			{
+				Log("boss fight here: nothing started (" + (run == null ? "no boss choice" : "the player is gone or dead") + ")");
+				return;
+			}
+			string refusal = global::MeleeTerraria.Common.Modes.MatchEnvironmentSystem.StartRefusal();
+			if (refusal != null)
+			{
+				Log("boss fight here: nothing started (" + refusal + ")");
+				PlayMenuSound(3);
+				return;
+			}
+			TerrasmashMatchPlan source = TerrasmashSystem.Plan ?? CssMatchStart.LastMatchPlan;
+			// terrarian-p1: the Boss Rush referee and its lives need a local fighter; the Terrarian is not in Boss Rush in this phase. Refused
+			// before anything ends, so the fight in progress goes on.
+			if ((source != null && source.Port0IsTerrarian) || p.GetModPlayer<MeleePlayer>().TerrarianSelected) // tp1-boss-here
+			{
+				Log("boss fight here: nothing started (P1 is the Terrarian, who does not play Boss Rush yet); the fight in progress goes on");
+				PlayMenuSound(3);
+				return;
+			}
+			IReadOnlyList<CssParticipant> lastPeople = CssMatchStart.LastPlan;
+			var feet = new Vector2(p.position.X + p.width * 0.5f, p.position.Y + p.height);
+			int tx = (int)Math.Floor(feet.X / 16f), ty = (int)Math.Floor((feet.Y + 1f) / 16f);
+			// the arena that is up stays: its anchor tile and stage, no Final Destination built or removed
+			bool keepArena = MeleeModes.AnchorActive && source != null && source.HasAnchor;
+			string saved = p.GetModPlayer<MeleePlayer>().EngineFighter;
+			int localKind = -1, localCell = -1;
+			if (!string.IsNullOrEmpty(saved))
+			{
+				localKind = MeleeRoster.ByName(saved).Css;
+				localCell = CssGrid.IndexOfRoster(saved);
+			}
+			TerrasmashMatchPlan plan = TerrasmashMatchPlan.BossRushHere(source, run, tx, ty, localKind, localCell, keepArena);
+			plan.FriendlyFire = Rules.FriendlyFire;   // as the Boss Rush character screen: the saved Custom Rules, not the match before
+			List<CssParticipant> people = ParticipantsHere(plan, lastPeople, saved);
+			if (!BossFightHere.MayEndFight(people.Count))
+			{
+				Log("boss fight here: nothing started (no fighter to hand over); the fight in progress goes on");
+				PlayMenuSound(3);
+				return;
+			}
+			string ended = keepArena
+				? TerrasmashSystem.EndMatchKeepingArena("a boss fight starts on the arena")
+				: AnchorFlowSystem.EndFightNow("a boss fight starts where the player stands");
+			CssMatchStart.LastPlan = people;
+			CssMatchStart.LastMatchPlan = plan;
+			CssMatchStart.Rules = TerrasmashMode.BossRush;
+			Log($"boss fight here: {run}; {(keepArena ? $"the arena stays (anchor tile ({plan.AnchorTileX}, {plan.AnchorTileY}))" : $"anchor at the feet, tile ({tx}, {ty})")}; " +
+			    $"players {string.Join("; ", people)}; the fight before: {ended}");
+			if (!keepArena)
+				MeleeModes.PlaceAnchor(feet);
+			OnStageConfirmed(plan);
+		}
+
+		/// <summary>
+		/// The fighters of a boss fight here: each Human port of <paramref name="plan"/> with a fighter, as the last Start handed it over
+		/// when it was there (its roster name keeps Sheik), else built from the plan; P1 from the saved fighter when nothing else names one.
+		/// </summary>
+		private static List<CssParticipant> ParticipantsHere(TerrasmashMatchPlan plan, IReadOnlyList<CssParticipant> last, string saved)
+		{
+			var list = new List<CssParticipant>();
+			for (int i = 0; i < TerrasmashMatchPlan.PortCount; i++)
+			{
+				if (plan.Kinds[i] != PortKind.Human || plan.CharKinds[i] < 0)
+					continue;
+				CssParticipant? before = null;
+				if (last != null)
+					foreach (CssParticipant x in last)
+						if (x.Port == i && x.Kind == PortKind.Human && x.Roster != null && x.CharKind == plan.CharKinds[i])
+							before = x;
+				if (before.HasValue)
+				{
+					list.Add(before.Value);
+					continue;
+				}
+				int r = MeleeRoster.IndexOfCss(plan.CharKinds[i]);
+				string roster = r >= 0 ? MeleeRoster.All[r].Name : i == 0 ? saved : null;
+				if (string.IsNullOrEmpty(roster))
+					continue;
+				list.Add(new CssParticipant(i, PortKind.Human, plan.Cells[i], roster, plan.CharKinds[i], 0, plan.Costumes[i]));
+			}
+			return list;
 		}
 
 		/// <summary>The stage select went back: the character select opens again with the same mode, doors and picks (its plan).</summary>
@@ -784,6 +1132,18 @@ namespace MeleeTerraria.Common.UI.Css
 				_backToMenu = false;
 				if (!OpenMenu("character screen back"))
 					Log("the mode menu could not reopen after BACK: the world goes on with the fighter it had");
+				return;
+			}
+			if (_terrarianRetry != null)
+			{
+				TerrasmashMatchPlan retry = _terrarianRetry;
+				string notice = _terrarianRetryNotice;
+				_terrarianRetry = null;
+				_terrarianRetryNotice = null;
+				if (Open("the Terrarian start did not go through", retry, retry.Mode))
+					Host.Session?.Say(notice);
+				else
+					Log("the character select could not reopen after the Terrarian start: the world goes on as it was");
 				return;
 			}
 			if (_pendingAnchorPlan != null)
@@ -808,7 +1168,15 @@ namespace MeleeTerraria.Common.UI.Css
 			BeginCountdown();
 		}
 
-		/// <summary>Melee's "Ready" / "GO!" (once, at the match start: never at a TERRASMASH! respawn), input locked until GO.</summary>
+		/// <summary>A screen opens over the countdown: the match it was starting goes on when the screen closes, so GO's clock starts now
+		/// (it counts no frame while the screen holds the world). A new Start arms it again.</summary>
+		private static void CutCountdown()
+		{
+			if (Countdown.Cut())
+				TerrasmashSystem.StartClock(); // oo1-clock
+		}
+
+		/// <summary>Melee's "Ready" / "GO!" (once, at the match start: never at a Terrasmash respawn), input locked until GO.</summary>
 		private static void BeginCountdown()
 		{
 			if (CssConfig.Get?.MatchStartCountdown != false)
@@ -816,7 +1184,7 @@ namespace MeleeTerraria.Common.UI.Css
 				Countdown.Start();
 				global::MeleeTerraria.Common.Engine.EngineDriver.Session?.DisarmStartLock();
 				CssMatchStart.HudVisible = false;
-				CssMatchStart.InputLocked = true;
+				CssMatchStart.SetPadLock(Countdown.InputLocked, global::MeleeTerraria.Common.Engine.EngineDriver.StartLockArmed);
 				CssMatchStart.ReadyStepsLeft = Countdown.ReadyFrames + 1;   // the first Step (this tick or the next) sets it right
 			}
 			else
@@ -854,7 +1222,7 @@ namespace MeleeTerraria.Common.UI.Css
 			bool was = Countdown.Running;
 			Countdown.Stop();
 			CssMatchStart.ReadyStepsLeft = 0;
-			CssMatchStart.InputLocked = false;
+			CssMatchStart.SetPadLock(false, false);
 			CssMatchStart.HudVisible = true;
 			return was;
 		}
@@ -869,7 +1237,7 @@ namespace MeleeTerraria.Common.UI.Css
 			// docs/ENGINE_READY_INPUT.md: Ready's steps left until GO (this tick's included); with the engine's own start lock
 			// armed the real pads go through (Melee keeps the last pad seen while the input is off), else neutral pads.
 			CssMatchStart.ReadyStepsLeft = Countdown.Phase == CountdownPhase.Ready ? Math.Max(1, Countdown.ReadyFrames - Countdown.PhaseFrame) : 0;
-			CssMatchStart.InputLocked = Countdown.InputLocked && !global::MeleeTerraria.Common.Engine.EngineDriver.StartLockArmed;
+			CssMatchStart.SetPadLock(Countdown.InputLocked, global::MeleeTerraria.Common.Engine.EngineDriver.StartLockArmed);
 			if ((cue & CountdownCue.StartVoice) != 0)
 				PlaySound(CssCountdown.StartVoice, 0);
 			if ((cue & CountdownCue.InputOn) != 0)
@@ -923,11 +1291,14 @@ namespace MeleeTerraria.Common.UI.Css
 			return _canvas ??= new CssSpriteBatchCanvas(Main.spriteBatch, Main.graphics.GraphicsDevice, _assets, new CssTerrariaFont());
 		}
 
+		private static Player _terrarianHead;
+
 		private static bool DrawScreen()
 		{
 			CssSession s = Host.Session;
 			if (s == null)
 				return true;
+			CssPainter.PaintTerrarianHead = DrawTerrarianHead;
 			try
 			{
 				PresentationParameters pp = Main.graphics.GraphicsDevice.PresentationParameters;
@@ -939,7 +1310,33 @@ namespace MeleeTerraria.Common.UI.Css
 				Log("drawing failed: " + e);
 				_canvas?.Unclip();
 			}
+			finally
+			{
+				CssPainter.PaintTerrarianHead = null;
+			}
 			return true;
+		}
+
+		/// <summary>
+		/// terrarian-p1: the loaded character's head in the Terrarian cell (its look only: a copy of the visuals, the helmet slot hidden,
+		/// like the old select panel's Terrarian button). Never the live player object.
+		/// </summary>
+		private static void DrawTerrarianHead(float x, float y, float w, float h)
+		{
+			try
+			{
+				Player live = Main.LocalPlayer;
+				if (live == null)
+					return;
+				_terrarianHead ??= new Player();
+				_terrarianHead.CopyVisuals(live);
+				_terrarianHead.head = -1;
+				Main.PlayerRenderer.DrawPlayerHead(Main.Camera, _terrarianHead, new Vector2(x + w * 0.5f, y + h * 0.42f));
+			}
+			catch (Exception e)
+			{
+				Log("terrarian head: " + e.Message);
+			}
 		}
 
 		private static bool DrawCountdown()
@@ -980,9 +1377,20 @@ namespace MeleeTerraria.Common.UI.Css
 		{
 			if (_menu != null)
 			{
-				// The mode menu: Escape is B (one level back; at the VS. Mode list it does nothing).
+				// The mode menu: Escape is B (one level back; at the VS. Mode list it does nothing). On the Controllers screen it is P1's back.
 				if (!_menuClosing && !FromGamepad("Inventory"))
-					MenuBackOut();
+				{
+					if (_controllers != null)
+					{
+						if (ControllerMapping.Back())
+							return;
+						_controllers.Back();
+						foreach (int snd in _controllers.Sounds)
+							PlayMenuSound(snd);
+					}
+					else
+						MenuBackOut();
+				}
 				return;
 			}
 			if (!Host.IsOpen || Host.Session == null)
@@ -1043,7 +1451,28 @@ namespace MeleeTerraria.Common.UI.Css
 		}
 
 		/// <summary>Opens Melee's mode menu (VS. Mode's list with TERRASMASH first). False when it cannot.</summary>
-		public static bool OpenMenu(string reason)
+		public static bool OpenMenu(string reason) => OpenMenuCore(reason, null);
+
+		/// <summary>
+		/// The Terrasmash pause menu's "Start boss fight here": the Boss Rush screen of the mode menu alone (the same session, painter
+		/// and saved choice), driven by controller <paramref name="pad"/> only (-1: no controller, the keyboard and the mouse alone)
+		/// and, when <paramref name="keyboard"/>, the keyboard and the mouse. Its Start begins the fight where the player stands with the match's
+		/// players (no character screen, no stage select); B or Escape on its main page calls <paramref name="onBack"/> once the buttons
+		/// are released. False when it cannot open (another Melee screen is up, not single player).
+		/// </summary>
+		public static bool OpenBossPickerHere(string reason, int pad, bool keyboard, Action onBack)
+		{
+			if (!OpenMenuCore(reason, true))
+				return false;
+			_menuHere = true;
+			_menu.BossRush.SpawnOnly = BossFightHere.KindFor(TerrasmashSystem.Mode) == BossHereKind.SpawnOnly;   // Terrasmash: Start only summons them
+			_menuOnlyPad = pad >= 0 ? pad : -2;
+			_menuKeyboard = keyboard || pad < 0;
+			_menuHereBack = onBack;
+			return true;
+		}
+
+		private static bool OpenMenuCore(string reason, bool? bossOnly)
 		{
 			if (Main.dedServ || Main.gameMenu || Main.netMode != NetmodeID.SinglePlayer || Host.IsOpen || _menu != null)
 				return false;
@@ -1052,9 +1481,9 @@ namespace MeleeTerraria.Common.UI.Css
 				return false;
 			_queued = false;
 			_startPending = false;
-			Countdown.Stop();
+			CutCountdown();
 			CssMatchStart.ReadyStepsLeft = 0;
-			CssMatchStart.InputLocked = false;
+			CssMatchStart.SetPadLock(false, false);
 			CssMatchStart.HudVisible = true;
 			if (Main.drawingPlayerChat)
 				Main.drawingPlayerChat = false;
@@ -1072,7 +1501,13 @@ namespace MeleeTerraria.Common.UI.Css
 				global::MeleeTerraria.Common.BossRush.BossRushSystem.ModsWarning,
 				global::MeleeTerraria.Common.BossRush.BossRushSystem.BossChecklistTip,   // v2.3: null when Boss Checklist is loaded
 				FightMusicSystem.SmashSongsOnDisc()));   // hotfix-bossrush (item 4): Boss Rush Rules > Songs lists the disc's songs
-			_menu.RequireModeChoice = AnchorFlowSystem.Flow.Origin == AnchorFlowOrigin.StartMenu;
+			_menu.RequireModeChoice = AnchorFlowSystem.Flow.Origin == AnchorFlowOrigin.StartMenu || AnchorFlowSystem.Flow.Origin == AnchorFlowOrigin.PauseMenu;
+			if (bossOnly == true)
+				_menu.OpenBossOnly();
+			_menuHere = false;
+			_menuOnlyPad = -1;
+			_menuKeyboard = true;
+			_menuHereBack = null;
 			_menuClosing = false;
 			_menuClosingFrames = 0;
 			_menuPicked = null;
@@ -1082,7 +1517,8 @@ namespace MeleeTerraria.Common.UI.Css
 			BeginAssets();
 			CompleteAssets();
 			StartMusic(force: false);
-			Log($"mode menu opened ({reason}): rules {(Rules.StockMode ? "stock" : "time")} {Rules.Stocks} stocks {Rules.TimeLimitMinutes} min; cursor {MenuTopCursor}");
+			Log(bossOnly == true ? $"boss picker opened ({reason}): Boss Rush's screen alone; its Start fights where the player stands"
+				: $"mode menu opened ({reason}): rules {(Rules.StockMode ? "stock" : "time")} {Rules.Stocks} stocks {Rules.TimeLimitMinutes} min; cursor {MenuTopCursor}");
 			return true;
 		}
 
@@ -1090,6 +1526,8 @@ namespace MeleeTerraria.Common.UI.Css
 		private static MenuInput ReadMenuInput()
 		{
 			CssRawInput raw = ReadRaw();
+			if (!_menuKeyboard)
+				raw = new CssRawInput { Focus = raw.Focus };   // the boss picker of P2-P4: their controller only (not P1's mouse position, click or wheel either)
 			var input = new MenuInput { Focus = raw.Focus };
 			int wheelNow = raw.MouseWheel, wheelWas = _menuWheel;
 			bool wheelKnown = _menuWheelKnown;
@@ -1123,24 +1561,12 @@ namespace MeleeTerraria.Common.UI.Css
 			_menuMouseKnown = true;
 			_menuPollFlip ^= 1;
 			MeleeGamepads.Poll(CssHost.PollKeyBase + 6 + _menuPollFlip);
-			ButtonMap map = ButtonMapNow();
 			for (int k = 0; k < MeleeGamepads.MaxPads; k++)
 			{
-				if (!MeleeGamepads.IsConnected(k))
+				if (!MeleeGamepads.IsConnected(k) || _menuOnlyPad != -1 && k != _menuOnlyPad)
 					continue;
-				MeleePad pad = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k), map);
-				input.Up |= pad.StickY > 40 || (pad.Buttons & PadButton.DPadUp) != 0;
-				input.Down |= pad.StickY < -40 || (pad.Buttons & PadButton.DPadDown) != 0;
-				input.Left |= pad.StickX < -40 || (pad.Buttons & PadButton.DPadLeft) != 0;
-				input.Right |= pad.StickX > 40 || (pad.Buttons & PadButton.DPadRight) != 0;
-				input.Confirm |= (pad.Buttons & (PadButton.A | PadButton.Start)) != 0;
-				input.Cancel |= (pad.Buttons & PadButton.B) != 0;
-				// br-music-font: LB / RB as the controller itself reports them (not through the player's Melee button map): the boss tabs
-				GamepadSample sample = MeleeGamepads.Get(k);
-				input.TabPrev |= sample.Held(GamepadButtons.LeftShoulder);
-				input.TabNext |= sample.Held(GamepadButtons.RightShoulder);
-				input.PadActive |= pad.StickX < -40 || pad.StickX > 40 || pad.StickY < -40 || pad.StickY > 40 || pad.Buttons != 0
-				                   || sample.Held(GamepadButtons.LeftShoulder) || sample.Held(GamepadButtons.RightShoulder);
+				// menu-ab: through that controller's MENU map (accept = its printed A, back = its printed B), the one place the mode menu and the boss picker read a pad
+				input.AddPad(MeleeGamepads.Get(k), MenuPad.MapForPad(k));
 			}
 			return input;
 		}
@@ -1161,12 +1587,118 @@ namespace MeleeTerraria.Common.UI.Css
 					EndMenu();
 				return;
 			}
+			if (_controllers != null)
+			{
+				StepControllers(input);
+				return;
+			}
 			_menu.BossRush.Buttons = ButtonMapNow();
 			_menu.Step(input);
 			foreach (int snd in _menu.Sounds)
 				PlayMenuSound(snd);
+			if (_menu.ControllersRequested)
+			{
+				_menu.ControllersRequested = false;
+				OpenControllers();
+				return;
+			}
 			if (_menu.Finished)
 				BeginMenuClose();
+		}
+
+		// ---------------------------------------------------------------- the Controllers screen (ControllersScreen.cs)
+
+		private static void OpenControllers()
+		{
+			_controllers = new ControllersScreen(ControllerSlotsSystem.Slots);
+			_controllersVersion = ControllerSlotsSystem.Slots.Version;
+			ControllerSlotsSystem.ScreenOpen = true;
+			Log($"Controllers opened: slots {ControllerSlotsSystem.Slots}");
+		}
+
+		private static void CloseControllers()
+		{
+			if (_controllers == null)
+				return;
+			ControllerMapping.Dispose();
+			_controllers = null;
+			ControllerSlotsSystem.ScreenOpen = false;
+			Log($"Controllers closed: slots {ControllerSlotsSystem.Slots}");
+		}
+
+		// round 2 (Sol S6): the Controllers screen's input and draw tables, made once
+		private static readonly GamepadSample[] CtlPads = new GamepadSample[MeleeGamepads.MaxPads];
+		private static readonly PadButton[] CtlButtons = new PadButton[MeleeGamepads.MaxPads];
+		private static readonly int[] CtlStickX = new int[MeleeGamepads.MaxPads], CtlStickY = new int[MeleeGamepads.MaxPads];
+		private static readonly ControllerKind?[] CtlSlotKinds = new ControllerKind?[ControllerSlots.Count];
+		private static readonly ControllerKind?[] CtlPadKinds = new ControllerKind?[MeleeGamepads.MaxPads];
+		private static readonly ControllerMappingPanel ControllerMapping = new();
+
+		/// <summary>One frame of the Controllers screen: every controller, P1's mouse; the menu under it waits on its row.</summary>
+		private static void StepControllers(in MenuInput menuInput)
+		{
+			ControllersScreen s = _controllers;
+			CssRawInput raw = ReadRaw();
+			int n = MeleeGamepads.MaxPads;
+			Array.Clear(CtlPads);
+			Array.Clear(CtlButtons);
+			Array.Clear(CtlStickX);
+			Array.Clear(CtlStickY);
+			var input = new ControllersInput
+			{
+				Focus = raw.Focus && MeleeGamepads.LastPollFocused,
+				Pads = CtlPads,
+				MenuButtons = CtlButtons,
+				StickX = CtlStickX,
+				StickY = CtlStickY,
+				ConnectedMask = MeleeGamepads.PresentMask,   // dual reader: every controller present, assigned or not (a controller has to be seen to join)
+				Click = raw.MouseLeft,
+				RightClick = raw.MouseRight,
+				MouseHand = MenuHandSystem.Policy.Visible,
+				P1Index = ControllerSlotsSystem.P1Index(),
+				Frame = ControllerSlotsSystem.Frame,
+			};
+			for (int k = 0; k < n; k++)
+			{
+				if (!MeleeGamepads.IsPresent(k))
+					continue;
+				input.Pads[k] = MeleeGamepads.GetRaw(k);
+				MeleePad pad = GamepadMapping.ToMeleePad(input.Pads[k], MenuPad.MapForPad(k));
+				input.MenuButtons[k] = pad.Buttons;
+				input.StickX[k] = pad.StickX;
+				input.StickY[k] = pad.StickY;
+			}
+			{
+				// the mouse every frame (a click acts where it points); only a real move takes P1's hand there
+				var v = new ControllersView(ModeMenuView(_menuSetup));
+				var (px, py) = v.FromScreen(raw.MouseX, raw.MouseY);
+				input.PointerMoved = menuInput.PointerMoved;
+				input.PointerX = px;
+				input.PointerY = py;
+			}
+			if (ControllerMapping.Step(input))
+			{
+				s.SuspendInput();
+				return;
+			}
+			s.Step(input, MeleeGamepads.Devices);
+			foreach (int snd in s.Sounds)
+				PlayMenuSound(snd);
+			ControllerSlotsSystem.Remember();
+			foreach (ControllerSlots.SlotEvent e in ControllerSlotsSystem.Slots.Events)
+				Log($"Controllers: {e}; slots {ControllerSlotsSystem.Slots}");
+			if (ControllerSlotsSystem.Slots.Version != _controllersVersion)
+			{
+				_controllersVersion = ControllerSlotsSystem.Slots.Version;
+				// the ports follow at once (the world is paused: the setup's own Refresh does not run)
+				(_menuSetup as MeleeMatchSetup)?.FollowSlots();
+				Log($"Controllers: slots {ControllerSlotsSystem.Slots}");
+			}
+			if (s.Finished)
+			{
+				CloseControllers();
+				_menu.Prime(menuInput);   // the B that left (or an A a joining player still holds) is not a press on the list
+			}
 		}
 
 		/// <summary>Escape in the menu: one level back (at the VS. Mode list it does nothing).</summary>
@@ -1194,10 +1726,14 @@ namespace MeleeTerraria.Common.UI.Css
 					global::MeleeTerraria.Common.BossRush.BossRushSystem.RememberedModIds.Add(st.Id);
 				Log("boss rush picked: " + _menuBossRush);
 			}
-			FightMusicSystem.SaveChoice(_menu.Music.Choice);   // U16: Custom Rules' music choice (CssConfig)
+			if (!_menuHere)
+				FightMusicSystem.SaveChoice(_menu.Music.Choice);   // U16: Custom Rules' music choice (CssConfig); the boss picker alone has no Custom Rules
 			_menuClosing = true;
 			_menuClosingFrames = 0;
-			Log(_menuPicked.HasValue
+			Log(_menuHere
+				? (_menuPicked.HasValue ? "boss picker: Start; the fight begins where the player stands once the buttons are released"
+					: "boss picker: back; the pause menu comes back once the buttons are released")
+				: _menuPicked.HasValue
 				? $"mode menu: {TerrasmashModes.Name(_menuPicked.Value)} picked; the character screen opens once the buttons are released"
 				: "mode menu: back out; the world goes on");
 		}
@@ -1206,11 +1742,41 @@ namespace MeleeTerraria.Common.UI.Css
 		private static void EndMenu()
 		{
 			TerrasmashMode? picked = _menuPicked;
+			bool here = _menuHere;
+			Action back = _menuHereBack;
+			_menuHere = false;
+			_menuOnlyPad = -1;
+			_menuKeyboard = true;
+			_menuHereBack = null;
 			_menu = null;
 			_menuClosing = false;
 			_menuPicked = null;
 			ReleasePads();
 			_menuSetup = null;
+			if (here)
+			{
+				CssMatchStart.ScreenOpen = false;
+				_music?.FadeOut(30);
+				if (picked == TerrasmashMode.BossRush)
+				{
+					// Terrasmash: the chosen bosses are only summoned, as Terraria does (BossHere); every other mode runs a Boss Rush on the arena in place
+					if (BossFightHere.KindFor(TerrasmashSystem.Mode) == BossHereKind.SpawnOnly)
+					{
+						var spawned = global::MeleeTerraria.Common.BossRush.BossHere.Spawn(_menuBossRush);
+						Log("boss fight here (Terrasmash): " + spawned.Log);
+						if (spawned.Problem)
+							PlayMenuSound(3);   // no chat line (the project's no-chat rule): the reason is in client.log, under the boss in the picker and in the Cheats tooltip
+					}
+					else
+						StartBossRushHere(_menuBossRush);
+				}
+				else
+				{
+					try { back?.Invoke(); }
+					catch (Exception e) { Log("the boss picker's back failed: " + e.Message); }
+				}
+				return;
+			}
 			if (picked.HasValue)
 			{
 				if (!Open("mode menu", null, picked.Value))
@@ -1239,7 +1805,21 @@ namespace MeleeTerraria.Common.UI.Css
 				_bossSprites ??= new global::MeleeTerraria.Common.BossRush.BossSpriteCanvas(Main.spriteBatch);
 				ButtonMap map = ButtonMapNow();
 				m.BossRush.Buttons = map;
+				ControllersScreen cs = _controllers;
+				if (cs != null)
+				{
+					// controllers-screen: P1's prompts only (the family and the device of P1's controller)
+					for (int i = 0; i < CtlSlotKinds.Length; i++)
+						CtlSlotKinds[i] = ControllerSlotsSystem.KindOfSlot(i);
+					for (int i = 0; i < CtlPadKinds.Length; i++)
+						CtlPadKinds[i] = ControllerSlotsSystem.KindOfIndex(i);
+					ControllersPainter.Draw(Canvas(), cs, MeleeGamepads.Devices, CtlSlotKinds, CtlPadKinds, ModeMenuView(_menuSetup), pp.BackBufferWidth,
+						pp.BackBufferHeight, PromptStyle.Device == PromptDevice.Keyboard ? PromptDevice.Keyboard : PromptDevice.Pad, PromptStyle.Family);
+					ControllerMapping.Draw(Canvas(), ModeMenuView(_menuSetup));
+					return true;
+				}
 				ModeMenuPainter.Draw(Canvas(), m, ModeMenuView(_menuSetup), pp.BackBufferWidth, pp.BackBufferHeight, MenuButtonHints.ModeMenu(map), _bossSprites);
+				MenuHandSystem.DrawOver();   // controllers-screen: the mouse hand, last
 			}
 			catch (Exception e)
 			{

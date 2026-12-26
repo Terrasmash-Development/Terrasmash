@@ -25,7 +25,11 @@ namespace MeleeTerraria.Common.UI.Css
 		/// <summary>The costume (colour) index of CssCostume, 0 = the default.</summary>
 		public readonly int Costume;
 
-		public CssParticipant(int port, PortKind kind, int cell, string roster, int charKind, int cpuLevel, int costume = 0)
+		/// <summary>Melee fighter unless the caller says Terrarian. A Terrarian has a null roster and CharacterKind -1.</summary>
+		public readonly MatchParticipant Role;
+
+		public CssParticipant(int port, PortKind kind, int cell, string roster, int charKind, int cpuLevel, int costume = 0,
+			MatchParticipant role = MatchParticipant.MeleeFighter)
 		{
 			Port = port;
 			Kind = kind;
@@ -34,6 +38,7 @@ namespace MeleeTerraria.Common.UI.Css
 			CharKind = charKind;
 			CpuLevel = cpuLevel;
 			Costume = costume;
+			Role = role;
 		}
 
 		public override string ToString() => $"P{Port + 1} {Kind} {Roster} (kind {CharKind}){(Costume != 0 ? $" costume {Costume}" : "")}{(Kind == PortKind.Cpu ? $" level {CpuLevel}" : "")}";
@@ -93,11 +98,22 @@ namespace MeleeTerraria.Common.UI.Css
 				if (!p.HasFighter)
 					continue;
 				plan.Cells[i] = p.Cell;
+				// The Terrarian is not a roster name. ByName(null) would become Mario.
+				if (TerrarianPick.IsCell(p.Cell))
+				{
+					plan.Role[i] = MatchParticipant.Terrarian;
+					plan.CharKinds[i] = -1;
+					continue;
+				}
+				plan.Role[i] = MatchParticipant.MeleeFighter;
 				string roster = RosterFor(p.Kind, p.Cell, s.HeldAtStart[i]);
 				plan.CharKinds[i] = roster == null ? -1 : MeleeRoster.ByName(roster).Css;
 			}
+			plan.TerrarianPvp = s.DuelCpu;
+			plan.TerrasmashCpus = s.TerrasmashCpus && s.CpuSupported && s.Rules == Terrasmash.TerrasmashMode.Terrasmash;   // cpu-focus: the option as the screen opened with it
 			plan.ExcludeBossRushCpus();   // R29: no CPU may enter the NPC encounter.
-			plan.ExcludeTerrasmashCpus();   // Terrasmash has no CPU slot.
+			plan.ExcludeTerrasmashCpus();   // Terrasmash has no CPU slot (unless the Experimental option opened them).
+			plan.SanitizeTerrarian();
 			return plan;
 		}
 
@@ -109,9 +125,16 @@ namespace MeleeTerraria.Common.UI.Css
 		/// </summary>
 		public static int[] ResumeCells(Terrasmash.TerrasmashMatchPlan plan)
 		{
-			var cells = new int[CssSession.PortCount];
+			var cells = new[] { -1, -1, -1, -1 };   // a closed door, or no plan: no fighter (never cell 0)
+			plan?.SanitizeTerrarian();
 			for (int i = 0; i < cells.Length; i++)
-				cells[i] = plan != null && plan.Kinds[i] != PortKind.Closed && plan.Cells[i] >= 0 && plan.Cells[i] < CssGrid.Count ? plan.Cells[i] : -1;
+			{
+				if (plan == null || plan.Kinds[i] == PortKind.Closed)
+					continue;
+				int cell = plan.Cells[i];
+				bool terrarian = plan.Role[i] == MatchParticipant.Terrarian && cell == TerrarianPick.CellIndex;
+				cells[i] = cell >= 0 && (cell < CssGrid.Count || terrarian) ? cell : -1;
+			}
 			return cells;
 		}
 
@@ -121,15 +144,23 @@ namespace MeleeTerraria.Common.UI.Css
 			var list = new List<CssParticipant>();
 			foreach (CssPort p in s.Ports)
 			{
-				if (p.Kind == PortKind.Cpu && !Terrasmash.TerrasmashModes.AllowsCpuSelect(s.Rules))
+				if (p.Kind == PortKind.Cpu && !Terrasmash.TerrasmashModes.AllowsCpuSelect(s.Rules, s.TerrasmashCpusOpen))
 					continue;
 				if (Terrasmash.TerrasmashModes.IsBossRush(s.Rules) && p.Kind == PortKind.Cpu)
 					continue;
 				if (!p.HasFighter)
 					continue;
+				if (TerrarianPick.IsCell(p.Cell))
+				{
+					if (TerrarianPick.MayLand(p.Index, p.Kind, p.Cell, s.Rules, s.TerrarianPvp))
+						list.Add(new CssParticipant(p.Index, p.Kind, TerrarianPick.CellIndex, null, -1, 0, p.Costume, MatchParticipant.Terrarian));
+					continue;
+				}
 				string roster = RosterFor(p.Kind, p.Cell, s.HeldAtStart[p.Index]);
+				if (roster == null)
+					continue;
 				int kind = MeleeRoster.ByName(roster).Css;
-				list.Add(new CssParticipant(p.Index, p.Kind, p.Cell, roster, kind, p.Kind == PortKind.Cpu ? p.CpuLevel : 0, p.Costume));
+				list.Add(new CssParticipant(p.Index, p.Kind, p.Cell, roster, kind, p.Kind == PortKind.Cpu ? p.CpuLevel : 0, p.Costume, MatchParticipant.MeleeFighter));
 			}
 			return list;
 		}

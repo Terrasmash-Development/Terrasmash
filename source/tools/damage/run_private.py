@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run the damage regressions in a private directory; never build in ModSources."""
 import argparse
+import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +11,7 @@ import tempfile
 
 ICON_ANCHOR = "public override void PostAI(NPC npc)"
 BOSS_SUITE = "bossrush/run/nested/BossRushV2Tests"
+SDL_DLL = Path("C:/Program Files (x86)/Steam/steamapps/common/tModLoader/Libraries/Native/Windows/SDL2.dll")
 ICON_DRAW = ("public override void PostDraw(NPC npc, Microsoft.Xna.Framework.Graphics.SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)\n"
              "\t\t{\n\t\t\tif (!Active(npc) || NpcDamageProfile.Root(npc) != npc) return;\n%s"
              "\t\t\tvar icon = Terraria.GameContent.TextureAssets.Buff[ModContent.BuffType<Stunned>()].Value;\n"
@@ -17,11 +20,51 @@ ICON_DRAW = ("public override void PostDraw(NPC npc, Microsoft.Xna.Framework.Gra
 ICON_ALWAYS = ICON_DRAW % ""
 ICON_FALLBACK = ICON_DRAW % "\t\t\tif (_sleep && NpcSleepFx.Drawn) return;\n"
 
+# Mutation controls that only the checks needing the player's converted files can catch (NeedsData.cs): without
+# TERRASMASH_TEST_DATA those checks are skipped, so these jobs are not run and are counted as skipped.
+NEEDS_DATA_CONTROLS = {
+    "bbf-cycle-control", "boss-warn-nofit-control", "boss-warn-oneline-control", "boss-warn-tiny-control", "cpufocus-css-cycle-control",
+    "cpufocus-css-engine-notice-control", "cpufocus-css-hint-control", "cpufocus-css-hint-mode-control", "css-cpu-notice-control",
+    "css-level-gate-control", "css-level-grab-control", "css-level-human-control", "css-level-notch-control", "css-level-wrap-control",
+    "css-start-cycle-control", "ctl-pic-own-size-control", "directinput-tab-control", "fd-exact-control", "g65b-stock-column-control",
+    "g65c-blast-cap-control", "map-origin-control", "nudge-edge-control", "nudge-fight-control", "nudge-repeat-control", "nudge-tiles-control",
+    "rescue-players-control", "spawn-edge-control", "stage-clamp-void-control", "stage-clamp-wide-control", "terrain-liquid-back-control",
+    "tod-gap-control", "tod-label-stuck-control", "tod-level-control", "tod-nolabel-control", "tod-stuck-control", "tp1-cell-control",
+    "tp1-random-control", "tp1-random-empty-control", "zoom-offcenter-control",
+    "bossbar-invasion-ignored-control", "bossbar-never-forgotten-control", "bossbar-not-noted-control", "bossbar-panels-not-raised-control",
+    "cs-friends-pad-control", "cs-p1-alone-control", "cs-pad-asked-control", "cs-screen-again-control", "cs-sheik-frame-control", "cs-start-friends-control",
+    "magsep-not-separated-control", "magsep-old-arrow-control", "magsep-push-order-control",
+    "cs-closed-says-control", "cs-cpu-door-control", "cs-free-eight-control", "cs-tab-slot-control", "spawn-gaps-control",
+}
+
+
+def copy_host_methods(code, names):
+    """Copy whole methods for compilation with headless host dependencies."""
+    methods = []
+    for name in names:
+        start = re.search(r"^\t\t(?:private|internal) static [\w\[\]]+ " + name + r"\(", code, re.MULTILINE).start()
+        end = code.index("\n\t\t}", start) + len("\n\t\t}")
+        methods.append(code[start:end])
+    return "\n".join(methods)
+
+
+def hud_host(code):
+    methods = copy_host_methods(code, ("Get", "Remove", "ModeFor", "TickEngine", "ReleaseLocal"))
+    return ("using Terraria.ModLoader;\nusing MeleeTerraria.Common.Engine;\nusing MeleeTerraria.Common.Modes;\n"
+            "using MeleeTerraria.Common.Terrasmash;\nusing MeleeTerraria.Common.BossRush;\n"
+            "namespace MeleeTerraria.Common.UI.Hud;\npublic static partial class HudSystem\n{\n" + methods + "\n}\n")
+
+
+def results_host(code):
+    methods = copy_host_methods(code, ("AfterStep", "Observe", "BuildPlayers", "ResultForm", "ReadForm"))
+    return ("using Terraria;\nusing MeleeTerraria.Common.Engine;\nusing MeleeTerraria.Common.Modes;\n"
+            "using MeleeTerraria.Common.Multiplayer;\nusing MeleeTerraria.Common.Terrasmash;\n"
+            "namespace MeleeTerraria.Common.UI.Results;\npublic static partial class ResultsSystem\n{\n" + methods + "\n}\n")
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--work", type=Path)
-    parser.add_argument("--only", nargs="+", metavar="JOB", help="run only the named jobs (including explicit control jobs)")
     parser.add_argument("--dll", type=Path)
     parser.add_argument("--old-dll", type=Path)
     parser.add_argument("--old-profile", type=Path)
@@ -29,7 +72,15 @@ def main():
     parser.add_argument("--old-stage", type=Path)
     parser.add_argument("--files", type=Path)
     parser.add_argument("--engine-dll", type=Path, help="melee_core.dll for the kbcopy engine suite (Kirby swallows the 26 fighters); needs --files")
+    parser.add_argument("--sdl-dll", type=Path, default=SDL_DLL, help="game's SDL2.dll for mm-sdl (skips if absent)")
+    parser.add_argument("--only", nargs="+", metavar="TEXT",
+                        help="run only the jobs whose name contains one of these texts, space or comma separated (e.g. bugfix1022,nativepath)")
     args = parser.parse_args()
+    args.only = [w for text in (args.only or []) for w in text.split(",") if w]
+
+    def selected(name):
+        return not args.only or any(word in name for word in args.only)
+
     source = Path(__file__).resolve().parent
     mod = source.parents[1]
     work = args.work.resolve() if args.work else Path(tempfile.mkdtemp(prefix="melee-damage-"))
@@ -64,11 +115,14 @@ def main():
     for file in (work / "paths").rglob("*.csproj"):
         file.write_text(file.read_text().replace("../../", mod.as_posix() + "/"))
     key_common = str((mod / "Common").resolve())
+    # kirby-stuck: the wiring checks read these sources as text (the hook after the engine step, the release that reads the identity first...)
+    ks_args = [(mod / "Common" / "Engine" / "EngineDriver.cs").as_posix(), (mod / "Common" / "Engine" / "EngineDriver.Stuck.cs").as_posix(),
+               (mod / "Common" / "Combat" / "NpcGrab.cs").as_posix(), (mod / "Common" / "Combat" / "PhantomPool.cs").as_posix()]
     jobs = [("songvolume-new", "songvolume", [], 0), ("songvolume-control", "songvolume", ["control"], 1),
             ("songloudness-new", "songloudness", [], 0),
             ("damage-new", "damage", [], 0), ("damage-old", "damage", ["old"], 1),
             ("incoming-new", "incoming", [], 0), ("sources-new", "sources", [], 0),
-            ("worm-new", "worm", [], 0), ("effects-new", "effects", [], 0), ("measure", "measure", [], 0), ("balance-new", "balance", [], 0),
+            ("worm-new", "worm", [], 0), ("effects-new", "effects", [], 0), ("effectstarget-new", "effectstarget", [], 0), ("effectstarget-control", "effectstarget", ["control"], 1), ("measure", "measure", [], 0), ("balance-new", "balance", [], 0),
             ("config-new", "config", [], 0), ("config-nomigrate", "config", ["nomigrate"], 1),
             ("keyboardfighter-new", "keyboardfighter", [], 0),
             ("grab-new", "grab", [], 0), ("stage-new", "stage", [], 0), ("swallow-new", "swallow", [], 0), ("swallow-control", "swallow", ["control"], 1),
@@ -84,8 +138,15 @@ def main():
             ("v249-new", "v249", [], 0),
             ("autoaim-targeting", "autoaim/AutoAimTests", [], 0),
             ("autoaim-glue", "autoaim/Glue/Glue", [], 0),
+            # autoaim-self: the input-transition suite (R21 holds/taps, the aim notices, the no-self-activation rows) runs here too.
+            ("autoaim-transitions", "autoaim/Transitions/Transitions", [], 0),
             ("kbcopy-new", "kbcopy", [], 0),
             ("paths-new", "paths/PathsTests", [], 0),
+            # anchorfight: who ends the anchor's fight; one team alone (a cooperative party) is not "the last one standing" on its first step.
+            ("anchorfight-new", "anchorfight", [], 0),
+            # heartsites: the vanilla loot methods MeleeHeartDropSystem edits, read from the INSTALLED tModLoader.dll (a monthly update that
+            # changes them must fail here, not turn the hearts off in a game).
+            ("heartsites-new", "heartsites", [], 0),
             ("keydefaults-new", "keydefaults/KeyDefaultTests", [key_common], 0),
             ("keydefaults-control", "keydefaults/KeyDefaultTests", [key_common, "control"], 1),
             # g70: gameplay chatter stays out of Main.NewText. "control" splices a KO line and a Boss Rush
@@ -93,26 +154,60 @@ def main():
             ("quietchat-new", "quietchat", [key_common], 0),
             ("quietchat-control", "quietchat", [key_common, "control"], 1),
             ("menubuttons-new", "menubuttons", [], 0),
+            # button-icons: Kenney's Input Prompts Pixel (CC0) tile map, the family of a controller, the tokenizer over the hint lines, the layout and its fallbacks.
+            ("buttonicons-new", "buttonicons", [str(mod / "Assets" / "UI" / "InputPrompts" / "tilemap_packed.png")], 0),
             ("selectmenu-new", "selectmenu", [], 0),
-            ("watchdog-new", "watchdog", [], 0)]
+            ("pausemenu-new", "pausemenu", [], 0),   # pause-menu: the Terrasmash pause menu, its pages, the boss picker alone, the boss fight here
+            ("watchdog-new", "watchdog", [], 0),
+            # kirby-stuck (2026-10-23): the phantom pool's bookkeeping (a park's answer, the parked-and-held invariant, the release line) and the
+            # stuck-fighter detector with the tiles around the feet; the native bench is native-patch/harness/KirbyStuckTest (needs the DLL).
+            ("kirbystuck-new", "kirbystuck", ks_args, 0),
+            # kirby-stuck round 2 (2026-10-23): the terrain squeeze. The hole rescue's rules, the hole queries on the real TileCollision.Build output, and the
+            # wiring (the driver sources are embedded in the test exe as text, so the mutation controls can change them). Native bench: mode holes / terrain --rescue 1.
+            ("holerescue-new", "holerescue", [], 0)]
     # Boss Rush's private harness must link this integration, not the original task worktree.
     boss_source = source.parent / "bossrush"
     boss_work = work / "bossrush" / "run" / "nested"
     boss_work.mkdir(parents=True, exist_ok=True)
-    old_root = "__BOSSRUSH_SOURCE__"
+    # its project names the Boss Rush sources by an absolute default (the task worktree it was written in): any such root becomes this mod
+    old_root = re.compile(r"(?:[A-Za-z]:/[^<>\"'\r\n]*?/source|__BOSSRUSH_SOURCE__)(?=/Common/|/build\.txt|/tools/damage/)")
     for file in boss_source.iterdir():
         if file.suffix in (".cs", ".csproj"):
-            (boss_work / file.name).write_text(file.read_text().replace(old_root, mod.as_posix()))
+            (boss_work / file.name).write_text(old_root.sub(lambda m: mod.as_posix(), file.read_text()))
     # the Terrasmash root is the first ancestor holding product-builds (main checkout: product/source; worktrees: product-wt/<task>/source)
     root = next((d for d in mod.parents if (d / "product-builds").is_dir()), mod.parents[2])
     fixture = root / "product-builds" / "ans-bossrush" / "r5-bossrush" / "calamity" / "calamity_bosses.txt"
-    if not fixture.is_file():
-        raise FileNotFoundError("Boss Rush requires the existing private Calamity fixture: " + str(fixture))
-    (work / "bossrush" / "calamity").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(fixture, work / "bossrush" / "calamity" / fixture.name)
+    # a private fixture (game data, never in the repo): required only when a Boss Rush job is run (checked after --only; Kimi 9)
+    boss_fixture_ok = fixture.is_file()
+    if boss_fixture_ok:
+        (work / "bossrush" / "calamity").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(fixture, work / "bossrush" / "calamity" / fixture.name)
     jobs.append(("bossrush-new", BOSS_SUITE, [], 0))
     jobs.append(("bigbf-new", "bigbf", [], 0))   # big-battlefield: the stage, its tiles, its collision, its points, its floor
+    jobs.append(("tdt-new", "tdt", [], 0))   # g38-debug-teaser-tools: blast zones; g54: the flying sword is centred, not stood on a tile
     jobs.append(("spawnheight-new", "spawnheight", [], 0))   # g65: FD/BBF points, terrain = ground + Melee height, never inside a solid
+    # fix-holes: 1-tile hole bridges. The suite links TileCollision; rewrite Common the same way as autotest.
+    hole_src = source.parent / "holebridge"
+    hole_work = work / "holebridge"
+    shutil.copytree(hole_src, hole_work, dirs_exist_ok=True, ignore=shutil.ignore_patterns("bin", "obj", "__pycache__"))
+    for file in hole_work.rglob("*.csproj"):
+        text = file.read_text()
+        text = text.replace("../../Common/", mod.as_posix() + "/Common/")
+        file.write_text(text)
+    hole_args = [(mod / "tools" / "fire" / "fixtures" / "mesh_install_events.txt").as_posix(),
+                 (mod / "Common" / "Engine" / "EngineSession.cs").as_posix(), (mod / "Common" / "Engine" / "EngineDriver.cs").as_posix()]
+    jobs.append(("holebridge-new", "holebridge/holebridge", hole_args, 0))
+    # fix-1225-e: a Boss Rush fighter comes back after a blast zone took its one stamina stock, and a player with no life left still
+    # regains lives. With --engine-dll the real engine too; "before" (mtb_respawn_percent only, the old way) must fail.
+    jobs.append(("stockreturn-new", "stockreturn", [], 0))
+    if args.engine_dll:
+        engine_args = ["engine", str(args.engine_dll.resolve()), str(args.files.resolve())]
+        jobs.append(("stockreturn-engine", "stockreturn", engine_args, 0))
+        jobs.append(("stockreturn-engine-before-control", "stockreturn", engine_args + ["before"], 1))
+    # fix-1225-x: with P1 out of lives and a partner standing, the run's bosses, and nobody else, see Terraria's local player on that partner's feet.
+    jobs.append(("standin-new", "standin", [], 0))
+    # fix-1225-x: a run that is lost or left takes its bosses' projectiles with it, and only those.
+    jobs.append(("runshots-new", "runshots", [], 0))
     if args.old_effects:
         project = (work / "effects.csproj").read_text().replace(
             mod.as_posix() + "/Common/Combat/NpcHitEffects.cs", args.old_effects.resolve().as_posix())
@@ -138,7 +233,7 @@ def main():
     # Actual source mutations: each new rule must detect the corresponding old behaviour.
     mutations = [
         ("cpu-cut", "damage", "Common/Combat/InteractionPolicy.cs", "fighter == Role.Human;", "true;"),
-        ("cpu-owner", "damage", "Common/Combat/InteractionPolicy.cs", "e.Owners = ownerSlot >= 0 ? s : e.Owners | s;", "e.Owners |= s;"),
+        ("cpu-owner", "damage", "Common/Combat/InteractionPolicy.cs", "e.Owners = s;", "e.Owners |= s;"),
         ("world-event", "sources", "Common/Combat/InteractionSpawn.cs", "return InteractionPolicy.Spawn.WorldEvent;", "return InteractionPolicy.Spawn.Other;"),
         ("lava-window", "incoming", "Common/Combat/HitBridgeLogic.cs", "id.Index != 1", "true"),
         # Row 78 round 2: the Stunned icon must not be drawn. sleep-icon puts back the round-1 PostDraw (icon always); icon-fallback the original
@@ -337,6 +432,11 @@ def main():
         # the shield window. Boss burns: none on bosses (the old exclusion), stacked time, a heal when the flat damage is taken back, none on an
         # immune boss. Boss Rush teams: the two-teams gate and the "Red team wins" referee back, the screen's team default off, the plan's
         # own teams overwritten on the way back from the stage select.
+        # user 2026-12-26: the attacks of the Terrarian start and respect the enemies' recovery and shield windows; CPUs shield them.
+        ("terrarian-window", "terrarian-pvp", "Common/Combat/HitBridgeLogic.cs", " or HitBridgeLogic.KindTerrarian;", ";"),
+        ("terrarian-shield-window", "terrarian-pvp", "Common/Combat/HitBridgeLogic.cs", "if (f == Fate.ShieldHit)", "if (f == Fate.ShieldHit && _inSrc.Kind != HitBridgeLogic.KindTerrarian)"),
+        ("terrarian-cpu-shield", "terrarian-pvp", "Common/Engine/TerrarianCpuRules.cs", "=> threat && !air && shield >", "=> threat && shield >"),
+        ("terrarian-broken-holder", "terrarian-pvp", "Common/Combat/TerrarianPvpPolicy.cs", ">= 205 and <= 211 or ", ""),
         ("streams-window", "streams", "Common/Combat/HitBridgeLogic.cs",
          "private bool SharesWindow(in HitSourceId id) => !id.Continuous && (NpcSource(id) || (ProtectsAllSources && id.Kind == HitBridgeLogic.KindEnvironment && id.Index != 1));",
          "private bool SharesWindow(in HitSourceId id) => NpcSource(id) || (ProtectsAllSources && id.Kind == HitBridgeLogic.KindEnvironment && id.Index != 1);"),
@@ -374,7 +474,7 @@ def main():
         ("css-restore", "css", "Common/UI/Css/CssSession.cs", "_restored = true;", ""),
         # g39b: the dummy notice follows CpuAiGate.VersusAi. Putting !CpuSupported back hides it on Boss Rush when the export exists. Terrasmash never reaches this line (g51).
         ("css-cpu-notice", "css", "Common/UI/Css/CssSession.cs",
-         "if (next == PortKind.Cpu && !CpuAiGate.VersusAi(Rules, CpuSupported))",
+         "if (next == PortKind.Cpu && !CpuHasBrain)",
          "if (next == PortKind.Cpu && !CpuSupported)"),
         # g51: Terrasmash must not offer CPU. Putting the select back on makes the Human tab land on CPU again.
         ("nocpu-select", "css", "Common/Terrasmash/TerrasmashModes.cs",
@@ -404,11 +504,11 @@ def main():
          "level < CpuLevelMin ? CpuLevelMin : level > CpuLevelMax ? CpuLevelMax : level",
          "level"),
         ("css-level-gate", "css", "Common/UI/Css/CssSession.cs",
-         "Ports[port].Kind == PortKind.Cpu && CpuAiGate.VersusAi(Rules, CpuSupported)",
+         "Ports[port].Kind == PortKind.Cpu && CpuHasBrain",
          "Ports[port].Kind == PortKind.Cpu"),
         ("css-level-human", "css", "Common/UI/Css/CssSession.cs",
-         "Ports[port].Kind == PortKind.Cpu && CpuAiGate.VersusAi(Rules, CpuSupported)",
-         "CpuAiGate.VersusAi(Rules, CpuSupported)"),
+         "Ports[port].Kind == PortKind.Cpu && CpuHasBrain",
+         "CpuHasBrain"),
         # fighter-hpbar (2026-10-15): the rule that keeps Terraria's entity health bar off the Melee fighter leases. healthbar-no-mask puts the
         # old behaviour back (every player shown its own life: the lease gets the bar), healthbar-mask-all an over-wide rule (every player shown
         # the max life: a Terraria player would lose Terraria's bar). Both must FAIL the healthbar suite.
@@ -446,6 +546,43 @@ def main():
         ("autoaim-save-inverted", "autoaim/Glue/Glue", "Common/Combat/AutoAimAssistPlayer.cs",
          "if (off != 0)",
          "if (off == 0)"),
+        # autoaim-self (user 2026-10-22: Auto Aim turned itself on without D-pad down). Each control puts one old path back and must fail.
+        # sync-arms: the per-update restore of the saved mode arms the marker again (a world entry with the mode ON marks by itself).
+        # reset-rearms: a lock reset (KO, respawn/resync, new fighter or session, closed world) turns a Down OFF back ON in the mode.
+        # reset-drops-on: a lock reset forgets an ON marker too (it would go OFF on every KO or resync).
+        # forget-keeps: a new world keeps the player's switch ON (the last world's aim arms by itself).
+        # tap-keeps-armed: the old "never an invisible OFF": a tap on a searching marker re-arms it instead of switching it off.
+        ("autoaimself-sync-arms", "autoaim/AutoAimTests", "Common/Combat/AutoAimTargeting.cs",
+         "if (on) { if (byHold) _wanted = true; }", "if (on) { _wanted = true; }"),
+        ("autoaimself-sync-arms-world", "autoaim/Transitions/Transitions", "Common/Combat/AutoAimTargeting.cs",
+         "if (on) { if (byHold) _wanted = true; }", "if (on) { _wanted = true; }"),
+        ("autoaimself-reset-rearms", "autoaim/AutoAimTests", "Common/Combat/AutoAimTargeting.cs",
+         "if (!Assist) _wanted = false;", "_wanted = Assist;"),
+        ("autoaimself-reset-rearms-world", "autoaim/Transitions/Transitions", "Common/Combat/AutoAimTargeting.cs",
+         "if (!Assist) _wanted = false;", "_wanted = Assist;"),
+        ("autoaimself-reset-drops-on", "autoaim/AutoAimTests", "Common/Combat/AutoAimTargeting.cs",
+         "if (!Assist) _wanted = false;", "_wanted = false;"),
+        ("autoaimself-forget-keeps", "autoaim/AutoAimTests", "Common/Combat/AutoAimTargeting.cs",
+         "public void Forget() { Reset(preserveInput: true); _wanted = false; }", "public void Forget() { Reset(preserveInput: true); }"),
+        ("autoaimself-tap-keeps-armed", "autoaim/AutoAimTests", "Common/Combat/AutoAimTargeting.cs",
+         "if (Assist) { if (Enabled) Release(); else { _wanted = true; Seek(); } }", "if (Assist) { _wanted = true; Seek(); }"),
+        # AutoAimSystem. no-notice: the aim's notice is gone. world-keeps: the end of a world forgets nothing. hold-no-arm: the hold entering
+        # the mode becomes a mere restore. phantom-pad: the D-pad down of a controller no human fighter reads (a duplicate, spare or
+        # drifting pad on a CPU or empty slot) reaches the human ports' toggle.
+        ("autoaimself-no-notice", "autoaim/Transitions/Transitions", "Common/Combat/AutoAimSystem.cs",
+         "if (world) NoteAim(port, Ports[port].Enabled);", "if (false) NoteAim(port, Ports[port].Enabled);"),
+        ("autoaimself-world-keeps", "autoaim/Transitions/Transitions", "Common/Combat/AutoAimSystem.cs",
+         "public override void OnWorldUnload() { _failedSession = null; Reset(); ForgetAim(); }",
+         "public override void OnWorldUnload() { _failedSession = null; Reset(); }"),
+        ("autoaimself-hold-no-arm", "autoaim/Transitions/Transitions", "Common/Combat/AutoAimSystem.cs",
+         "Ports[port].SetAssist(assist, byHold: true);", "Ports[port].SetAssist(assist);"),
+        # pause: only a long pause (more than 20 whole ticks) cancels the press in progress; a quick pause menu keeps it and the release inside it is a tap on return.
+        ("autoaimself-pause-short", "autoaim/Transitions/Transitions", "Common/Combat/AutoAimSystem.cs",
+         "if (skippedTicks) // autoaim-self-pause", "if (skippedTicks && _uiTicks - _lastPrepareTicks > 20) // autoaim-self-pause"),
+        ("autoaimself-phantom-pad", "autoaim/Transitions/Transitions", "Common/Combat/AutoAimSystem.cs",
+         "if (portInput) buttons = AutoAimButtons.Read(sample, cfg.AutoAimToggleButton, cfg.AutoAimLeftButton, cfg.AutoAimRightButton);",
+         "if (portInput) { buttons = AutoAimButtons.Read(sample, cfg.AutoAimToggleButton, cfg.AutoAimLeftButton, cfg.AutoAimRightButton);"
+         " for (int k = 0; k < 4; k++) if (k != controller && !s.IsHuman(k)) buttons |= AutoAimButtons.Read(MeleeGamepads.Get(k), cfg.AutoAimToggleButton, GamepadButtons.None, GamepadButtons.None); }"),
         # g19: a serial already seen in this inhale is a repeat, even when the earlier one was not accepted (living 9, then
         # that 9 gone, must not heal). The old check only refused a serial already written into accepted, so the second 9 healed.
         # Heal on the catch is Yoshi the fighter (kind 14). Kirby with that hat stays Who == Yoshi (catch 4) and must not heal.
@@ -497,6 +634,18 @@ def main():
         ("subjects-carried-hold", "camera", "Common/Camera/CameraSubjectPolicy.cs", "_down[i] = _sawUp[i] ? 0 : Math.Max(0, Rules.HoldSteps);", "_down[i] = 0;"),
         ("subjects-no-last-shot", "camera", "Common/Camera/CameraSubjectPolicy.cs", "(!standing && Rules.KeepLastShot)", "(false)"),
         ("subjects-shot-follows", "camera", "Common/Camera/CameraSubjectPolicy.cs", "if (HoldingShot && _haveShot)", "if (false)"),
+        # anchorfight: without the "at least two teams took part" rule a cooperative party's fight is over at once; counting only the teams
+        # still standing would never end a real team fight.
+        ("anchorfight-one-team-ends", "anchorfight", "Common/Terrasmash/AnchorFightRules.cs",
+         "if (TeamsPresent(slots, teamOfSlot) < 2 ||", "if ("),
+        ("anchorfight-teams-standing", "anchorfight", "Common/Terrasmash/AnchorFightRules.cs",
+         "if (slots[i].Present) // af-present", "if (slots[i].Present && !slots[i].Out)"),
+        # heartsites: another overload accepted, a mana star taken for a heart, a heart left out in silence.
+        ("heartsites-any-overload", "heartsites", "Common/Combat/HeartLootSites.cs", "method.FullName != NewItem", 'method.Name != "NewItem"'),
+        ("heartsites-wrong-argument", "heartsites", "Common/Combat/HeartLootSites.cs", "i < 5; i++", "i < 4; i++"),
+        ("heartsites-stray-heart", "heartsites", "Common/Combat/HeartLootSites.cs", "sites >= known && sites == constants", "sites >= known"),
+        ("heartsites-moved-hearts", "heartsites", "Common/Combat/HeartLootSites.cs", "sites >= known && sites == constants", "sites > 0 && sites == constants"),
+        ("heartsites-used-index", "heartsites", "Common/Combat/HeartLootSites.cs", "call.Next?.OpCode != OpCodes.Pop", "false"),
         # g32-respawn-camera-fixes: mode 1 while the camera limit is on, a bounded pending hold, Percent KO owes the same respawn.
         ("g32-mode2", "camera", "Common/Terrasmash/TerrasmashModes.cs",
          "anchorActive || cameraLimitActive ? 1u : 2u", "anchorActive ? 1u : 2u"),
@@ -504,6 +653,71 @@ def main():
          "maxHoldFrames <= 0 ? 0 : 180 + maxHoldFrames", "0"),
         ("g32-stamina-only", "camera", "Common/Terrasmash/TerrasmashModes.cs",
          "&& (staminaRules || percentRules)", "&& staminaRules"),
+        # g38-debug-teaser-tools: each rule of the teaser debug keys must fail when put back.
+        ("tdt-default-on", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const bool BlastZonesOffDefault = false;",
+         "public const bool BlastZonesOffDefault = true;"),
+        ("tdt-blast-still-kos", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         'return side == "bottom" || side == "top" || side == "left" || side == "right" || side == "blast zone";',
+         "return false;"),
+        ("tdt-percent-suppressed", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         'if (side == "percent" || side == "command") return false;',
+         'if (side == "percent" || side == "command") return true;'),
+        ("tdt-open-blast-small", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const float OpenBlast = 99999f;",
+         "public const float OpenBlast = 1f;"),
+        ("tdt-blast-id", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const int PointBlastTopLeft = 0x97;",
+         "public const int PointBlastTopLeft = 0x95;"),
+        ("tdt-widen-camera", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "else if (id == PointBlastBottomRight)",
+         "else if (id == PointBlastBottomRight || id == 0x95)"),
+        ("tdt-widen-while-off", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "if (!blastZonesOff) return;",
+         "if (false) return;"),
+        ("tdt-meters-per-foot", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const double MetersPerFoot = 0.3048;",
+         "public const double MetersPerFoot = 1.0;"),
+        ("tdt-spawn-meters", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const double SpawnMeters = 20.0;",
+         "public const double SpawnMeters = 10.0;"),
+        ("tdt-tile-pixels", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const int TilePixels = 16;",
+         "public const int TilePixels = 8;"),
+        ("tdt-ground-embedded", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "=> solidAtY(y) && !solidAtY(y - 1);",
+         "=> solidAtY(y);"),
+        ("tdt-ground-down", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "for (int y = feetTileY; y <= feetTileY + downTiles; y++)",
+         "for (int y = feetTileY; y < feetTileY; y++)"),
+        ("tdt-ground-up", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "for (int y = feetTileY - 1; y >= feetTileY - upTiles; y--)",
+         "for (int y = feetTileY - 1; y > feetTileY; y--)"),
+        ("tdt-ground-down-short", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const int GroundDownTiles = 40;",
+         "public const int GroundDownTiles = 5;"),
+        ("tdt-ground-up-short", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const int GroundUpTiles = 20;",
+         "public const int GroundUpTiles = 5;"),
+        ("tdt-no-ground", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public const int NoGround = int.MinValue;",
+         "public const int NoGround = 0;"),
+        ("tdt-facing", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "=> spawnedToTheRight ? FaceLeft : FaceRight;",
+         "=> spawnedToTheRight ? FaceRight : FaceLeft;"),
+        ("tdt-camera-limit", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public static bool SuppressesCameraLimitKo(bool blastZonesOff) => blastZonesOff;",
+         "public static bool SuppressesCameraLimitKo(bool blastZonesOff) => false;"),
+        # g38b: NPC blast KOs stay suppressed only while the switch is on. => false leaves them killing.
+        ("tdt-npc-blast-still-kos", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "public static bool SuppressesNpcBlastKo(bool blastZonesOff) => blastZonesOff;",
+         "public static bool SuppressesNpcBlastKo(bool blastZonesOff) => false;"),
+        ("tdt-recreate-without-life", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "=> anchorActive && hasSlot0 && engineEnabled;",
+         "=> anchorActive && engineEnabled;"),
+        ("tdt-feet", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "=> solidTileY * TilePixels - npcHeight;",
+         "=> solidTileY * TilePixels;"),
         # g52-terrasmash-bars: the shared frame, the host picture, an inactive crop, and a screen that has not caught up.
         # Each mutant must fail camera-new. HostPictureMode's own expression is left alone (g32-mode2 still matches once).
         ("g52-no-shared-frame", "camera", "Common/Terrasmash/TerrasmashModes.cs",
@@ -543,7 +757,7 @@ def main():
          "if (Mode != TerrasmashMode.Terrasmash) return;", "if (Mode == TerrasmashMode.Terrasmash) return;"),
         # g51: Terrasmash's hand-over must stay empty, including when the engine is off. Dropping the guard restores the dummy sentence.
         ("nocpu-chat", "cpuai", "Common/Engine/CpuAiGate.cs",
-         "if (mode == TerrasmashMode.Terrasmash)",
+         "if (mode == TerrasmashMode.Terrasmash && !terrasmashCpus)",
          "if (false)"),
         # g45-heal-tick-mod: 15 onsets, one per frame, one sounding burst per player, silence when main.ssm is missing.
         ("healtick-ten", "healtick", "Common/Audio/HealTickBurst.cs",
@@ -562,6 +776,14 @@ def main():
          "return path != null && File.Exists(path);", "return true;"),
         ("healtick-group0", "healtick", "Common/Audio/HealTickBurst.cs",
          "public const int HealTrackBase = 0x5A;", "public const int HealTrackBase = 0;"),
+        # g54: the flying sword is centred on the player. Dropping the half-height plants its top on the centre.
+        ("tdt-flyer-top", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "=> playerCenterY - npcHeight * 0.5f;",
+         "=> playerCenterY;"),
+        # g54: centring must not collapse into the ground snap the sword no longer uses.
+        ("tdt-flyer-on-tile", "tdt", "Common/Debug/TeaserDebugRules.cs",
+         "=> playerCenterY - npcHeight * 0.5f;",
+         "=> FeetOnSurfaceY(10, npcHeight);"),
         # g53-deerclops-ice-kb: the spike must be 961, its base must stay 20, its angle must stay 80, and the stamp must
         # not run for every projectile. Each control puts that one piece back and icekb-new must fail.
         ("icekb-no-spike", "icekb", "Common/Combat/DeerclopsIceLaunch.cs",
@@ -572,6 +794,9 @@ def main():
          "request.Angle = Angle;", "request.Angle = 361;"),
         ("icekb-rubble", "icekb", "Common/Combat/DeerclopsIceLaunch.cs",
          "if (!IsIceSpike(projectileType))", "if (false)"),
+        # g75b: the anchor opt-in defaults off, so a pillar enemy's contact stays as configured. Option on and a
+        # live stock anchor forces ordinary NPCs to Normal. anchor-kb-smash drops that force (the option is a
+        # no-op again). anchor-kb-promote ignores the option, so a live anchor promotes anyway. Both must fail.
         # g84: FullMeleeKnockbackWithAnchor defaults on. anchorkb still passes the option off explicitly, and
         # on only with a live stock anchor (ordinary NPCs, pillar enemies included, go to Normal).
         # anchor-kb-smash drops that force (the option is a no-op). anchor-kb-promote ignores the option,
@@ -598,6 +823,7 @@ def main():
          "if (instant && phase == Active)",
          "if (false && phase == Active)"),
         # g78: straight energy orbs are reflected. Restoring absorb-only fails F1.
+        ("deflect-duel-damage", "deflect", "Common/Combat/DeflectPolicy.cs", "duel ? projectileDamage :", ""),
         ("orb-reflect", "deflect", "Common/Combat/DeflectPolicy.cs",
          "return Deflect.Reflect | Deflect.Absorb;",
          "return Deflect.Absorb;"),
@@ -614,6 +840,43 @@ def main():
          "return float.IsFinite(size) && size > 0f && size <= weakMaxSize;",
          "return false;"),
         # g56: back at the VS list must stay in the menu. Restoring the exit in that early return fails menubuttons.
+        # button-icons. Each control puts one rule of PromptText.cs back; buttonicons must fail. tilemap-*: a tile the table points at is not what it says
+        # (Xbox A on the B tile; the PlayStation cross loses its second half; the Switch's A and B on one tile). family-*: Sony is not PlayStation, the XInput
+        # route reads the GUID, Off draws Xbox. token-*: a word anywhere is a control (a boss called X), a group with no colon, "UP / DOWN" not one picture.
+        # layout-*: a line with no picture still gets the layout, a control with no picture stays a control, a centred line is not centred, no gap after a
+        # picture, a refused picture leaves a hole.
+        ("tilemap-xbox-a", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "Add(PromptFamily.Xbox, PromptKey.PadA, new PromptIcon(4, 0));", "Add(PromptFamily.Xbox, PromptKey.PadA, new PromptIcon(5, 0));"),
+        ("tilemap-ps-over", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "new PromptIcon(23, 16, overCol: 24, overRow: 16)", "new PromptIcon(23, 16)"),
+        ("tilemap-switch-ab", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "Add(PromptFamily.Switch, PromptKey.PadA, new PromptIcon(14, 0));", "Add(PromptFamily.Switch, PromptKey.PadA, new PromptIcon(13, 0));"),
+        ("family-sony", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "if (vendor == VendorSony)", "if (vendor == VendorMicrosoft)"),
+        ("family-xinput", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "if (!padConnected || xinputRoute)", "if (!padConnected)"),
+        ("family-off", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "case ButtonIconChoice.Off: return PromptFamily.None;", "case ButtonIconChoice.Off: return PromptFamily.Xbox;"),
+        ("token-boundary", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "if (i >= 2 && (s[i - 2] == ' ' || s[i - 2] == '.' || s[i - 2] == '>'))", "if (i >= 2)"),
+        ("token-colon", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "bool colon = p < s.Length && s[p] == ':';", "bool colon = true;"),
+        ("token-collapse", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "Collapse(parts);", ";"),
+        ("layout-plain", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "return any ? PromptTokenizer.Merge(parts) : null;", "return PromptTokenizer.Merge(parts);"),
+        ("layout-nopicture", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "parts[i] = new PromptPart(parts[i].Text);", ";"),
+        ("layout-align", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "float left = x - width * align, top = y - (lineSize - size) * 0.5f, iconH = IconHeight(lineSize, zoom);", "float left = x, top = y - (lineSize - size) * 0.5f, iconH = IconHeight(lineSize, zoom);"),
+        ("layout-gap", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "x += w + gap;", "x += w;"),
+        ("style-touch", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "if (_seen == _generation && _touched != long.MinValue && now - _touched < 500)", "if (false)"),
+        ("layout-iconheight", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "int k = (int)Math.Ceiling(lineSize * IconScale / 16f - 0.1f);", "int k = 1;"),
+        ("layout-refused", "buttonicons", "Common/UI/Prompts/PromptText.cs",
+         "s.Text(item.Text, left + item.X, top, lineSize, r, g, b, a, outline);   // refused at the last moment: the word, where the picture was", ";"),
         ("menu-root-back", "menubuttons", "Common/UI/Css/CssMenu.cs",
          "return; // g56-root: back at the VS list does not close the menus",
          "{ Finished = true; Picked = null; return; } // g56-root removed"),
@@ -630,10 +893,10 @@ def main():
          "public const string Question = \"Are you sure you want to go back to main menu?\";",
          "public const string Question = \"Are you sure you want to go back to Terrasmash main screen?\";"),
         ("select-default", "selectmenu", "Common/Terrasmash/MainMenuButtonBehavior.cs",
-         "public const MainMenuButtonBehavior Default = MainMenuButtonBehavior.MainMenu; // g57-default",
+         "public const MainMenuButtonBehavior Default = MainMenuButtonBehavior.PauseMenu; // g57-default",
          "public const MainMenuButtonBehavior Default = MainMenuButtonBehavior.FastAnchor; // g57-default"),
         ("select-pause", "selectmenu", "Common/Terrasmash/AnchorFlow.cs",
-         "public FlowScreen ScreenToOpen => FlowScreen.ModeMenu; // g57-menu: pause row and Yes open the mode menu",
+         "public FlowScreen ScreenToOpen => Origin == AnchorFlowOrigin.PauseMenu ? _pauseScreen : FlowScreen.ModeMenu; // g57-menu: pause row and Yes open the mode menu",
          "public FlowScreen ScreenToOpen => Origin == AnchorFlowOrigin.StartMenu ? FlowScreen.TerrasmashCharacterScreen : FlowScreen.ModeMenu; // g57-menu"),
         ("select-pad", "selectmenu", "Common/Terrasmash/MainMenuButtonBehavior.cs",
          "localPad >= 0 && padIndex == localPad; // g57-pad",
@@ -645,8 +908,52 @@ def main():
          "modeMenu || characterSelect || stageSelect || results || flowBusy; // g57-block",
          "modeMenu || characterSelect || results || flowBusy; // g57-block"),
         ("select-fight", "selectmenu", "Common/Terrasmash/AnchorFlow.cs",
-         "Origin == AnchorFlowOrigin.KeyG || Origin == AnchorFlowOrigin.StartMenu; // g57-fight",
-         "Origin == AnchorFlowOrigin.StartMenu; // g57-fight"),
+         "Origin == AnchorFlowOrigin.KeyG || Origin == AnchorFlowOrigin.StartMenu || Origin == AnchorFlowOrigin.PauseMenu; // g57-fight",
+         "Origin == AnchorFlowOrigin.StartMenu || Origin == AnchorFlowOrigin.PauseMenu; // g57-fight"),
+        # pause-menu: each control puts one old or broken rule back and pausemenu must fail. default: Main menu stays the default.
+        # chord: G / a Select tap never open the pause menu. held: what is held at the opening acts. header: the cursor lands on a
+        # section title. refused: a refused entry still runs. save: leaving an option page by closing does not save it. screen: the
+        # pause menu's character selection opens the mode menu. fight: its screens do not end the fight. picker: the boss picker's B
+        # goes to Special Melee. cpu: a CPU joins the boss fight here. grid: a float between two marks jumps a whole step past it.
+        ("pause-default", "pausemenu", "Common/Terrasmash/MainMenuButtonBehavior.cs",
+         "public const MainMenuButtonBehavior Default = MainMenuButtonBehavior.PauseMenu; // g57-default",
+         "public const MainMenuButtonBehavior Default = MainMenuButtonBehavior.MainMenu; // g57-default"),
+        ("pause-chord", "pausemenu", "Common/Terrasmash/AnchorChord.cs",
+         "follows && !optionFast && !optionPause, follows && optionPause);",
+         "follows && !optionFast, false);"),
+        ("pause-held", "pausemenu", "Common/Terrasmash/PauseMenu.cs",
+         "_prevToggle = true, _prevStart = true;",
+         "_prevToggle = false, _prevStart = false;"),
+        ("pause-held-repeat", "pausemenu", "Common/Terrasmash/PauseMenu.cs", "int dir = _repUp ? -1 : _repDown ? 1 : 0;", "int dir = input.Up ? -1 : input.Down ? 1 : 0;"),
+        ("pause-still-mouse", "pausemenu", "Common/Terrasmash/PauseMenu.cs", "(!input.MouseStill || wheeled)", "true"),
+        ("pause-wheel-row", "pausemenu", "Common/Terrasmash/PauseMenu.cs", "(!input.MouseStill || wheeled)", "!input.MouseStill"),
+        ("pause-header", "pausemenu", "Common/Terrasmash/PauseMenu.cs",
+         "if (!IsHeader(next))",
+         "if (true)"),
+        ("pause-refused", "pausemenu", "Common/Terrasmash/PauseMenu.cs",
+         "if (Refusal(entry) != null)",
+         "if (false)"),
+        ("pause-save", "pausemenu", "Common/Terrasmash/PauseMenu.cs",
+         "PageLeft = Page;   // the host saves that page before anything else happens",
+         "// PageLeft not set"),
+        ("pause-screen", "pausemenu", "Common/Terrasmash/AnchorFlow.cs",
+         "public FlowScreen ScreenToOpen => Origin == AnchorFlowOrigin.PauseMenu ? _pauseScreen : FlowScreen.ModeMenu; // g57-menu: pause row and Yes open the mode menu",
+         "public FlowScreen ScreenToOpen => FlowScreen.ModeMenu; // g57-menu"),
+        ("pause-fight", "pausemenu", "Common/Terrasmash/AnchorFlow.cs",
+         "Origin == AnchorFlowOrigin.KeyG || Origin == AnchorFlowOrigin.StartMenu || Origin == AnchorFlowOrigin.PauseMenu; // g57-fight",
+         "Origin == AnchorFlowOrigin.KeyG || Origin == AnchorFlowOrigin.StartMenu; // g57-fight"),
+        ("pause-picker", "pausemenu", "Common/UI/Css/CssMenu.cs",
+         "else if (BossRush.WentBack && BossOnly)",
+         "else if (false)"),
+        ("pause-cpu", "pausemenu", "Common/Terrasmash/TerrasmashMatchPlan.cs",
+         "p.ExcludeBossRushCpus();",
+         ""),
+        ("pause-teams", "pausemenu", "Common/Terrasmash/TerrasmashMatchPlan.cs",
+         "Teams = from?.Mode != TerrasmashMode.BossRush || from.Teams,",
+         "Teams = false,"),
+        ("pause-grid", "pausemenu", "Common/Terrasmash/PauseMenu.cs",
+         "double from = Math.Abs(marks - nearest) < 1e-4 ? nearest : delta > 0 ? Math.Floor(marks) : Math.Ceiling(marks);",
+         "double from = nearest;"),
         # g58: Xbox faces are the printed letters, For() returns that map, and the saved layout moves off Engine Config.
         ("layout-xbox-face", "menubuttons", "Common/Input/GamepadMapping.cs",
          "XboxA = GameCubeButton.A, XboxB = GameCubeButton.B, XboxX = GameCubeButton.X, XboxY = GameCubeButton.Y, // g58-xbox",
@@ -663,8 +970,8 @@ def main():
          "(\"CssConfig\", System.Array.Empty<string>()), // g74-move"),
         # g58c: song-list descriptions name the physical letter. Putting Melee's A and B back fails menubuttons on Nintendo.
         ("song-hint-letters", "menubuttons", "Common/UI/Css/FightMusic.cs",
-         "string select = MenuButtonHints.Select(buttons), back = MenuButtonHints.Back(buttons); // g58c-songs",
-         "string select = \"A\", back = \"B\"; // g58c-songs"),
+         "string select = MenuButtonHints.AcceptWord(buttons), back = MenuButtonHints.BackWord(buttons); // g58c-songs, menu-ab: the device's words",
+         "string select = \"A\", back = \"B\"; // g58c-songs, menu-ab: the device's words"),
         # g66-arena-liquids: terrain may sit in the ocean band and in liquid; Final Destination and Big Battlefield keep both
         # refusals, and the blast box still has to fit in the world. Each control puts one rule back or takes one away, and bigbf must fail.
         ("terrain-ocean-back", "bigbf", "Common/Terrasmash/FinalDestinationPlacement.cs",
@@ -682,6 +989,14 @@ def main():
         ("built-liquid-off", "bigbf", "Common/Terrasmash/FinalDestinationPlacement.cs",
          "if (createFd && c != CellStuff.Empty)",
          "if (createFd && c != CellStuff.Empty && (c & (CellStuff.Water | CellStuff.Lava)) == 0)"),
+        # W-r1 (2026-12-25): a built stage stays clear of the ceiling at the top of the world. Without the rule, with the four rows of
+        # headroom taken away (the review's proposed rule) or with the highlight forgetting it, bigbf must fail.
+        ("built-ceiling-off", "bigbf", "Common/Terrasmash/FinalDestinationPlacement.cs",
+         "if (createFd && box.Top < WorldBorder.ArenaTopTiles)", "if (false)"),
+        ("built-ceiling-no-headroom", "bigbf", "Common/Engine/WorldBorder.cs",
+         "ArenaTopTiles = TopTiles + HeadroomTiles;", "ArenaTopTiles = TopTiles;"),
+        ("built-highlight-ceiling", "bigbf", "Common/Terrasmash/FinalDestinationPlacement.cs",
+         "if (box.Top < WorldBorder.ArenaTopTiles)\n\t\t\t\t\treturn false;", "if (false)\n\t\t\t\t\treturn false;"),
         ("built-highlight-ocean", "bigbf", "Common/Terrasmash/FinalDestinationPlacement.cs",
          "if (IsOceanColumn(_world, box.Left) || IsOceanColumn(_world, box.Right))",
          "if (false)"),
@@ -820,14 +1135,859 @@ def main():
     # g71b: the premeasure queue, the corrupt-cache rewrite, unload cancel, and the low-priority worker.
     # g71c: unload must join the measure thread. Dropping the join leaves song-loudness alive and songloudness must fail.
     mutations += __import__("runpy").run_path(str(source / "song_loudness_mutations.py"))["mutations"]()
+    # css-start-ready: START needs every human door with a hand to have a fighter, and P1 to be a human with one. Controls in their own file.
+    mutations += __import__("runpy").run_path(str(source / "css_start_mutations.py"))["mutations"]()
+    # terrarian-p1: the Terrarian in the character screen (P1 only, Terrasmash only), its start's transaction (fake engine) and whose
+    # controller is whose. The Common path lets it read a few lines of glue no suite compiles. Controls in their own file.
+    jobs.append(("terrarian-css-new", "terrarian-css", [key_common], 0))
+    jobs.append(("terrarian-pvp-new", "terrarian-pvp", [], 0))
+    # terrarian-stress (2026-12-26): seeded matches of the arbiter, the hold, the immunity and the CPU shield. Controls below.
+    jobs.append(("terrarian-stress-new", "terrarian-stress", [], 0))
+    mutations += [("tts-" + name, "terrarian-stress", "Common/" + path, before, after) for name, path, before, after in (
+        ("body-window", "Combat/HitBridgeLogic.cs", "_protectionFrames = _inProtectionFrames;", "_protectionFrames = _inProtectionFrames / 2;"),
+        ("shield-window", "Combat/HitBridgeLogic.cs", "ShieldWindowFrames = 60;", "ShieldWindowFrames = 30;"),
+        ("rejected-spent", "Combat/HitBridgeLogic.cs", "&& f != Fate.ShieldHit)", "&& f != Fate.ShieldHit && f != Fate.Intangible)"),
+        ("wrap", "Combat/HitBridgeLogic.cs", "unchecked(frame - _protectedFrom) < (uint)_protectionFrames", "frame < (ulong)_protectedFrom + (ulong)_protectionFrames"),
+        ("new-life", "Combat/HitBridgeLogic.cs", "_shieldFrames = 0;   // nor", "// nor"),
+        ("one-counter", "Combat/HitBridgeVictims.cs", "in g, held,", "in g, false,"),
+        ("hold-64", "Combat/TerrarianHold.cs", ">= 64", ">= 96"),
+        ("hold-owner", "Combat/TerrarianHold.cs", "Slot != 0 || slot < 1", "slot < 1"),
+        ("immunity", "Combat/TerrarianPvpPolicy.cs", "stun + 15", "stun + 5"),
+        ("shield-air", "Engine/TerrarianCpuRules.cs", "threat && !air &&", "threat &&"),
+        ("shield-spent", "Engine/TerrarianCpuRules.cs", "shield > ShieldReserve + (raised ? 0 : ShieldRefill) &&", "shield > 0 &&"),
+        ("shield-refill", "Engine/TerrarianCpuRules.cs", "(raised ? 0 : ShieldRefill)", "0"),
+        ("shield-flicker", "Engine/TerrarianCpuRules.cs", "frame / 24 *", "frame / 2 *"),
+        ("shield-forever", "Engine/TerrarianCpuRules.cs", "% 12 < Math.Clamp", "% 1 < Math.Clamp"))]
+    mutations += __import__("runpy").run_path(str(source / "terrarian_css_mutations.py"))["mutations"]()
+    # nintendo-letters (2026-10-23): Nintendo and GameCube controllers keep their own letters whatever Controller layout says, through
+    # Steam Input too (PadFaces, MeleeGamepads.Read, ButtonMap.ForLabels). Controls in their own file.
+    jobs.append(("padfaces-new", "padfaces", [], 0))
+    mutations += __import__("runpy").run_path(str(source / "padfaces_mutations.py"))["mutations"]()
+    # bug review 2026-10-22: findings 3 (non-ASCII data folder) and 6 (P2-P4 pads with Direct Controller Input off); its own file
+    bugfix_jobs = __import__("runpy").run_path(str(source / "bugfix1022_jobs.py"))
+    jobs += bugfix_jobs["jobs"](key_common, args.dll, args.files)
+    mutations += bugfix_jobs["mutations"]()
+    # integration 2026-10-22: the cheats and the fast anchor work only in Terrasmash mode (user rule); Direct Controller Input is read
+    # once per match plan (bug review finding 6, low item); its own file
+    integration_jobs = __import__("runpy").run_path(str(source / "integration1022_jobs.py"))
+    jobs += integration_jobs["jobs"](key_common)
+    mutations += integration_jobs["mutations"]()
+    # menu-ab 2026-10-23: accept = the printed A / back = the printed B in every menu, the prompts of the device used last, bigger icons, the boss picker with a
+    # controller, Save and exit; its own file
+    menuab_jobs = __import__("runpy").run_path(str(source / "menuab_jobs.py"))
+    jobs += menuab_jobs["jobs"](key_common)
+    mutations += menuab_jobs["mutations"]()
+    # menu audio: Melee's menu sounds on the pause menu and the stage select, nothing late in a burst, menu audio sessions; its own file
+    menuaudio_jobs = __import__("runpy").run_path(str(source / "menuaudio_jobs.py"))
+    jobs += menuaudio_jobs["jobs"]()
+    mutations += menuaudio_jobs["mutations"]()
+    # menu-ab round 2: per-port last device, family invalidation on LastPad, one key sample per frame, Melee audio stops before Save and Quit.
+    menuab2_jobs = __import__("runpy").run_path(str(source / "menuab2_jobs.py"))
+    jobs += menuab2_jobs["jobs"](key_common)
+    mutations += menuab2_jobs["mutations"]()
+    # controllers-screen 2026-10-23: the Controllers screen (slots by device, Nintendo's join order, P1's hand and X, B from P1 only, Steam's echo,
+    # the highlight, the setup following the slots, P1-only prompts, the menus' mouse hand); its own file
+    controllers_jobs = __import__("runpy").run_path(str(source / "controllers_jobs.py"))
+    jobs += controllers_jobs["jobs"](key_common)
+    mutations += controllers_jobs["mutations"]()
+    # dual reader 2026-10-23 (bug R8-1): XInput and SDL pads in ONE inventory every tick, de-duplicated by facts (SDL's path "XInput#n" is XInput user n), SDL-only
+    # entries beside XInput's list playing only from a slot of the Controllers screen; its own file
+    dualreader_jobs = __import__("runpy").run_path(str(source / "dualreader_jobs.py"))
+    jobs += dualreader_jobs["jobs"](key_common)
+    mutations += dualreader_jobs["mutations"]()
+    # fix-1225-t (O16-H2, H3, H4, H6): who may join on the select screen, what a cancel puts back, whose Start pauses; its own file
+    cssslots_jobs = __import__("runpy").run_path(str(source / "cssslots_jobs.py"))
+    jobs += cssslots_jobs["jobs"](key_common)
+    mutations += cssslots_jobs["mutations"]()
+    # cpu-focus phase A (2026-10-23): CPU ports in Terrasmash with the Experimental option, the per-CPU enemy focus, the CPU projectile aim; its own file
+    cpufocus_jobs = __import__("runpy").run_path(str(source / "cpufocus_jobs.py"))
+    jobs += cpufocus_jobs["jobs"](key_common, work, mod)
+    mutations += cpufocus_jobs["mutations"]()
+    # diagnostics 2026-10-23: the "[cursor]" line (double cursor of the Terrarian), the "[holediag]" lines and the Cavities fixtures (holebridge), the
+    # controls of the stage / keydefaults / quietchat fixes; its own file
+    diag1023_jobs = __import__("runpy").run_path(str(source / "diagnostics1023_jobs.py"))
+    jobs += diag1023_jobs["jobs"](key_common)
+    mutations += diag1023_jobs["mutations"]()
+    # fix-1225-cc: a world saved during a match keeps the real clock, and after a crash whoever enters first keeps their own bed; its own file
+    worldsave_jobs = __import__("runpy").run_path(str(source / "worldsave_jobs.py"))
+    jobs += worldsave_jobs["jobs"]()
+    mutations += worldsave_jobs["mutations"]()
+    # fix-holes: each control puts one hole-bridge rule back. The mutant still compiles, prints TEST, and exits 1.
+    mutations += [
+        ("holebridge-order", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "bool gapBeforeRamps = true; // hb-order",
+         "bool gapBeforeRamps = false; // hb-order"),
+        ("holebridge-trim", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "bool trimHoleWalls = true; // hb-trim",
+         "bool trimHoleWalls = false; // hb-trim"),
+        ("holebridge-width", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "int maxTiles = requested; // hb-width",
+         "int maxTiles = 2; // hb-width"),
+        ("holebridge-defer", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "bool deferGap = true; // hb-defer",
+         "bool deferGap = false; // hb-defer"),
+        ("holebridge-installed", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "bool fresh = held == null || Array.BinarySearch(held, key) < 0; // hb-installed",
+         "bool fresh = true; // hb-installed"),
+        ("holebridge-half", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "bool halfTileRims = true; // hb-half",
+         "bool halfTileRims = false; // hb-half"),
+        ("holebridge-deeper", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "bool deeperThanRims = true; // hb-deeper",
+         "bool deeperThanRims = false; // hb-deeper"),
+        ("holebridge-both-plat", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "bool bothPlatforms = !solidL && !solidR; // hb-both-plat",
+         "bool bothPlatforms = !(solidL && solidR); // hb-both-plat"),
+        ("holebridge-join", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "bool joinRims = true; // hb-join",
+         "bool joinRims = false; // hb-join"),
+        ("holebridge-covered", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "return col >= 0 && row >= 0 && col < w && row < h && IsPlatformShape(grid[col, row]);", "return false;"),
+        ("holebridge-slot-silent", "holebridge/holebridge", "Common/Engine/MeshSlot.cs",
+         "_log?.Invoke()?.Invoke(value.InstallEvent(_frame?.Invoke() ?? 0));", ";"),
+        ("holebridge-slot-dedupe", "holebridge/holebridge", "Common/Engine/MeshSlot.cs",
+         "if (old != null && value.Hash != 0 && value.Hash == old.Hash)", "if (false)"),
+        ("holebridge-slot-waiting", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "+ (DeferredGaps > 0 ? $\", {DeferredGaps} waiting for a fighter to leave the hole{FormatSpans(DeferredGapSpans)}\" : \"\");", ";"),
+        ("holebridge-slot-frame", "holebridge/holebridge", "Common/Engine/TileCollision.cs",
+         "public string InstallEvent(uint frame) => $\"[engine] mesh installed: {GapBody()}; f={frame}\";", "public string InstallEvent(uint frame) => $\"[engine] mesh installed: {GapBody()}\";"),
+    ]
+    # fix-aim-labfire: Smart Cursor wants are saved on the first suppress tick and restored once.
+    # Each control drops one rule of that state machine; aimcursor must exit 1.
+    jobs.append(("aimcursor-new", "aimcursor", [], 0))
+    mutations += [
+        ("aim-nosave", "aimcursor", "Common/Systems/SmartCursorRestore.cs",
+         "Held = true; // aim-save",
+         "Held = false; // aim-save"),
+        ("aim-norestore", "aimcursor", "Common/Systems/SmartCursorRestore.cs",
+         "return new SmartCursorWants(_mouse, _gamePad); // aim-restore",
+         "return null; // aim-restore"),
+        ("aim-sticky", "aimcursor", "Common/Systems/SmartCursorRestore.cs",
+         "Held = false; // aim-handback",
+         "Held = true; // aim-handback"),
+    ]
+    # cpu-enemies-p1. cpuenemies-new: the pure rules (the permission matrix, the session gate, the confirm mask, the PvE curve). The controls below put one
+    # rule back and the suite must fail.
+    jobs.append(("cpuenemies-new", "cpuenemies", [], 0))
+    mutations += [
+        ("cpuenemies-off-hit", "cpuenemies", "Common/Combat/InteractionPolicy.cs",
+         "if (Combat && (op == Operation.Strike || op == Operation.Item || op == Operation.Contact || op == Operation.Projectile || op == Operation.Status))",
+         "if (true && (op == Operation.Strike || op == Operation.Item || op == Operation.Contact || op == Operation.Projectile || op == Operation.Status))"),
+        ("cpuenemies-off-open", "cpuenemies", "Common/Combat/CpuEnemyPolicy.cs",
+         "public static bool Open => Captured && Terrasmash;",
+         "public static bool Open => true;"),
+        ("cpuenemies-terrarian", "cpuenemies", "Common/Combat/InteractionPolicy.cs",
+         "if (fighter == Role.Cpu && origin == Origin.Npc && perm.AllowsIncoming(op))",
+         "if (fighter == Role.Cpu && perm.AllowsIncoming(op))"),
+        ("cpuenemies-target", "cpuenemies", "Common/Combat/InteractionPolicy.cs",
+         "if (Target && (op == Operation.Target || op == Operation.Aim))",
+         "if (Combat && (op == Operation.Target || op == Operation.Aim))"),
+        ("cpuenemies-citizen", "cpuenemies", "Common/Combat/CpuEnemyPolicy.cs",
+         "=> friendly || dontTakeDamage || immortal || townNpc || actsLikeTown || townPet || townSlime || townChild;",
+         "=> false;"),
+        ("cpuenemies-deal-open", "cpuenemies", "Common/Combat/CpuEnemyPolicy.cs",
+         "public static bool MayDeal(bool legacyHuman, bool combatStrike) => legacyHuman || combatStrike; // cpu-enemies-deal",
+         "public static bool MayDeal(bool legacyHuman, bool combatStrike) => true || combatStrike; // cpu-enemies-deal"),
+        ("cpuenemies-body-open", "cpuenemies", "Common/Combat/CpuEnemyPolicy.cs",
+         "public static bool BodyMeets(bool human, bool combatContact) => human || combatContact; // cpu-enemies-body",
+         "public static bool BodyMeets(bool human, bool combatContact) => true || combatContact; // cpu-enemies-body"),
+        ("cpuenemies-grab-shut", "cpuenemies", "Common/Combat/CpuEnemyPolicy.cs",
+         "public static bool MayGrab(bool legacyHuman) => legacyHuman; // cpu-enemies-grab",
+         "public static bool MayGrab(bool legacyHuman) => false && legacyHuman; // cpu-enemies-grab"),
+        ("cpuenemies-detect-open", "cpuenemies", "Common/Combat/CpuEnemyPolicy.cs",
+         "public static bool MayDetectCapsule(bool legacyHuman) => legacyHuman; // cpu-enemies-detect",
+         "public static bool MayDetectCapsule(bool legacyHuman) => true; // cpu-enemies-detect"),
+        ("cpuenemies-confirm-never", "cpuenemies", "Common/Combat/ContactFeedback.cs",
+         "if (!combatSlot || ownerSlot <= 0 || ownerSlot >= MaxSlots) // cpu-enemies-confirm",
+         "if (true || ownerSlot <= 0 || ownerSlot >= MaxSlots) // cpu-enemies-confirm"),
+        ("cpuenemies-mask-human", "cpuenemies", "Common/Combat/ContactFeedback.cs",
+         "if (StrikeConfirm == null) // cpu-enemies-mask",
+         "if (StrikeConfirm == null || true) // cpu-enemies-mask"),
+        ("cpu-enemies-duel-mask", "cpuenemies", "Common/Combat/ContactFeedback.cs", "if (DuelSlot(s, slot))", "if (false)"),
+        ("cpuenemies-item-released", "cpuenemies", "Common/Combat/InteractionPolicy.cs",
+         "return Allow(Reason.CpuCombat); // cpu-enemies-item",
+         "return Reject(Reason.CpuAndNpc); // cpu-enemies-item"),
+        ("cpuenemies-gap-off", "cpuenemies", "Common/Combat/InteractionPolicy.cs",
+         "return Reject(Reason.CpuAndNpc); // cpu-enemies-gap-off",
+         "return Reject(Reason.UnknownOrigin); // cpu-enemies-gap-off"),
+        ("cpuenemies-balance", "cpuenemies", "Common/Combat/HumanBalance.cs",
+         "return true; // cpu-enemies-balance",
+         "return false; // cpu-enemies-balance"),
+    ]
+    # cpubridge-new: the REAL hit bridge (HitBridge.cs, HitBridgeDummies.cs and what they call) driven through its game entry points with Terraria,
+    # the unbuilt mod classes and the engine's exports replaced by recorders. With the option off its journal must equal the base's
+    # (fixtures/cpubridge_base_journal.txt, made by cpubridge_golden.py from the commit before the option); with it on, the real code must do what
+    # the design says. cpubridge_mutations.py puts one rule or one real effect (a draw, the contact confirm, the curve flag) back, in the real files.
+    jobs.append(("cpubridge-new", "cpubridge", [], 0))
+    mutations += __import__("runpy").run_path(str(source / "cpubridge_mutations.py"))["mutations"]()
+    # fix-1225-z: Nana is a victim of her own (the same bridge; with --engine-dll / --old-dll on the real engine too).
+    nanahits_jobs = __import__("runpy").run_path(str(source / "nanahits_jobs.py"))
+    jobs += nanahits_jobs["jobs"](args.engine_dll, args.old_dll, args.files)
+    mutations += nanahits_jobs["mutations"]()
+    # hitbridge-options round 3: the Hit Bridge, Advanced and Experimental pages lose no saved value in any order of saves, restarts and reloads.
+    # Each control puts one rule of the migration back to the way it was (or takes it away); the config suite (the order matrix and the
+    # explicit scenarios) must fail. hb-owned: an Advanced file counts as "owning" the two options that came back to General once it is
+    # stamped (round 2, Sol's High); hb-keep: Advanced does not write the omitted defaults down; hb-carry: General does not carry the retired
+    # page's flag; hb-legacy-always / hb-legacy-never / hb-exp-no-general: the Experimental page reads the retired page even when General was
+    # saved by U04, never reads it, or never reads General; hb-donor-default / hb-donor-present: General's two options ignore an omitted default
+    # in an Advanced file that owned them, or ignore a key Advanced has.
+    mutations += [
+        ("config-hb-owned", "config", "Common/Configs/ConfigLegacyImport.cs",
+         "=> Stamped(config, ownedLayout) && !Stamped(config, 1, sinceKey);", "=> Stamped(config, ownedLayout);"),
+        ("config-hb-keep", "config", "Common/Configs/ConfigLegacyImport.cs",
+         "if (!WrittenWhileOwning(ownConfig, ownedLayout, sinceKey))\n\t\t\t\t\treturn;", "return;"),
+        ("config-hb-carry", "config", "Common/Configs/ConfigLegacyImport.cs",
+         "JObject old = Read(fromConfig);\n\t\t\t\tif (old == null || !old.TryGetValue(key", "JObject old = null;\n\t\t\t\tif (old == null || !old.TryGetValue(key"),
+        ("config-hb-legacy-always", "config", "Common/Configs/ExperimentalConfig.cs",
+         "hitBridgeSaved ? Array.Empty<string>() : new[] { nameof(ExperimentalExtraFighterTargeting) }", "new[] { nameof(ExperimentalExtraFighterTargeting) }"),
+        ("config-hb-legacy-never", "config", "Common/Configs/ExperimentalConfig.cs",
+         "hitBridgeSaved ? Array.Empty<string>() : new[] { nameof(ExperimentalExtraFighterTargeting) }", "Array.Empty<string>()"),
+        ("config-hb-exp-no-general", "config", "Common/Configs/ExperimentalConfig.cs",
+         "(nameof(HitBridgeConfig), MovedKeys)", "(nameof(HitBridgeConfig), Array.Empty<string>())"),
+        ("config-hb-donor-default", "config", "Common/Configs/ConfigLegacyImport.cs",
+         "else if (donorOwned)", "else if (false)"),
+        ("config-hb-donor-present", "config", "Common/Configs/ConfigLegacyImport.cs",
+         "\t\t\t\t\t\tvalue = found;", "\t\t\t\t\t\tvalue = null;"),
+    ]
+    mutations += [
+        ("pausemenu-page-title", "pausemenu", "Common/Terrasmash/PauseMenu.cs", "if (dot > 0 && dot <= 2)", "if (false)"),
+    ]
+    # rename-terrasmash: player-facing "TERRASMASH!" is "Terrasmash". Each control puts that old text back.
+    # modename must fail. The menu-label control also asks for a word the letter bank cannot spell.
+    jobs.append(("modename-new", "modename", [], 0))
+    mutations += [
+        ("modename-old-name", "modename", "Common/Terrasmash/TerrasmashModes.cs",
+         "TerrasmashMode.Terrasmash => \"Terrasmash\",   // N05 R3: the mode's own name, written as the user wants",
+         "TerrasmashMode.Terrasmash => \"TERRASMASH!\",   // N05 R3: the mode's own name, written as the user wants"),
+        ("modename-old-refusal", "modename", "Common/Terrasmash/TerrasmashModes.cs",
+         "TerrasmashOnlyAllowed(m) ? null : \"only in Terrasmash mode\";",
+         "TerrasmashOnlyAllowed(m) ? null : \"only in TERRASMASH! mode\";"),
+        ("modename-old-notice", "modename", "Common/Combat/CpuEnemyPolicy.cs",
+         "public const string PendingRestart = \"It will apply when Terrasmash is restarted.\";",
+         "public const string PendingRestart = \"It will apply when TERRASMASH! is restarted.\";"),
+        ("modename-old-reason", "modename", "Common/Combat/InteractionPolicy.cs",
+         "Reason.CpuCombat => \"Terrasmash: an authorized CPU and a Terraria enemy may hit each other\",",
+         "Reason.CpuCombat => \"TERRASMASH!: an authorized CPU and a Terraria enemy may hit each other\","),
+        ("modename-old-label", "modename", "Common/UI/Css/CssMenuLabel.cs",
+         "public const string Word = \"Terrasmash\";",
+         "public const string Word = \"TERRASMASH!\";"),
+    ]
+    # kirby-preload: which EfKb* banks and Kb/ copy models to warm for Kirby. Controls live in their own file.
+    kirby_preload = __import__("runpy").run_path(str(source / "kirby_preload_jobs.py"))
+    jobs += kirby_preload["jobs"]()
+    mutations += kirby_preload["mutations"]()
+    # fix-fastanchor-spawn: placing or removing the arena anchor stays on the player's feet. A match start, a KO
+    # respawn and Boss Rush keep the arena point. Round 2: cheats turn off on a switch to an original mode, the fast
+    # anchor gathers P2-P4, and No enemy loot removes an NPC's loot. Round 3: Popo's creation offset is cancelled for
+    # ExactFeet, gather checks the whole body, a slot with no spot stays put, and no-loot is single player only.
+    # Each control puts one rule back; fastanchor must exit 1.
+    jobs.append(("fastanchor-new", "fastanchor", [], 0))
+    mutations += [
+        ("fa-place-arena", "fastanchor", "Common/Engine/SpawnPlacement.cs",
+         "Reason.AnchorPlaced => Site.ExactFeet, // fa-place",
+         "Reason.AnchorPlaced => Site.ArenaSpawn, // fa-place"),
+        ("fa-remove-arena", "fastanchor", "Common/Engine/SpawnPlacement.cs",
+         "Reason.AnchorRemoved => Site.ExactFeet, // fa-remove",
+         "Reason.AnchorRemoved => Site.ArenaSpawn, // fa-remove"),
+        ("fa-match-feet", "fastanchor", "Common/Engine/SpawnPlacement.cs",
+         "Reason.MatchStart => Site.ArenaSpawn, // fa-match",
+         "Reason.MatchStart => Site.ExactFeet, // fa-match"),
+        ("fa-ko-feet", "fastanchor", "Common/Engine/SpawnPlacement.cs",
+         "Reason.KoRespawn => Site.ArenaSpawn, // fa-ko",
+         "Reason.KoRespawn => Site.ExactFeet, // fa-ko"),
+        ("fa-boss-feet", "fastanchor", "Common/Engine/SpawnPlacement.cs",
+         "Reason.BossRush => Site.ArenaSpawn, // fa-boss",
+         "Reason.BossRush => Site.ExactFeet, // fa-boss"),
+        ("fa-exact-lift", "fastanchor", "Common/Engine/SpawnPlacement.cs",
+         "if (site == Site.ExactFeet) // fa-exact",
+         "if (false) // fa-exact"),
+        ("fa-lift-skip", "fastanchor", "Common/Engine/SpawnPlacement.cs",
+         "public static bool SkipSolidLift(Site site) => site == Site.ExactFeet; // fa-lift-skip",
+         "public static bool SkipSolidLift(Site site) => false; // fa-lift-skip"),
+        ("fa-facing", "fastanchor", "Common/Engine/SpawnPlacement.cs",
+         "public static float FacingOf(int playerDirection) => playerDirection < 0 ? -1f : 1f; // fa-facing",
+         "public static float FacingOf(int playerDirection) => 1f; // fa-facing"),
+        ("ch-original", "fastanchor", "Common/Terrasmash/CheatModePolicy.cs",
+         "mode != TerrasmashMode.Terrasmash; // ch-original",
+         "mode == TerrasmashMode.Terrasmash; // ch-original"),
+        ("ch-clear", "fastanchor", "Common/Terrasmash/CheatModePolicy.cs",
+         "=> from != to && IsOriginal(to); // ch-clear",
+         "=> false; // ch-clear"),
+        ("ch-back", "fastanchor", "Common/Terrasmash/CheatModePolicy.cs",
+         "=> false; // ch-back",
+         "=> true; // ch-back"),
+        ("ch-keep", "fastanchor", "Common/Terrasmash/CheatModePolicy.cs",
+         "return now; // ch-keep",
+         "return default; // ch-keep"),
+        ("ag-place", "fastanchor", "Common/Terrasmash/AnchorGather.cs",
+         "=> reason == SpawnPlacement.Reason.AnchorPlaced; // ag-place",
+         "=> true; // ag-place"),
+        ("ag-lava", "fastanchor", "Common/Terrasmash/AnchorGather.cs",
+         "if (c == Cell.Lava) return false; // ag-lava",
+         "if (c == Cell.Lava) return true; // ag-lava"),
+        ("ag-hole", "fastanchor", "Common/Terrasmash/AnchorGather.cs",
+         "if (c == Cell.Hole) return false; // ag-hole",
+         "if (c == Cell.Hole) return true; // ag-hole"),
+        ("ag-spread", "fastanchor", "Common/Terrasmash/AnchorGather.cs",
+         "public const int SpreadTiles = 2; // ag-spread",
+         "public const int SpreadTiles = 0; // ag-spread"),
+        ("nl-gate", "fastanchor", "Common/Combat/NoLootDecision.cs",
+         "if (!cheatOn || !terrasmash) // nl-gate",
+         "if (false) // nl-gate"),
+        ("nl-source", "fastanchor", "Common/Combat/NoLootDecision.cs",
+         "if (source != NpcDropSource.Loot) // nl-source",
+         "if (false) // nl-source"),
+        ("nl-heart", "fastanchor", "Common/Combat/NoLootDecision.cs",
+         "if (kind == NpcDropKind.Heart || kind == NpcDropKind.ManaStar) // nl-heart",
+         "if (false) // nl-heart"),
+        ("popo-shift", "fastanchor", "Common/Engine/SpawnShift.cs",
+         "return charKind == PopoCharKind ? PopoUnits : 0f; // popo-shift",
+         "return 0f; // popo-shift"),
+        ("popo-exact", "fastanchor", "Common/Engine/SpawnShift.cs",
+         "=> exactFeet ? wantX - Sign(facing) * shift : wantX; // popo-exact",
+         "=> wantX; // popo-exact"),
+        ("ag-body", "fastanchor", "Common/Terrasmash/AnchorGather.cs",
+         "public const int BodyHeight = 5; // ag-body",
+         "public const int BodyHeight = 1; // ag-body"),
+        ("ag-width", "fastanchor", "Common/Terrasmash/AnchorGather.cs",
+         "public const int BodyWidth = 3; // ag-width",
+         "public const int BodyWidth = 1; // ag-width"),
+        ("ag-stay", "fastanchor", "Common/Terrasmash/AnchorGather.cs",
+         "if (hasCurrent) // ag-stay",
+         "if (false) // ag-stay"),
+        ("ag-hazard", "fastanchor", "Common/Terrasmash/AnchorGather.cs",
+         "return false; // ag-hazard",
+         "return true; // ag-hazard"),
+        ("nl-single", "fastanchor", "Common/Combat/NoLootDecision.cs",
+         "if (!singlePlayer) // nl-single",
+         "if (false) // nl-single"),
+        # kirby-stuck (2026-10-23): each rule must be caught when it is taken away. The park's answer dropped again (a refused release read as
+        # parked), the invariant "parked and held" without the held bit, the log gate that never holds back (a stream), the release line that
+        # prints the identity after the lease was cleared (#-1), the detector's first report moved from 1.5 s to 15 s, its repeats made a
+        # stream, a vibrating wedge (the box shrunk to nothing) or a walker (no box) read wrong, a ledge hang not exempt, a hitlag counted,
+        # and the surroundings that no longer tell a wedge's gap.
+        ("ks-park-answer", "kirbystuck", "Common/Combat/PhantomLinkPolicy.cs",
+         "rc == 0 ? ParkOutcome.Parked : ParkOutcome.Refused;", "ParkOutcome.Parked;"),
+        ("ks-released", "kirbystuck", "Common/Combat/PhantomLinkPolicy.cs",
+         "public static bool Released(ParkOutcome o) => o != ParkOutcome.Refused;", "public static bool Released(ParkOutcome o) => true;"),
+        ("ks-invariant", "kirbystuck", "Common/Combat/PhantomLinkPolicy.cs",
+         "&& (entryFlags & EntryHeld) != 0 ? Fault.ParkedButHeld", "? Fault.ParkedButHeld"),
+        ("ks-gate", "kirbystuck", "Common/Combat/PhantomLinkPolicy.cs",
+         "unchecked(now - last) < repeatTicks", "unchecked(now - last) < 0u"),
+        ("ks-identity", "kirbystuck", "Common/Combat/PhantomLinkPolicy.cs",
+         '$"{npcName} #{npcIndex} (serial {serial})"', '$"{npcName} #-1 (serial 0)"'),
+        ("ks-first-report", "kirbystuck", "Common/Engine/StuckWatchPolicy.cs",
+         "public const int ReportFrames = 90;", "public const int ReportFrames = 900;"),
+        ("ks-repeats", "kirbystuck", "Common/Engine/StuckWatchPolicy.cs",
+         "public static readonly int[] RepeatFrames = { 300, 900, 1800, 3600 };", "public static readonly int[] RepeatFrames = { 91, 92, 93, 94 };"),
+        ("ks-box-zero", "kirbystuck", "Common/Engine/StuckWatchPolicy.cs",
+         "public const float BoxUnits = 3f;", "public const float BoxUnits = 0.001f;"),
+        ("ks-box-none", "kirbystuck", "Common/Engine/StuckWatchPolicy.cs",
+         "if (Frames == 0 || Math.Abs(s.X - _anchorX) > BoxUnits || Math.Abs(s.Y - _anchorY) > BoxUnits)", "if (Frames == 0)"),
+        ("ks-ledge-hang", "kirbystuck", "Common/Engine/StuckWatchPolicy.cs",
+         "|| (action >= 252 && action <= 270)", "|| false"),
+        ("ks-hitlag", "kirbystuck", "Common/Engine/StuckWatchPolicy.cs",
+         "s.Demands && s.Alive && !s.Hitlag && !s.Locked", "s.Demands && s.Alive && !s.Locked"),
+        ("ks-gap", "kirbystuck", "Common/Engine/StuckWatchPolicy.cs",
+         "public int GapPx => LeftPx <= ReachPx && RightPx <= ReachPx ? LeftPx + RightPx : -1;", "public int GapPx => -1;"),
+        # kirby-stuck round 2 (the terrain squeeze, 2026-10-23): each rule of the hole rescue must be caught when it is taken away. The wait cut to one
+        # step (a fighter that drops in is lifted), the progress box gone (a fighter walking inside the slot is lifted), the exemptions gone (a ledge
+        # hang, hitlag, a hold), "squeezed" always true (a fighter in the cavity under the opening is lifted), the attempts without end, a lift in one
+        # step past the engine's cap, no cool-down, the lift never done; the hole queries that forget the deferred holes, count the rim and the sides
+        # as the hole, the bottom, or every pixel as solid; the hooks that are not wired (the lift part before the step, the observer, flag 3, the
+        # rebuild that lays the bridge, the Wall of Flesh fight).
+        ("hr-wait", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "public const int WaitFrames = 20;", "public const int WaitFrames = 1;"),
+        ("hr-box", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "if (Waited == 0 || Math.Abs(s.X - _anchorX) > BoxUnits || Math.Abs(s.Y - _anchorY) > BoxUnits)", "if (Waited == 0)"),
+        ("hr-exempt", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "bool candidate = s.InSlot && !s.Exempt && _cool == 0 && !GaveUpOn(holeKey);", "bool candidate = s.InSlot && _cool == 0 && !GaveUpOn(holeKey);"),
+        ("hr-squeezed", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "public static bool Squeezed(int gapPx) => gapPx >= 0 && gapPx <= MaxGapPx;", "public static bool Squeezed(int gapPx) => true;"),
+        ("hr-attempts", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "if (Attempts > MaxAttempts)", "if (false)"),
+        ("hr-step", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "return Math.Min(MaxLiftUnits, left);", "return left;"),
+        ("hr-cooldown", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "_cool = CooldownFrames;", "_cool = 0;"),
+        ("hr-done", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "bool reached = _target - y <= DoneUnits;", "bool reached = true;"),
+        ("hr-deferred-region", "holerescue", "Common/Engine/TileCollision.cs",
+         "deferredRegionPx.AddRange(new[] { WX(x0), WY(y0), WX(x1), WY(y1), WY(bottom) });", "deferredRegionPx.AddRange(new float[0]);"),
+        ("hr-surface", "holerescue", "Common/Engine/TileCollision.cs",
+         "if (py > h.SurfaceAt(px) + 0.5f && py < h.Bottom + TileCollision.TilePx)", "if (py > h.SurfaceAt(px) - 20f && py < h.Bottom + TileCollision.TilePx)"),
+        ("hr-margin", "holerescue", "Common/Engine/TileCollision.cs",
+         "if (px < h.X0 - marginPx || px > h.X1 + marginPx)", "if (false)"),
+        ("hr-bottom", "holerescue", "Common/Engine/TileCollision.cs",
+         "py < h.Bottom + TileCollision.TilePx", "py < h.Bottom - 1000f"),
+        ("hr-solid", "holerescue", "Common/Engine/TileCollision.cs",
+         "return TileCollision.InsideShape(Grid[i, j], px - tx * TileCollision.TilePx, py - ty * TileCollision.TilePx);", "return true;"),
+        ("hr-hook", "holerescue", "Common/Engine/EngineDriver.cs",
+         "HoleBeforeStep();   // kirby-stuck: a fighter being carried out of a 1-tile hole (EngineDriver.Hole.cs)", "// HoleBeforeStep removed"),
+        ("hr-observe", "holerescue", "Common/Engine/EngineDriver.Stuck.cs",
+         "ObserveHole(sample.Demands && sample.Alive, locked, holding);", "// ObserveHole removed"),
+        ("hr-flags", "holerescue", "Common/Engine/EngineDriver.Hole.cs",
+         "public const uint HoleLiftFlags = 3u;", "public const uint HoleLiftFlags = 1u;"),
+        ("hr-rebuild", "holerescue", "Common/Engine/EngineDriver.Hole.cs",
+         "public void Rebuild(in HoleSpot spot) => TileCollisionStreaming.MarkDirty(spot.TileX, spot.TileY);", "public void Rebuild(in HoleSpot spot) { }"),
+        ("hr-wof-fight", "holerescue", "Common/Engine/EngineDriver.Hole.cs",
+         "_holeLocked, _holeHolding, _holeHeld, LocalParticipantSystem.WallOfFleshFight());", "_holeLocked, _holeHolding, _holeHeld, false);"),
+        # kirby-stuck round 3 (Astra's review of 3001d1b, 2026-10-23): the temporal contract. Standing is not stuck: the demand dropped, the rests the
+        # player chose dropped, the grace of idle steps removed; the give-up made global or permanent; the lifecycle: the identity of the fighter
+        # (any of its three parts) not checked before the command, the fighter moved by the host between steps accepted, every exemption (and the
+        # check itself, before the command and after the step) taken away one by one, the slot and the hole not validated, the engine's refusals and
+        # its declines ignored, an unsupported DLL asked again, the bridge reported without looking at the mesh, no rebuild, the fall actions of the
+        # lift's own Fall_Enter refused, an aborted lift counted as completed; the hooks that feed the controller.
+        ("hr-demand", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "if (!s.Demand)", "if (false)"),
+        ("hr-effort", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "public static bool IsEffort(int action) => action >= LiftFirst && action <= LiftLast;", "public static bool IsEffort(int action) => true;"),
+        ("hr-grace", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "if (++_idle > IdleGraceFrames) Waited = 0;", "++_idle;"),
+        ("hr-giveup-global", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "!GaveUpOn(holeKey)", "!GaveUp"),
+        ("hr-giveup-forever", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "_gaveUpLeft[slot] = RepeatFrames;", "_gaveUpLeft[slot] = int.MaxValue;"),
+        ("hr-abort-completes", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "public void Abort() { if (Lifting) End(); }", "public void Abort() { if (Lifting) { End(); Completed++; } }"),
+        ("hr-owner", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (!f.SameAs(in _owner))   // hr-owner", "if (false)"),
+        ("hr-same-session", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "Session == o.Session && Spawn == o.Spawn && Generation == o.Generation", "Spawn == o.Spawn && Generation == o.Generation"),
+        ("hr-same-spawn", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "Session == o.Session && Spawn == o.Spawn && Generation == o.Generation", "Session == o.Session && Generation == o.Generation"),
+        ("hr-same-generation", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "Session == o.Session && Spawn == o.Spawn && Generation == o.Generation", "Session == o.Session && Spawn == o.Spawn"),
+        ("hr-continuity", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (f.Frame != _lastFrame || MathF.Abs(f.X - _lastX) > ContinuityUnits || MathF.Abs(f.Y - _lastY) > ContinuityUnits)", "if (false)"),
+        ("hr-before", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "string why = Exemption(in f, _startAction) ?? SpotProblem(in f);   // hr-before", "string why = null;"),
+        ("hr-after", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "string why = Exemption(in f, _startAction);   // hr-after", "string why = null;"),
+        ("hr-ex-hitlag", "holerescue", "Common/Engine/HoleRescueController.cs",
+         'if (f.Hitlag > 0f) return "hitlag";', ""),
+        ("hr-ex-locked", "holerescue", "Common/Engine/HoleRescueController.cs",
+         'if (f.Locked) return "the input is locked";', ""),
+        ("hr-ex-holding", "holerescue", "Common/Engine/HoleRescueController.cs",
+         'if (f.Holding) return "it holds someone";', ""),
+        ("hr-ex-held", "holerescue", "Common/Engine/HoleRescueController.cs",
+         'if (f.Held) return "it is held";', ""),
+        ("hr-ex-wof", "holerescue", "Common/Engine/HoleRescueController.cs",
+         'if (f.WallOfFlesh) return "the Wall of Flesh fight";', ""),
+        ("hr-ex-design", "holerescue", "Common/Engine/HoleRescueController.cs",
+         'if (StuckWatchPolicy.StandsStillByDesign(f.Action)) return $"action {f.Action} stands still by design";', ""),
+        ("hr-ex-action", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (startAction != int.MinValue && !HoleRescuePolicy.LiftMayGoOn(startAction, f.Action))", "if (false)"),
+        ("hr-ex-detached", "holerescue", "Common/Engine/HoleRescueController.cs",
+         'if (f.Detached) return "the local fighter is detached";', ""),
+        ("hr-fall", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "public static bool IsFall(int action) => action >= FallFirst && action <= FallLast;", "public static bool IsFall(int action) => false;"),
+        ("hr-gone", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (now == HoleBridge.Gone)   // hr-gone", "if (false)   // hr-gone"),
+        ("hr-slot", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (!_engine.OverSlot(in _spot, f.X))", "if (false)"),
+        ("hr-progress", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (_queuedDy > 0f && f.Y - _queuedFromY < _queuedDy * MinProgressShare)", "if (false)"),
+        ("hr-refusals", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "else if (++_refusals >= MaxRefusals)", "else if (false)"),
+        ("hr-unsupported", "holerescue", "Common/Engine/HoleRescueController.cs",
+         '_unsupportedFor = _engine.DllKey ?? "";', "_unsupportedFor = null;"),
+        ("hr-watch", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (b == HoleBridge.Laid && !back)   // hr-watch", "if (b != HoleBridge.Gone)"),
+        ("hr-rebuild-call", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "_engine.Rebuild(in _spot);", ""),
+        ("hr-demand-wire", "holerescue", "Common/Engine/EngineDriver.Stuck.cs",
+         "ObserveHole(sample.Demands && sample.Alive, locked, holding);", "ObserveHole(true, locked, holding);"),
+        ("hr-live-id", "holerescue", "Common/Engine/EngineDriver.Hole.cs",
+         "s.Spawns, st.Generation, st.Frame", "0, 0, 0"),
+        ("hr-live-session", "holerescue", "Common/Engine/EngineDriver.Hole.cs",
+         "_holeSessionToken++;", ";"),
+        ("hr-live-bridge", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "return Same(in spot, in best) ? (best.Installed ? HoleBridge.Laid : HoleBridge.Waiting) : HoleBridge.Changed;", "return HoleBridge.Laid;"),
+        ("hr-live-gate", "holerescue", "Common/Engine/EngineDriver.Hole.cs",
+         "if (_hole.State != HoleRescueController.Phase.Lifting)", "if (false)"),
+        # kirby-stuck round 4 (Astra's review of the round-3 fixes, 2026-10-23): the hole's identity is its whole rim geometry (the column, each rim, not
+        # only the lower one), a changed hole stops the lift, a hole gone from the mesh is never a success (and neither is a fighter back under the
+        # bridge), the give-up remembers several holes, and the controller and the engine's guard share one rule (the action of the decision, which the
+        # command carries, or the fall family; the patch's numbers are the host's).
+        ("hr-rim-column", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "if (MathF.Abs(now.X0 - spot.X0) > SamePx || MathF.Abs(now.X1 - spot.X1) > SamePx) return false;   // hr-rim-column", ";"),
+        ("hr-rim-geometry", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "if (MathF.Abs(now.Y0 - spot.Y0) > SamePx || MathF.Abs(now.Y1 - spot.Y1) > SamePx || MathF.Abs(now.SurfaceAt(spot.FighterPx) - spot.SurfacePx) > SamePx) return false;   // hr-rim-geometry", ";"),
+        ("hr-rim-max", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "if (MathF.Abs(now.Y0 - spot.Y0) > SamePx || MathF.Abs(now.Y1 - spot.Y1) > SamePx || MathF.Abs(now.SurfaceAt(spot.FighterPx) - spot.SurfacePx) > SamePx) return false;   // hr-rim-geometry",
+         "if (MathF.Abs(MathF.Max(now.Y0, now.Y1) - spot.RimPx) > SamePx) return false;"),
+        ("hr-rim-y0-only", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "if (MathF.Abs(now.Y0 - spot.Y0) > SamePx || MathF.Abs(now.Y1 - spot.Y1) > SamePx || MathF.Abs(now.SurfaceAt(spot.FighterPx) - spot.SurfacePx) > SamePx) return false;   // hr-rim-geometry",
+         "if (MathF.Abs(now.Y0 - spot.Y0) > SamePx) return false;"),
+        ("hr-rim-y1-only", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "if (MathF.Abs(now.Y0 - spot.Y0) > SamePx || MathF.Abs(now.Y1 - spot.Y1) > SamePx || MathF.Abs(now.SurfaceAt(spot.FighterPx) - spot.SurfacePx) > SamePx) return false;   // hr-rim-geometry",
+         "if (MathF.Abs(now.Y1 - spot.Y1) > SamePx) return false;"),
+        ("hr-rim-surface-only", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "if (MathF.Abs(now.Y0 - spot.Y0) > SamePx || MathF.Abs(now.Y1 - spot.Y1) > SamePx || MathF.Abs(now.SurfaceAt(spot.FighterPx) - spot.SurfacePx) > SamePx) return false;   // hr-rim-geometry",
+         "if (MathF.Abs(now.SurfaceAt(spot.FighterPx) - spot.SurfacePx) > SamePx) return false;"),
+        ("hr-probe-column", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "if (MathF.Abs(regions[r] - spot.X0) > SamePx || MathF.Abs(regions[r + 2] - spot.X1) > SamePx)", "if (false)"),
+        ("hr-probe-squeezed", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "if (!HoleRescuePolicy.Squeezed(gap))", "if (false)"),
+        ("hr-probe-target", "holerescue", "Common/Engine/HoleMeshProbe.cs",
+         "mesh.OriginPxY) + spawnClearanceUnits;", "mesh.OriginPxY);"),
+        ("hr-changed", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (now == HoleBridge.Changed)   // hr-changed", "if (false)   // hr-changed"),
+        ("hr-lost-claims", "holerescue", "Common/Engine/HoleRescueController.cs",
+         'Say($"[hole] lift ended, outcome NOT verified: {_watch} steps', 'Say($"[hole] lift done: the fighter is out of the hole {_watch} steps'),
+        ("hr-after-hole", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "why = SpotProblem(in f);   // hr-after-hole", ";"),
+        ("hr-back", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "if (b == HoleBridge.Laid && !back)   // hr-watch", "if (b == HoleBridge.Laid)"),
+        ("hr-giveup-last", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "_gaveUpKey[slot] = holeKey;", "slot = 0; _gaveUpKey[slot] = holeKey;"),
+        ("hr-rule-loose", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "public static bool LiftMayGoOn(int startAction, int action) => action == startAction || IsFall(action);", "public static bool LiftMayGoOn(int startAction, int action) => IsEffort(action);"),
+        ("hr-rule-nofall", "holerescue", "Common/Engine/HoleRescuePolicy.cs",
+         "public static bool LiftMayGoOn(int startAction, int action) => action == startAction || IsFall(action);", "public static bool LiftMayGoOn(int startAction, int action) => action == startAction;"),
+        ("hr-start-pass", "holerescue", "Common/Engine/HoleRescueController.cs",
+         "int rc = _engine.QueueLift(f.Frame, dy, _startAction);", "int rc = _engine.QueueLift(f.Frame, dy, f.Action);"),
+        ("hr-reserved", "holerescue", "Common/Engine/EngineDriver.Hole.cs",
+         "Reserved = (uint)startAction", "Reserved = 0u"),
+        ("hr-patch-lift", "holerescue", "../native-patch/kirby-stuck-v2.50r3.patch",
+         "#define MTBW_LIFT_LAST 37", "#define MTBW_LIFT_LAST 38"),
+        ("hr-patch-fall", "holerescue", "../native-patch/kirby-stuck-v2.50r3.patch",
+         "#define MTBW_FALL_LAST 34", "#define MTBW_FALL_LAST 35"),
+        ("hr-patch-rule", "holerescue", "../native-patch/kirby-stuck-v2.50r3.patch",
+         "return m == start || (m >= MTBW_FALL_FIRST && m <= MTBW_FALL_LAST);", "return m >= MTBW_LIFT_FIRST && m <= MTBW_LIFT_LAST;"),
+        ("hr-patch-hitlag", "holerescue", "../native-patch/kirby-stuck-v2.50r3.patch",
+         "if (fp->dmg.x195c_hitlag_frames > 0.0F) return 1;   /* Exemption: hitlag */", ""),
+        ("hr-patch-pre", "holerescue", "../native-patch/kirby-stuck-v2.50r3.patch",
+         "mtbw_lift_pre_ok(w->entity, GET_FIGHTER(w->entity), (int) w->command.reserved)", "1"),
+        ("hr-patch-call", "holerescue", "../native-patch/kirby-stuck-v2.50r3.patch",
+         "return m == 14 || (m >= MTBW_LIFT_FIRST && m <= MTBW_LIFT_LAST);", "return 1;"),
+        ("hr-patch-late", "holerescue", "../native-patch/kirby-stuck-v2.50r3.patch",
+         "if (w->applied) fp->self_vel = w->previous_self_vel;", ""),
+    ]
+    # traps-switches: the left face button toggles one lever / switch / timer / detonator in reach (48 px from a 20 x 42 body, clear line,
+    # nearest, ties by origin), consuming the whole press; the button per controller family and layout; the multitiles; pressure plates by
+    # each fighter's own previous body. Each control puts one rule back; its suite must exit 1.
+    jobs += [("mechreach-new", "mechreach", [], 0), ("mechlayout-new", "mechlayout", [], 0),
+             ("mechmultitile-new", "mechmultitile", [], 0), ("mechplates-new", "mechplates", [], 0)]
+    geometry, press, plates = "Common/Mechanisms/MechanismGeometry.cs", "Common/Input/MechanismPress.cs", "Common/Mechanisms/PlateRules.cs"
+    mutations += [
+        ("mr-reach", "mechreach", geometry, "public const float ReachPx = 48f;   // mg-reach", "public const float ReachPx = 64f;   // mg-reach"),
+        ("mr-blocked", "mechreach", geometry, "return false;   // mg-blocked", "{ }   // mg-blocked"),
+        ("mr-nearest", "mechreach", geometry, "return d < best.DistSq;   // mg-nearest", "return d > best.DistSq;   // mg-nearest"),
+        ("mr-tie", "mechreach", geometry, "return x < best.X;   // mg-tie", "return x > best.X;   // mg-tie"),
+        ("mr-hold", "mechreach", press, "return new Verdict(false, _consuming);   // msw-hold", "return new Verdict(inReach, inReach);   // msw-hold"),
+        ("mr-edge", "mechreach", press, "_consuming = inReach;   // msw-edge", "_consuming = false;   // msw-edge"),
+        ("mr-blocked-rule", "mechreach", press, "return new Verdict(false, _consuming);   // msw-blocked", "return new Verdict(inReach, inReach);   // msw-blocked"),
+        ("mr-require", "mechreach", press, "_mustRelease = true;   // msw-require", "_mustRelease = false;   // msw-require"),
+        ("ml-gc", "mechlayout", press, "=> device == PromptFamily.GameCube ? GamepadButtons.Y : GamepadButtons.X;   // msw-gc", "=> GamepadButtons.X;   // msw-gc"),
+        ("ml-strip", "mechlayout", press, "o.Buttons &= ~button;   // msw-strip", "o.Buttons &= ~GamepadButtons.X;   // msw-strip"),
+        ("ml-strip-all", "mechlayout", press, "o.Buttons &= ~button;   // msw-strip", "o.Buttons = GamepadButtons.None;   // msw-strip"),
+        ("ml-prompt", "mechlayout", press, "=> device == PromptFamily.GameCube ? PromptKey.PadY : PromptKey.PadX;", "=> PromptKey.PadX;"),
+        ("mt-col", "mechmultitile", geometry, "int col = frameX / 18 % 4 % 2;   // mg-col", "int col = frameX / 18 % 4;   // mg-col"),
+        ("mt-row", "mechmultitile", geometry, "oy = y - frameY / 18;   // mg-row", "oy = y;   // mg-row"),
+        ("mt-detonator", "mechmultitile", geometry, "=> k != MechanismKind.Detonator || frameX < 36;   // mg-detonator", "=> true;   // mg-detonator"),
+        ("mt-origin", "mechmultitile", geometry, "if (!o.InWorld || !o.Active || o.Type != t.Type)", "if (false)"),
+        ("mp-p1bug", "mechplates", plates, "usable = dx * dx + dy * dy <= TeleportPx * TeleportPx;   // ph-jump", "usable = false;   // ph-jump"),
+        ("mp-life", "mechplates", plates, "bool usable = _have[slot] && _life[slot] == life;   // ph-life", "bool usable = _have[slot];   // ph-life"),
+        ("mp-teleport", "mechplates", plates, "public const float TeleportPx = 64f;   // ph-teleport", "public const float TeleportPx = 100000f;   // ph-teleport"),
+        ("mp-substitute", "mechplates", plates, "=> engineOwnsPlayer && isLocalPlayer && objType == ObjTypePlayer;   // ph-substitute",
+         "=> engineOwnsPlayer && isLocalPlayer;   // ph-substitute"),
+        ("mp-slots", "mechplates", plates, "=> slot >= 1 && slot < FighterStepHistory.Slots && planned && !bodyless;   // ph-slots",
+         "=> slot >= 0 && slot < FighterStepHistory.Slots && planned && !bodyless;   // ph-slots"),
+        ("mp-forget", "mechplates", plates, "_have[slot] = false;   // ph-forget", "_have[slot] = _have[slot];   // ph-forget"),
+        ("mp-leave", "mechplates", plates, "occ.Leave(i, j);   // ph-leave", "{ }   // ph-leave"),
+    ]
+    # traps-switches round 2: MechanismSystem's wiring (skipped Decide, each port's own fighter, separate keyboard and pad
+    # presses, a reconnect generation, Nana's plate body, the prompt's sources). Each control puts one rule back and must exit 1.
+    jobs += [("mechwire-new", "mechwire", [], 0)]
+    wire = "Common/Mechanisms/MechanismWire.cs"
+    mutations += [
+        ("mw-skip", "mechwire", wire, "_pad[slot].ArmRelease(); // mi-skip", "{ } // mi-skip"),
+        ("mw-seen", "mechwire", wire, "if (!_seen[slot]) // mi-seen", "if (true) // mi-seen"),
+        ("mw-ownport", "mechwire", wire, "return !thisHuman || thisBodyless; // mi-ownport",
+         "return !p1HasFighter || !thisHuman || thisBodyless; // mi-ownport"),
+        ("mw-sources", "mechwire", wire,
+         "MechanismPressRule.Verdict pad = _pad[slot].Step(padHeld, inReach, blocked); // mi-sources",
+         "MechanismPressRule.Verdict pad = _pad[slot].Step(padHeld || keyHeld, inReach, blocked); // mi-sources"),
+        ("mw-nana", "mechwire", wire,
+         "=> exists != 0 && float.IsFinite(x) && float.IsFinite(y) && !(actionState >= 0 && actionState <= 11); // mi-nana",
+         "=> false; // mi-nana"),
+        ("mw-prompt", "mechwire", wire, "string key = keyboardEnabled ? keyboardKey : null; // mi-prompt",
+         "string key = keyboardKey; // mi-prompt"),
+        ("mw-icons", "mechwire", wire, 'case PromptFamily.Switch: return "Y"; // mi-icons',
+         'case PromptFamily.Switch: return "X"; // mi-icons'),
+        ("mw-conn", "mechwire", wire, "_gen[index]++; // mi-conn", "{ } // mi-conn"),
+        ("mw-companions", "mechwire", wire, "=> sessionReady && (p1HasFighter || companions); // mi-companions",
+         "=> sessionReady && p1HasFighter; // mi-companions"),
+        ("mw-both", "mechwire", wire,
+         'text = iconsOn ? padWord + ": " + action + " (" + key + ")" : padWord + " / " + key + ": " + action; // mi-both',
+         'text = padWord + ": " + action; // mi-both'),
+        ("mw-keep", "mechwire", press, "_mustRelease = true; // msw-arm",
+         "_mustRelease = true; _consuming = false; // msw-arm"),
+        ("mw-empty", "mechwire", wire, "id = _id[index]; // mi-empty", "id = incoming; // mi-empty"),
+    ]
+    # traps-switches round 3: the real adapters (MechanismSystem, MeleeControls, LocalPads) plus the empty-GUID keep.
+    # Each control removes one integration call. mechadapt must exit 1.
+    jobs += [("mechadapt-new", "mechadapt", [], 0)]
+    wire_id = "Common/Mechanisms/MechanismWire.cs"
+    system = "Common/Mechanisms/MechanismSystem.cs"
+    controls = "Common/Input/MeleeControls.cs"
+    local_pads = "Common/Engine/LocalPads.cs"
+    mutations += [
+        ("ma-empty", "mechadapt", wire_id, "id = _id[index]; // mi-empty", "id = incoming; // mi-empty"),
+        ("ma-close", "mechadapt", system, "_watch.CloseFrame(_press); // ma-close", "{ } // ma-close"),
+        ("ma-partner", "mechadapt", system, "StepPartner(s, slot); // ma-partner", "continue; // ma-partner"),
+        ("ma-port", "mechadapt", system,
+         "if (PortGate.PressBlocked(slot, UiBlocked(), sessionReady, p1Fighter, human, slotBodyless)) // ma-port",
+         "if (PortGate.PressBlocked(slot, UiBlocked(), sessionReady, p1Fighter, human, slotBodyless) || !p1Fighter) // ma-port"),
+        ("ma-decide", "mechadapt", controls,
+         "Mechanisms.PressSources.Result press = Mechanisms.MechanismSystem.Decide(0, sample.Held(left), keyJump, Mechanisms.MechanismSystem.DeviceKey(index, map), index); // ma-decide",
+         "Mechanisms.PressSources.Result press = default; // ma-decide"),
+        ("ma-sup-pad", "mechadapt", controls,
+         "sample = MechanismButtons.Without(sample, left); // ma-sup-pad", "sample = sample; // ma-sup-pad"),
+        ("ma-sup-key", "mechadapt", controls,
+         "keys.Buttons &= ~PadButton.X; // ma-sup-key", "{ } // ma-sup-key"),
+        ("ma-local-decide", "mechadapt", local_pads,
+         "Mechanisms.PressSources.Result press = Mechanisms.MechanismSystem.Decide(slot, sample.Held(left), false, Mechanisms.MechanismSystem.DeviceKey(index, map), index); // ma-local-decide",
+         "Mechanisms.PressSources.Result press = default; // ma-local-decide"),
+        ("ma-local", "mechadapt", local_pads,
+         "sample = MechanismButtons.Without(sample, left); // ma-local", "sample = sample; // ma-local"),
+    ]
+    # world-prompt-size: the in-world mechanism line stays one HUD size at every camera zoom, and it follows the UI scale.
+    # The icon is rounded in on-screen pixels (line size times the zoom) and divided back, so it matches a screen-space line.
+    # wps-no-zoom drops the division by zoom (the line grows with the camera). wps-no-ui drops the UI scale.
+    # wps-times-zoom multiplies by the zoom (the old giant line, worse). wps-raw-zoom feeds NaN and 0 straight through.
+    # wps-batch-icon keeps the old rounding in batch units (at zoom 3 a ~29 px line's icon is 48 px on screen).
+    # Each must fail worldprompt. The block is self-contained so it merges.
+    jobs.append(("worldprompt-new", "worldprompt", [], 0))
+    mutations += [
+        ("wps-no-zoom", "worldprompt", "Common/UI/Prompts/WorldPromptScale.cs",
+         "return nominal * u / z; // wps-comp",
+         "return nominal * u; // wps-comp"),
+        ("wps-no-ui", "worldprompt", "Common/UI/Prompts/WorldPromptScale.cs",
+         "return nominal * u / z; // wps-comp",
+         "return nominal / z; // wps-comp"),
+        ("wps-times-zoom", "worldprompt", "Common/UI/Prompts/WorldPromptScale.cs",
+         "return nominal * u / z; // wps-comp",
+         "return nominal * u * z; // wps-comp"),
+        ("wps-raw-zoom", "worldprompt", "Common/UI/Prompts/WorldPromptScale.cs",
+         "float z = zoom > 1e-4f && float.IsFinite(zoom) ? zoom : 1f; // wps-zoom",
+         "float z = zoom; // wps-zoom"),
+        ("wps-batch-icon", "worldprompt", "Common/UI/Prompts/PromptText.cs",
+         "return IconHeight(lineSize * z) / z; // wps-icon",
+         "return IconHeight(lineSize); // wps-icon"),
+        # fix-1225-e: no new fighter (the old comeback), stock rules given a new fighter, only live fighters regain, and the host
+        # calling the engine's respawn directly.
+        ("stockreturn-none", "stockreturn", "Common/BossRush/BossRushComeback.cs", "=> stamina && stocks <= 0;", "=> false;"),
+        ("stockreturn-stock-rules", "stockreturn", "Common/BossRush/BossRushComeback.cs", "=> stamina && stocks <= 0;", "=> stocks <= 0;"),
+        ("stockreturn-live-only", "stockreturn", "Common/Engine/CpuDummyRules.cs", "return Array.IndexOf(humans, slot) >= 0;", "return false;"),
+        ("stockreturn-unwired", "stockreturn", "Common/BossRush/BossRushSystem.cs", "BossRushComeback.Respawn(slot, ux, uy, facing)",
+         "MeleeModesNative.RespawnPercent(slot, ux, uy, facing)"),
+        # fix-1225-x and bb: a P1 that is coming back lent too, a target that jumps to the first partner every tick, a player never brought
+        # back, the host not lending it, the engine taking the loan for a teleport, and P1's player hit in the partner's place. bb: not
+        # ended when the AI throws, the old whole-phase loan, the place written on whoever is the player now, and other NPCs seeing it.
+        ("standin-temporary-ko", "standin", "Common/BossRush/BossRushStandIn.cs", "=> running && down && lives <= 0;", "=> running && down;"),
+        ("standin-jumpy", "standin", "Common/BossRush/BossRushStandIn.cs", "standing[current])\n\t\t\t\treturn current;", "standing[current])\n\t\t\t\t{ }"),
+        ("standin-stuck", "standin", "Common/BossRush/BossRushStandIn.cs", "_put(held.Body, held.X, held.Y);", ""),
+        ("standin-unwired", "standin", "Common/BossRush/BossRushSystem.cs", "place = PlaceFor(owned);", ""),
+        ("standin-retry", "standin", "Common/BossRush/BossRushSystem.cs", "try { SummonNearAnchor(c.Type); }", "SummonNearAnchor(c.Type); try { }"),
+        ("standin-no-finally", "standin", "Common/BossRush/BossRushSystem.cs",
+         "finally\n\t\t\t{\n\t\t\t\tEndPlace(in place);\n\t\t\t\tCombat", "finally\n\t\t\t{\n\t\t\t\tCombat"),
+        ("standin-phase", "standin", "Common/BossRush/BossRushSystem.cs", "\t\tpublic override void PostUpdateNPCs()",
+         "\t\tpublic override void PreUpdateNPCs() => PlaceFor(true);\n\n\t\tpublic override void PostUpdateNPCs()"),
+        ("standin-everyone", "standin", "Common/BossRush/BossRushStandIn.cs", "_put(body, _homeX, _homeY);", ""),
+        ("standin-nested", "standin", "Common/BossRush/BossRushStandIn.cs", "_away = held.AwayAfter ? held.Body : null;", "_away = null;"),
+        ("standin-resync", "standin", "Common/Engine/EngineDriver.cs", "!createdThisTick && !HostBodyLent && ", "!createdThisTick && "),
+        ("standin-hit", "standin", "Common/BossRush/BossRushSystem.cs", "CanBeHitByProjectile(Projectile proj) => !Out;",
+         "CanBeHitByProjectile(Projectile proj) => true;"),
+        # fix-1225-x: the end of the run leaving them in the air (before), and every non-friendly projectile of the world taken.
+        ("runshots-left", "runshots", "Common/BossRush/BossRushSystem.cs", "int shots = ClearRunShots();", "int shots = 0;"),
+        ("runshots-all", "runshots", "Common/BossRush/BossRushShots.cs", "=> active && !friendly && OfRun(index);", "=> active && !friendly;"),
+        # fix-1225-bb: whatever appears inside a boss's AI taken for the boss's, although its source says another one's.
+        ("runshots-context", "runshots", "Common/BossRush/BossRushShots.cs", "insideOwnedAi && !otherOrigin", "insideOwnedAi"),
+        # fix-1225-bb: an effects target kept for ever once nothing is drawn, kept at its biggest, and a refused allocation that goes out
+        # to the renderer (which turned the effects off until the mod was reloaded).
+        ("effectstarget-kept", "effectstarget", "Common/Rendering/EffectsTarget.cs", "Rt != null && now - _usedAt >= IdleMs", "false"),
+        ("effectstarget-biggest", "effectstarget", "Common/Rendering/EffectsTarget.cs", "if (now - _windowAt < ShrinkMs)", "if (true)"),
+        ("effectstarget-refused", "effectstarget", "Common/Rendering/EffectsTarget.cs", "catch (Exception e)", "catch (Exception e) when (e is null)"),
+        ("effectstarget-every-frame", "effectstarget", "Common/Rendering/EffectsTarget.cs", "_limit = Math.Max(1, limit);", ""),
+        ("effectstarget-no-tick", "effectstarget", "Common/Rendering/EffectsRenderer.cs", "Main.OnTickForThirdPartySoftwareOnly += ReleaseIdleTargets;", ""),
+        # fix-1225-bb: the last round skipped with the "next round" key takes every hostile projectile of the world.
+        ("runshots-last-skip", "runshots", "Common/BossRush/BossRushSystem.cs", "Director.NewRoundComing ? ClearHostileProjectiles() : ClearRunShots();",
+         "ClearHostileProjectiles();"),
+    ]
+    # lote A 2026-12-25 (padpause): the controller around Terraria's options window (Start must close it for good). Controls in their own file.
+    jobs.append(("padpause-new", "padpause", [], 0))
+    mutations += __import__("runpy").run_path(str(source / "padpause_mutations.py"))["mutations"]()
+    jobs += [("mm-gamecube-new", "mm-gamecube", [], 0),
+             ("mm-wup028-new", "mm-wup028", [], 0),
+             ("mm-wup028-before-control", "mm-wup028", ["before"], 1)]
+    if selected("mm-gamecube-before-control"):
+        project = (work / "mm-gamecube.csproj").read_text().replace(
+            "</PropertyGroup>", "<DefineConstants>$(DefineConstants);BEFORE</DefineConstants></PropertyGroup>")
+        (work / "mm-gamecube-before.csproj").write_text(project)
+        jobs.append(("mm-gamecube-before-control", "mm-gamecube-before", [], 1))
+    sdl_dll = args.sdl_dll.resolve()
+    for name, flags, expected in (("mm-sdl-new", [], 0),
+                                  ("mm-sdl-before-control", ["before"], 1),
+                                  ("mm-sdl-before-b-control", ["before-b"], 1)):
+        if not selected(name):
+            continue
+        if not sdl_dll.is_file():
+            print(f"{name} SKIP: SDL2.dll missing at {sdl_dll}")
+            continue
+        profile = Path(tempfile.mkdtemp(prefix=name + "-", dir=work)) / "controller-profiles.json"
+        jobs.append((name, "mm-sdl", [str(sdl_dll), str(profile), *flags], expected))
+    if selected("controllers-setup-new"):
+        if sdl_dll.is_file():
+            jobs.append(("controllers-setup-new", "controllers", ["setup", str(sdl_dll)], 0))
+        else:
+            print(f"controllers-setup-new SKIP: SDL2.dll missing at {sdl_dll}")
+    # lote FF (S20-H1, S20-H2): the Y panel's pick while engine partners play. Controls in their own file.
+    jobs.append(("panelpick-new", "panelpick", [], 0))
+    mutations += __import__("runpy").run_path(str(source / "panelpick_mutations.py"))["mutations"]()
+    # lote GG: Terraria holds a fighter P1 (Shimmer) while engine partners play. Controls in their own file.
+    jobs.append(("heldp1-new", "heldp1", [], 0))
+    mutations += __import__("runpy").run_path(str(source / "heldp1_mutations.py"))["mutations"]()
+    # lote A 2026-12-25 (doorrule): a door with furniture behind it swings the other way; the control is the one-way door of before.
+    jobs.append(("doorrule-new", "doorrule", [key_common], 0))
+    jobs.append(("doorreach-new", "doorreach", [], 0))
+    jobs.append(("doorpartner-new", "doorpartner", [], 0))
+    host_sources = {
+        mod / "Common/UI/Hud/HudSystem.cs": ("HudSlotHost.cs", hud_host),
+        mod / "Common/UI/Results/ResultsSystem.cs": ("ResultsSlotHost.cs", results_host),
+    }
+    # lot DD 2026-12-25: the camera-limit KO's two pictures (H3).
+    dd = __import__("runpy").run_path(str(source / "dd_hosts.py"))
+    host_sources[mod / "Common/Camera/CameraLimitSystem.cs"] = ("CamReachHost.cs", dd["camreach_host"])
+    jobs.append(("camreach-new", "camreach", [], 0))
+    # H5: two magnifier bubbles off the same part of the screen.
+    host_sources[mod / "Common/UI/Hud/MagnifierSystem.cs"] = ("MagSepHost.cs", dd["magsep_host"])
+    jobs.append(("magsep-new", "magsep", [], 0))
+    mutations += [
+        ("magsep-not-separated", "magsep", "Common/UI/Hud/MagnifierSystem.cs", "SeparateBubbles();", ""),
+        ("magsep-push-order", "magsep", "Common/UI/Hud/HostMagnifierMath.cs", "if (order < 0f) push = -push;", "if (order > 0f) push = -push;"),
+        ("magsep-old-arrow", "magsep", "Common/UI/Hud/HostMagnifierMath.cs",
+         "b.ArrowRadians = MathF.Atan2(b.TargetHudY - b.HudY, b.TargetHudX - b.HudX);", ""),
+    ]
+    mutations += [
+        ("camreach-unlimited-target", "camreach", "Common/Camera/CameraLimitSystem.cs", "double scale = asked / reach;", "double scale = 1.0;"),
+        ("camreach-no-terraria-zoom", "camreach", "Common/Camera/CameraLimitSystem.cs",
+         "Config?.ExplorationCamera != CameraConfig.ExplorationCameraKind.Terraria, asked,", "true, asked,"),
+    ]
+    # graves-1225: the Terrarian of a visit only (multiplayer, no engine) and the life after the panel's hand-over.
+    jobs.append(("terravisit-new", "terravisit", [], 0))
+    mutations += __import__("runpy").run_path(str(source / "terravisit_mutations.py"))["mutations"]()
+    # S18 (2026-12-25): suites with their jobs and controls in their own files; their controls take the suite's arguments.
+    control_args = {}
+    for extra in ("worldedge_jobs.py", "bossbar_jobs.py", "resultsteam_jobs.py", "timeup_jobs.py", "loteoo_jobs.py"):
+        extra_jobs, extra_mutations = __import__("runpy").run_path(str(source / extra))["register"](mod, work)
+        jobs += extra_jobs
+        mutations += extra_mutations
+        control_args[extra_jobs[0][1]] = extra_jobs[0][2]
+    # standinshield: the plain disc drawn while Melee's own shield effect cannot be (FighterDrawLayer.StandInShield.cs).
+    jobs.append(("standinshield-new", "standinshield", [key_common], 0))
+    control_args["standinshield"] = [key_common]
+    shield = "Common/DrawLayers/FighterDrawLayer.StandInShield.cs"
+    mutations += [
+        ("standinshield-always", "standinshield", shield, "if (EffectsRenderer.DrawsMeleeShields)", "if (false)"),
+        ("standinshield-lowered", "standinshield", shield, "if (!ShieldRule.IsRaised(true, st.FighterKind, st.ActionState, st.ShieldHealth))", "if (st.ShieldHealth <= 0f)"),
+        ("standinshield-fixed-size", "standinshield", shield, "+ StandInShieldUnitsPerHealth * health)", ")"),
+    ]
+    for host, (file, render) in host_sources.items():
+        (work / file).write_text(render(host.read_text(encoding="utf-8")), encoding="utf-8")
+    jobs.append(("hud-boss-lives-new", "hud-boss-lives", [], 0))
+    jobs.append(("results-forms-new", "results-forms", [], 0))
+    mutations += [("door-one-way", "doorrule", "Common/Combat/DoorOpenRule.cs",
+                   "=> open(direction) || open(-direction); // door-both", "=> open(direction); // door-both")]
+    jobs.append(("renderbanks-new", "renderbanks", [], 0))
+    mutations += [
+        ("renderbanks-uncached", "renderbanks", "Common/Rendering/FxBankNames.cs", "i < _count && old.Index", "false && old.Index"),
+        ("renderbanks-stale", "renderbanks", "Common/Rendering/FxBankNames.cs", "&& old.File3 == b.File3", ""),
+    ]
+    # Compile the renderer's decision, Entry and distance checks with headless host state.
+    view = (mod / "Common/Rendering/FighterRenderer.cs").read_text()
+    decision = view[view.index("private static bool DecideShows("):].split("\n\t\t}")[0] + "\n\t\t}"
+    entry = view[view.index("public const int EntryActionState"):view.index("\n\n", view.index("private static bool HeldViewNear("))]
+    (work / "DecideShows.cs").write_text("using System.Numerics; static partial class RenderViewTests {\n" + decision + "\n" + entry + "\n}")
+    jobs.append(("renderview-new", "renderview", [], 0))
+    cold = (work / "DecideShows.cs").read_text().replace("return HeldViewNear(p);", "return true;")
+    (work / "ColdView.cs").write_text(cold)
+    (work / "coldview.csproj").write_text((work / "renderview.csproj").read_text().replace("DecideShows.cs", "ColdView.cs"))
+    jobs.append(("renderview-control", "coldview", [], 1))
+    jobs.append(("collisionwindow-new", "collisionwindow", [], 0))
+    mutations += [
+        ("collisionwindow-rebuild", "collisionwindow", "Common/Engine/WindowPlanner.cs", "fresh && !near", "false && !near"),
+        ("collisionwindow-stale", "collisionwindow", "Common/Engine/WindowPlanner.cs", "&& Current(m, classify)", ""),
+        ("collisionwindow-allocate", "collisionwindow", "Common/Engine/WindowPlanner.cs", "var tiles = _byCount[Count];", "var tiles = new (int, int)[Count];"),
+    ]
+    jobs.append(("effectsload-new", "effectsload", [], 0))
+    mutations += [
+        ("effectsload-unlimited", "effectsload", "Common/Rendering/EffectsAssets.cs",
+         "if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 1.5) break;", ""),
+        ("effectsload-no-fallback", "effectsload", "Common/Rendering/EffectsAssets.cs",
+         "if (!File.Exists(path))", "if (true)"),
+    ]
+    mutations += [("doorreach-farthest", "doorreach", "Common/Combat/WorldInteractSystem.cs",
+                   "int first = (int)MathF.Floor(body.FeetX / 16f); // door-reach-first", "int first = last; // door-reach-first")]
+    mutations += [("doorreach-hurtbox-rows", "doorreach", "Common/Combat/WorldInteractSystem.cs",
+                   "(Math.Min(body.BoxY + body.BoxH, body.FeetY) - 1) / 16f); // door-reach-feet",
+                   "(body.BoxY + body.BoxH - 1) / 16f); // door-reach-feet")]
+    mutations += [("doorreach-step-is-wall", "doorreach", "Common/Combat/WorldInteractSystem.cs",
+                   "!(y == bottom && IsStep(x, y)); // door-reach-step", "true; // door-reach-step")]
+    # fix-1225-aa: a hatch opens through the block that covers it
+    mutations += [("doorreach-hatch-covered", "doorreach", "Common/Combat/WorldInteractSystem.cs",
+                   "if (cover == y && TryOpenDoor(x, y, direction, body, true)) return; // hatch-covered",
+                   "if (TryOpenDoor(x, y, direction, body, true)) return; // hatch-covered")]
+    mutations += [("doorpartner-facing-always", "doorpartner", "Common/Combat/WorldInteractSystem.cs",
+                   "float direction = partner.ActionState is >= 15 and <= 17 or >= 20 and <= 22 ? partner.Facing : 0f;",
+                   "float direction = partner.Facing;")]
+    mutations += [("doorpartner-leader-only", "doorpartner", "Common/Combat/WorldInteractSystem.cs",
+                   "OpenDoors(_partnerBody, in partner, direction); // door-partner",
+                   "{ } // door-partner")]
+    mutations += [
+        ("hud-native-stocks", "hud-boss-lives", "Common/UI/Hud/HudSystem.cs",
+         "int stocks = runLives ? BossRushSystem.LivesOf(slot) : hasMatch ? sm.StocksLeft : 1; // hud-run-lives",
+         "int stocks = hasMatch ? sm.StocksLeft : 1; // hud-run-lives"),
+        ("hud-release-forgets-match", "hud-boss-lives", "Common/UI/Hud/HudSystem.cs",
+         "if (joined)", "if (true)"),
+        ("hud-release-restarts-others", "hud-boss-lives", "Common/UI/Hud/HudSystem.cs",
+         "_creationPending = false; // hud-release-joined", "{ } // hud-release-joined"),
+        ("hud-drop-ko-row", "hud-boss-lives", "Common/UI/Hud/HudSystem.cs",
+         "if (runLives && !hasMatch) // hud-keep-ko-row", "if (false) // hud-keep-ko-row"),
+    ]
+    mutations += [
+        ("results-local-form", "results-forms", "Common/UI/Results/ResultsSystem.cs",
+         "MtbFighterState st = slot == 0 ? s.State : s.OtherStates[slot]; // results-read-form-slot",
+         "MtbFighterState st = slot == 0 ? s.State : default; // results-read-form-slot"),
+        ("results-forget-form", "results-forms", "Common/UI/Results/ResultsSystem.cs",
+         "LastForms[port] = form; // results-remember-form", "{ } // results-remember-form"),
+    ]
+    # lab_jobs.py (the CPU autotest and the personal debug tools) stays in the development repo: the published tree does not carry it.
+    lab_path = source / "lab_jobs.py"
+    lab = __import__("runpy").run_path(str(lab_path)) if lab_path.is_file() else None
+    if lab:
+        lab["add"](jobs, mutations, args, source, mod, work, root, key_common)
     for name, suite, relative, before, after in mutations:
+        if not selected(name + "-control"):
+            continue
         original = mod / relative
-        code = original.read_text()
+        if not lab and not original.is_file():
+            print(name, "skipped: the published tree does not carry", relative)
+            continue
+        code = original.read_text(encoding="utf-8") if original in host_sources else original.read_text()
         if before not in code:
             raise RuntimeError("Mutation no longer matches: " + name)
         mutant = work / (name + ".mutant.cs")
-        mutant.write_text(code.replace(before, after))
-        project = (work / (suite + ".csproj")).read_text().replace(original.as_posix(), mutant.as_posix())
+        code = code.replace(before, after)
+        if original in host_sources:
+            include, render = host_sources[original]
+            mutant.write_text(render(code), encoding="utf-8")
+        else:
+            mutant.write_text(code)
+            include = original.as_posix()
+        project = (work / (suite + ".csproj")).read_text().replace(include, mutant.as_posix())
         # the Boss Rush suite names its BossRush folder through a property: that file's include is swapped for the mutant
         project = project.replace("$(BossRushDir)/" + original.name, mutant.as_posix()) if relative.startswith("Common/BossRush/") else project
         if mutant.as_posix() not in project:
@@ -835,16 +1995,29 @@ def main():
         # a suite in a subfolder (Boss Rush) keeps its relative files: its mutant project sits next to it and runs from there
         target = (work / suite).parent / (name + ".csproj")
         target.write_text(project)
-        jobs.append((name + "-control", target.relative_to(work).with_suffix("").as_posix(), [], 1))
+        jobs.append((name + "-control", target.relative_to(work).with_suffix("").as_posix(), hole_args if suite.startswith("holebridge") else ks_args if suite == "kirbystuck" else control_args.get(suite, []), 1))
     if args.engine_dll:   # the rule before, against the real engine: it must give up on the five parts copies
         jobs.append(("kbcopy-no-parts-engine-control", "kbcopy-no-parts", ["engine", str(args.engine_dll.resolve()), str(args.files.resolve())], 1))
+    failed = lab["checks"](args, source, work) if lab else False
     if args.only:
-        selected = set(args.only)
-        unknown = selected - {name for name, *_ in jobs}
-        if unknown:
-            parser.error("Unknown job(s): " + ", ".join(sorted(unknown)))
-        jobs = [job for job in jobs if job[0] in selected]
-    failed = False
+        jobs = [j for j in jobs if any(w in j[0] for w in args.only)]
+    if not os.path.isdir(os.environ.get("TERRASMASH_TEST_DATA") or ""):
+        left = [j[0] for j in jobs if j[0] in NEEDS_DATA_CONTROLS]
+        jobs = [j for j in jobs if j[0] not in NEEDS_DATA_CONTROLS]
+        if left:
+            print("TEST SKIP", len(left), "mutation controls need TERRASMASH_TEST_DATA:", " ".join(left))
+    if not boss_fixture_ok and any(j[1].startswith("bossrush/") for j in jobs):
+        raise FileNotFoundError("Boss Rush requires the existing private Calamity fixture: " + str(fixture))
+    if not lab:  # the published tree leaves some suites' sources out: say so instead of failing to compile them
+        def carried(project):
+            text = (work / (project + ".csproj")).read_text()
+            here = (work / (project + ".csproj")).parent
+            return all((here / i).is_file() for i in re.findall(r'<(?:Compile|EmbeddedResource) Include="([^"*$]+)"(?! *Condition="[^"]*Exists)', text))
+        left = [j[0] for j in jobs if not carried(j[1])]
+        jobs = [j for j in jobs if j[0] not in left]
+        if left:
+            print("TEST SKIP", len(left), "jobs whose sources the published tree does not carry:", " ".join(left))
+    skipped = []  # jobs that printed TEST SKIP: a check that needs the player's own tables or assets did not run
     for name, project, params, expected in jobs:
         result = subprocess.run(["dotnet", "run", "--project", str(work / (project + ".csproj")),
                                  "-c", "Release", "--", *params], cwd=boss_work if project.startswith("bossrush/") else work,
@@ -853,6 +2026,9 @@ def main():
         output = result.stdout.decode(errors="replace").strip().splitlines()
         print(name, "exit", result.returncode, "expected", expected, output[-1] if output else "EMPTY")
         failed |= result.returncode != expected or not any("TEST" in line for line in output)
+        if any("TEST SKIP" in line for line in output):
+            skipped.append(name)
+    print("Skipped checks in", len(skipped), "jobs:", " ".join(skipped) if skipped else "none")
     print("Private results:", work)
     return int(failed)
 

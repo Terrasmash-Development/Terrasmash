@@ -10,6 +10,13 @@ using Terraria;
 
 int checks = 0, failures = 0;
 void Check(bool ok, string name) { checks++; if (!ok) { failures++; Console.WriteLine("FAIL " + name); } }
+// autoaim-self: a run that derails into an exception (a mutation control usually) ends as a clean TEST FAIL, exit 1, not a crash code.
+AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+{
+    Console.WriteLine($"{checks - failures}/{checks} PASS; {failures} FAIL; then an unhandled exception: {(e.ExceptionObject as Exception)?.GetType().Name}");
+    Console.WriteLine("TEST FAIL");
+    Environment.Exit(1);
+};
 var system = new AutoAimSystem(); system.Load();
 // g46: the product default is ON. The checks before R21-G's fresh character run an explicit OFF
 // (every port turned off), which is the normal mode those rows describe.
@@ -774,13 +781,22 @@ bool Mode(int port) => AutoAimAssistPlayer.IsOn(port);
 (bool, int, ulong)[] Locks() => ports.Select(p => (p.Enabled, p.Target, p.TargetGeneration)).ToArray();
 List<(string Text, Vector2 Position, Color Color)> Hints() { Utils.Labels.Clear(); Frame(); return Utils.Labels.ToList(); }
 bool Same(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B && a.A == b.A;
+// autoaim-self: Setup's own tap turns every port's aim ON, and each such change now shows "Pn Auto Aim ON" under the feet for 1.5 s.
+// The R21 rows below count the MODE's hint, so they start once those notices are over (the timers are only expired, nothing else).
+void QuietHints()
+{
+    foreach (string name in new[] { "HintUpdates", "AimHintUpdates" })
+        Array.Clear((int[])typeof(AutoAimSystem).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!);
+}
 EngineSession R21Setup(Player who = null)
 {
     Main.LocalPlayer = who ?? new Player(); LocalParticipantRegistry.LocalIsEphemeral = false;
     // g46: these rows start from an explicit OFF, so the first hold turns the mode ON. The product default is ON.
     Main.LocalPlayer.GetModPlayer<AutoAimAssistPlayer>().LoadData(new Terraria.ModLoader.IO.TagCompound { ["autoAimAssistOffPorts"] = 0xF });
     Main.hideUI = false; Main.screenPosition = new(0, 0); Main.GameViewMatrix.Zoom = new(1, 1);
-    return Setup(); // four visible NPCs 0-3; Setup's own tap leaves every port on NPC 0
+    var world = Setup(); // four visible NPCs 0-3; Setup's own tap leaves every port on NPC 0
+    QuietHints();
+    return world;
 }
 void NewWorld(Player who)
 {
@@ -925,11 +941,18 @@ Check(tag.Count == 1 && tag.ContainsKey("autoAimAssistOffPorts") && !tag.Contain
 var nextGame = new Player(); nextGame.GetModPlayer<AutoAimAssistPlayer>().LoadData(tag);
 NewWorld(nextGame);
 Check(Mode(1) && Mode(3) && !Mode(0) && !Mode(2), "R21-G the next game (the saved character loaded): P2 and P4 still in the mode");
-Check(ports[1].Enabled && ports[1].Target == 0 && ports[3].Enabled && ports[3].Target == 0 && !ports[0].Enabled && !ports[2].Enabled,
-    "R21-G their markers arm and mark by themselves; P1 and P3 stay OFF until a press");
+// autoaim-self (was "their markers arm and mark by themselves"): the mode is restored, the aim is not. Every port starts OFF and
+// silent; nothing is marked until that port's own tap.
+for (int i = 0; i < 5; i++) Tick();
+Check(ports.All(p => !p.Enabled && p.Target == -1) && NativeAutoAim.Targets.All(t => !t.Enabled) && Hints().Count == 0,
+    "autoaim-self R21-G the next game: P2 and P4 in the mode, but no marker arms or marks by itself, and no notice");
+HoldPad(p2Slot, 1); ReleasePads();
+Check(ports[1].Enabled && ports[1].Target == 0 && ports.Where((p, port) => port != 1).All(p => !p.Enabled),
+    "autoaim-self R21-G P2's tap marks for P2 only (in its mode)");
 NewWorld(new Player());
-Check(Enumerable.Range(0, 4).All(Mode) && ports.All(p => p.Enabled && p.Target == 0),
-    "R21-G another character (no such save) starts ON and marks by itself");
+for (int i = 0; i < 5; i++) Tick();
+Check(Enumerable.Range(0, 4).All(Mode) && ports.All(p => !p.Enabled && p.Target == -1) && NativeAutoAim.Targets.All(t => !t.Enabled),
+    "autoaim-self R21-G another character (no such save): the mode starts ON, the aim starts OFF (P2's ON did not carry into the new world)");
 var noMode = new Terraria.ModLoader.IO.TagCompound(); new Player().GetModPlayer<AutoAimAssistPlayer>().SaveData(noMode);
 Check(noMode.Count == 0, "R21-G every port ON (a new character): nothing is written");
 var allOff = new Player(); allOff.GetModPlayer<AutoAimAssistPlayer>().LoadData(new Terraria.ModLoader.IO.TagCompound { ["autoAimAssistOffPorts"] = 0xF });
@@ -958,12 +981,38 @@ LocalParticipantRegistry.LocalIsEphemeral = true; HoldPad(p1Slot, 60); ReleasePa
 Check(Hints().Count == 0 && Locks().SequenceEqual(noStore), "R21-I no character to keep it: no toggle, no hint, no tap");
 LocalParticipantRegistry.LocalIsEphemeral = false;
 Check(!Mode(0), "R21-I nothing was saved");
-// R21-J a new fighter (session reset) keeps the mode and re-arms its marker, even one switched off by Down.
+// R21-J a new fighter (session reset) keeps the mode. autoaim-self (was "re-arms its marker, even one switched off by Down"): a marker
+// switched off by Down stays OFF through every reset (a new fighter or respawn/resync, a KO, a closed world); one left ON stays ON.
 var resetWorld = R21Setup();
 HoldPad(p1Slot, 60); ReleasePads(); HoldPad(p1Slot, 1); ReleasePads();
 Check(Mode(0) && !ports[0].Enabled, "R21-J setup: P1 in the mode, switched off by Down");
+QuietHints();
+resetWorld.Spawns++; Tick(); Tick();
+Check(Mode(0) && !ports[0].Enabled && !NativeAutoAim.Targets[p1Slot].Enabled && ports.Skip(1).All(p => !p.Enabled),
+    "autoaim-self R21-J the reset keeps P1's Down OFF OFF (nothing marked by itself); the normal ports reset OFF");
+var notices = Hints();
+Check(notices.Count == 3 && notices.All(h => h.Text.EndsWith(" Auto Aim OFF")) && !notices.Any(h => h.Text.StartsWith("P1 ")),
+    "autoaim-self R21-J the three normal locks the reset ended each show 'Pn Auto Aim OFF'; P1 (already OFF) shows nothing");
+// The fighter missing for a while (a KO), the fighter kind changing, a paused (original-mode) world: none turns an OFF aim on.
+QuietHints();
+resetWorld.State.Exists = 0; for (int slot = 1; slot < 4; slot++) resetWorld.OtherStates[slot].Exists = 0; for (int i = 0; i < 30; i++) Tick();
+resetWorld.State.Exists = 1; for (int slot = 1; slot < 4; slot++) resetWorld.OtherStates[slot].Exists = 1; Tick(); Tick();
+resetWorld.State.CharKind = 9; for (int slot = 1; slot < 4; slot++) resetWorld.OtherStates[slot].CharKind = 9; Tick(); Tick();
+MeleeTerraria.Common.Modes.MatchEnvironmentSystem.TimeFrozen = true; for (int i = 0; i < 10; i++) Tick();
+MeleeTerraria.Common.Modes.MatchEnvironmentSystem.TimeFrozen = false; Tick(); Tick();
+Check(ports.All(p => !p.Enabled) && NativeAutoAim.Targets.All(t => !t.Enabled) && Hints().Count == 0,
+    "autoaim-self R21-J a KO (fighter gone 30 updates), a new fighter kind and a paused world leave every OFF aim OFF and silent");
+// P1 switched ON in the mode stays ON through the same resets: no OFF/ON notice, it re-arms and marks.
+HoldPad(p1Slot, 1); ReleasePads();
+Check(ports[0].Enabled && ports[0].Target == 0, "autoaim-self R21-J setup: P1's tap switches its aim ON");
+QuietHints();
 resetWorld.Spawns++; Tick();
-Check(Mode(0) && ports[0].Enabled && ports[0].Target == 0 && ports.Skip(1).All(p => !p.Enabled), "R21-J the reset re-arms P1's mode; the normal ports reset OFF");
+resetWorld.OtherStates[p1Slot].Exists = 0; for (int i = 0; i < 30; i++) Tick(); resetWorld.OtherStates[p1Slot].Exists = 1; Tick();
+MeleeTerraria.Common.Modes.MatchEnvironmentSystem.TimeFrozen = true; for (int i = 0; i < 10; i++) Tick();
+MeleeTerraria.Common.Modes.MatchEnvironmentSystem.TimeFrozen = false; Tick();
+Check(ports[0].Enabled && ports[0].Target == 0 && NativeAutoAim.Targets[p1Slot].Enabled && Hints().Count == 0,
+    "autoaim-self R21-J P1's ON (in the mode) survives a new fighter, a KO and a paused world: still marking, no notice");
+resetWorld.State.CharKind = 8; for (int slot = 1; slot < 4; slot++) resetWorld.OtherStates[slot].CharKind = 8; Tick();
 // R21-J2 (review L3) through Prepare: in the mode, a tap switches it off; hold to leave; hold to re-enter: armed and marking at once.
 R21Setup();
 HoldPad(p1Slot, 60); ReleasePads(); HoldPad(p1Slot, 1); ReleasePads();
@@ -974,7 +1023,8 @@ HoldPad(p1Slot, 60);
 Check(Mode(0) && ports[0].Enabled && ports[0].Target == 0 && Rings() == 4, "R21-J2 hold again: back in the mode, armed and marking on the toggle update");
 ReleasePads();
 // R21-K (review L1) a real pause: single-player focus loss / auto-pause and the F8 cursor stop Prepare while the clock and UpdateUI still run (Paused).
-// The first Prepare after more than 250 ms of such a pause cancels every press in progress (as a gated sample does); ANS R3b below: a mere hitch does not.
+// The first Prepare after such a pause (one whole tick or more, however short: autoaim-self, Sol's Medium) cancels every press in progress (as a gated
+// sample does); ANS R3b below: a mere hitch does not.
 R21Setup();
 var frozen = Locks();
 HoldPad(p4Slot, 30); Paused(235); Clear(); Tick();
@@ -984,8 +1034,20 @@ Check(!Mode(3) && Locks().SequenceEqual(frozen), "R21-K a hold across a pause ne
 HoldPad(p4Slot, 1); ReleasePads();
 Check(!ports[3].Enabled && !Mode(3), "R21-K after the cancelled presses, a clean tap works (P4's visible ring released)");
 HoldPad(p4Slot, 1); ReleasePads();
+// autoaim-self (Sol review, the one Medium): the pause menu opened and closed QUICKLY (250 ms or less) used to keep a press that began before it.
+// Down pressed, the pause menu (CanPauseGame) up for a few ticks, Down released while it was open, the game back: that was a tap on return, which
+// switched the aim on or off with no press made after the pause. Now ONE whole tick without Prepare is a pause, however short, at every length.
+var beforePauses = Locks();
+foreach (var (ms, ticks) in new (long, int)[] { (0, 1), (16, 1), (100, 6), (200, 12), (234, 1), (250, 15) })
+{
+    HoldPad(p4Slot, 10); Paused(ms, ticks); Clear(); Tick();
+    Check(!Mode(3) && Locks().SequenceEqual(beforePauses) && Main.Chat.Count == 0,
+        $"autoaim-self a Down pressed, a {ticks}-tick pause of {ms} ms with the release inside it: no tap on return, no Auto Aim change");
+}
+HoldPad(p4Slot, 1); ReleasePads();
+Check(!ports[3].Enabled && !Mode(3), "autoaim-self after the short pauses a clean tap still works (P4's visible ring released)");
 HoldPad(p4Slot, 30); Paused(234); HoldPad(p4Slot, 30);
-Check(Mode(3), "R21-K a slow update (a 250 ms gap, at the threshold) is no pause: 60 held samples still toggle");
+Check(!Mode(3), "autoaim-self a hold across even a one-tick pause neither toggles nor taps: it has to be released and pressed again");
 ReleasePads();
 MeleeGamepads.Pads[p1Slot].Buttons = GamepadButtons.DPadRight; Paused(235); Tick();
 Check(ports[0].Target == 0, "R21-K a direction first seen held after a pause is not trusted (as after any gate)");
@@ -1010,7 +1072,8 @@ for (int i = 0; i < 60; i++) { Utils.Labels.Clear(); Main.spriteBatch.Lines.Clea
 allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 Console.WriteLine($"R21-L 60 drawn frames with two hints and four lock-ons: {allocated} bytes allocated");
 Check(allocated == 0 && Utils.Labels.Count == 2, "R21-L drawing the hints allocates nothing after warm-up");
-Check(Terraria.GameContent.FontAssets.MouseText.Value.Measures == 8, "R21-L the eight hint texts are measured once");
+// autoaim-self: the aim's own eight texts ("P1 Auto Aim ON" ... "P4 Auto Aim OFF") are made and measured once with them.
+Check(Terraria.GameContent.FontAssets.MouseText.Value.Measures == 16, "R21-L the sixteen hint texts (mode and aim) are measured once");
 Check(Utils.LastLabelOrigin.X == "P2 Auto Aim Assist Mode ON".Length * 10f / 2 && Utils.LastLabelOrigin.Y == 0, "R21-L each hint is centred under the feet");
 ReleasePads();
 // ---------------------------------------------------------------- R21 turn wire (MTB v2.45 mtb_set_article_turn) through Prepare
@@ -1161,9 +1224,12 @@ for (int port = 0; port < 4; port++)
     Check(Mode(port) && Main.Chat.Count == 0, $"R3-L P{port + 1}: the release writes nothing");
 }
 // R3-K the log text is the mod's en-US hjson (not the code's fallback): both keys exist there with the {0} port placeholder.
-Check(Terraria.ModLoader.Mod.Texts.Count == 2 && Terraria.ModLoader.Mod.Texts.All(t => t.FromHjson), "R3-K both log texts are keys of the mod's en-US hjson");
+// autoaim-self: four texts now, the mode's two and the aim's two (AimOn / AimOff), all from the hjson.
+Check(Terraria.ModLoader.Mod.Texts.Count == 4 && Terraria.ModLoader.Mod.Texts.All(t => t.FromHjson), "R3-K the four log texts are keys of the mod's en-US hjson");
 Check(Terraria.ModLoader.Mod.Texts.Any(t => t.Key == "Mods.MeleeTerraria.AutoAimAssist.ModeOn" && t.Value == "P{0} Auto Aim Assist Mode: ON")
     && Terraria.ModLoader.Mod.Texts.Any(t => t.Key == "Mods.MeleeTerraria.AutoAimAssist.ModeOff" && t.Value == "P{0} Auto Aim Assist Mode: OFF"), "R3-K the hjson values: 'P{0} Auto Aim Assist Mode: ON' and ': OFF'");
+Check(Terraria.ModLoader.Mod.Texts.Any(t => t.Key == "Mods.MeleeTerraria.AutoAimAssist.AimOn" && t.Value == "P{0} Auto Aim: ON")
+    && Terraria.ModLoader.Mod.Texts.Any(t => t.Key == "Mods.MeleeTerraria.AutoAimAssist.AimOff" && t.Value == "P{0} Auto Aim: OFF"), "autoaim-self R3-K the hjson values: 'P{0} Auto Aim: ON' and ': OFF'");
 // ---------------------------------------------------------------- ANS R3b: a frame hitch during the hold pauses it; it never cancels it
 // A hitch (autosave, GC, a screenshot) is only the clock moving while every tick still runs, late (Hitch); a real host pause (R21-K) is whole ticks of UpdateUI
 // without Prepare (Paused). The hold counts held updates, so a hitch is one update of the second, whatever its length: the gap pauses the timer. A real release
@@ -1198,17 +1264,94 @@ R21Setup();
 MeleeGamepads.Pads[p1Slot].Buttons = GamepadButtons.DPadRight; Hitch(500); Tick();
 Check(ports[0].Target == 1, "R3b a direction first seen held after a hitch cycles (the game kept running)");
 ReleasePads();
-// A pause still cancels, also for a hold that began before it and is still held after it; a brief pause (under 250 ms) does not.
+// A pause still cancels, also for a hold that began before it and is still held after it, and now also a brief one (autoaim-self).
 R21Setup(); Main.Chat.Clear();
 HoldPad(p4Slot, 30); Paused(400, 25); HoldPad(p4Slot, 40); ReleasePads();
 Check(!Mode(3) && Main.Chat.Count == 0, "R3b a hold across a real pause (25 ticks without Prepare, 400 ms) neither toggles nor writes");
 HoldPad(p4Slot, 30); Paused(48, 3); HoldPad(p4Slot, 30);
-Check(Mode(3) && Main.Chat.Count == 0, "R3b a brief pause (3 ticks, 64 ms in all) is no pause: 60 held updates toggle once and write nothing");
+Check(!Mode(3) && Main.Chat.Count == 0, "R3b a brief pause (3 ticks, 64 ms in all) is a pause too (autoaim-self): the hold across it neither toggles nor writes");
 ReleasePads();
 // A hitch right after a pause ended (resume, then a late tick) behaves as a hitch.
 R21Setup(); Main.Chat.Clear();
 HoldPad(p4Slot, 30); Paused(400, 25); ReleasePads(); Tick();
 HoldPad(p4Slot, 20); Hitch(800); HoldPad(p4Slot, 40); ReleasePads();
 Check(Mode(3) && Main.Chat.Count == 0, "R3b after a pause is over, a new hold with a hitch in it toggles once and writes nothing");
+ReleasePads();
+// ---------------------------------------------------------------- autoaim-self: Auto Aim never turns itself on; every change shows a notice
+// User 2026-10-22: "el auto aim se sigue activando solo sin presionar el d pad abajo", and on every change the same kind of notice as the
+// mode's. Only a port's own tap (or the hold entering the mode) turns its aim ON; a restored mode, a new world, a reset, a KO or another
+// controller never do. AutoAimSystem.NoteAim: "Pn Auto Aim ON|OFF" under the feet in the port's tint (below the mode's line when both
+// show), plus the client.log line "[autoaim] Pn Auto Aim: ON|OFF"; the chat stays quiet (g70).
+var aimLog = Terraria.ModLoader.ModContent.GetInstance<MeleeTerraria.MeleeTerraria>().Logger.Infos;
+// S1 a new character (every mode ON, g46) entering a world with four enemies on screen: nothing marks by itself, nothing is announced.
+var s1 = new Player(); R21Setup(s1); s1.GetModPlayer<AutoAimAssistPlayer>().LoadData(new Terraria.ModLoader.IO.TagCompound());
+NewWorld(s1); aimLog.Clear(); Main.Chat.Clear();
+for (int i = 0; i < 120; i++) Tick();
+Check(Enumerable.Range(0, 4).All(Mode) && ports.All(p => !p.Enabled && p.Target == -1) && NativeAutoAim.Targets.All(t => !t.Enabled)
+    && Rings() == 0 && Hints().Count == 0 && aimLog.Count == 0,
+    "autoaim-self S1 world entry with every mode ON and four enemies on screen, 2 s: no port aims or marks by itself, no notice, no log");
+// S2 P1's tap: ON, with its notice under P1's feet in P1's red; one log line; nothing in the chat.
+HoldPad(p1Slot, 1); ReleasePads();
+var aimHints = Hints();
+Check(ports[0].Enabled && ports[0].Target == 0 && NativeAutoAim.Targets[p1Slot].Enabled && ports.Skip(1).All(p => !p.Enabled),
+    "autoaim-self S2 P1's tap turns P1's aim ON (its mode marks the enemy); the other ports stay OFF");
+Check(aimHints.Count == 1 && aimHints[0].Text == "P1 Auto Aim ON" && Same(aimHints[0].Color, tintOf[0])
+    && aimHints[0].Position.X == 1000 && aimHints[0].Position.Y == 1010 && Main.Chat.Count == 0,
+    "autoaim-self S2 notice 'P1 Auto Aim ON' under P1's feet in P1's lock-on red, like the mode's; nothing in the chat");
+for (int i = 0; i < 89; i++) Tick();   // set on the release's update: that one and 89 more are the 90
+Check(Hints().Count == 1, "autoaim-self S2 the notice lasts 90 updates (1.5 s), like the mode's");
+Tick(); Check(Hints().Count == 0, "autoaim-self S2 then it goes");
+// S3 in the mode, everything dead: P1 searches (still ON, silent). A tap with nothing to mark switches it OFF (notice); then an enemy
+// coming on screen is NOT marked by itself.
+for (int i = 0; i < 4; i++) Main.npc[i].life = 0;
+Tick();
+Check(ports[0].Enabled && ports[0].Target == -1 && Hints().Count == 0, "autoaim-self S3 setup: everything dead, P1 searching in its mode (still ON, no notice)");
+HoldPad(p1Slot, 1); ReleasePads();
+aimHints = Hints();
+Check(!ports[0].Enabled && aimHints.Count == 1 && aimHints[0].Text == "P1 Auto Aim OFF",
+    "autoaim-self S3 a tap while P1 searches with nothing to mark switches it OFF, with 'P1 Auto Aim OFF'");
+QuietHints();
+Main.npc[5] = new NPC { whoAmI = 5, active = true, type = 1, position = new(1300, 800) };
+for (int i = 0; i < 30; i++) Tick();
+Check(!ports[0].Enabled && !NativeAutoAim.Targets[p1Slot].Enabled && Hints().Count == 0,
+    "autoaim-self S3 an enemy coming on screen afterwards is not marked: P1 stays OFF, silent");
+// S4 outside the mode the aim switching itself off is announced too.
+HoldPad(p2Slot, 60); ReleasePads();
+aimHints = Hints();
+Check(!Mode(1) && aimHints.Count == 1 && aimHints[0].Text == "P2 Auto Aim Assist Mode OFF",
+    "autoaim-self S4 setup: P2 leaves its mode (P2's aim was OFF, so only the mode's notice)");
+HoldPad(p2Slot, 1); ReleasePads(); QuietHints();
+Check(ports[1].Enabled && ports[1].Target == 5, "autoaim-self S4 setup: P2's tap marks the enemy");
+Main.npc[5].life = 0; Tick();
+aimHints = Hints();
+Check(!ports[1].Enabled && aimHints.Count == 1 && aimHints[0].Text == "P2 Auto Aim OFF" && Same(aimHints[0].Color, tintOf[1]),
+    "autoaim-self S4 outside the mode, its enemy dead and nobody else on screen: 'P2 Auto Aim OFF' with no press");
+// S5 the hold entering the mode arms P2's aim (a Down press of P2's own): both notices, the aim's on the line below the mode's.
+QuietHints();
+HoldPad(p2Slot, 60);
+aimHints = Hints();
+Check(Mode(1) && ports[1].Enabled && aimHints.Count == 2 && aimHints[0].Text == "P2 Auto Aim Assist Mode ON" && aimHints[1].Text == "P2 Auto Aim ON"
+    && aimHints[1].Position.X == aimHints[0].Position.X && aimHints[1].Position.Y == aimHints[0].Position.Y + 22f * 0.8f,
+    "autoaim-self S5 the hold entering the mode arms P2's aim: the mode's notice, and 'P2 Auto Aim ON' on the line below it");
+ReleasePads();
+// S6 the log has one line per change, in order, from the hjson texts; the chat stayed empty throughout.
+Check(aimLog.Where(l => l.Contains(" Auto Aim: ")).SequenceEqual(new[] { "[autoaim] P1 Auto Aim: ON", "[autoaim] P1 Auto Aim: OFF",
+        "[autoaim] P2 Auto Aim: ON", "[autoaim] P2 Auto Aim: OFF", "[autoaim] P2 Auto Aim: ON" }) && Main.Chat.Count == 0,
+    "autoaim-self S6 client.log: one '[autoaim] Pn Auto Aim: ON|OFF' line per change, in order; the chat stays empty");
+// S7 a phantom controller (a Steam Input duplicate, a spare or drifting pad) that no fighter reads: its D-pad down, tapped or held,
+// never reaches P1's aim. Slots 2 and 3 are planned CPUs, so pad 3 is nobody's (slot 0, the local fighter, is P3 on pad 0 and stays ON).
+var phantomWorld = R21Setup();
+for (int slot = 0; slot < 4; slot++) if (slot != p1Slot) phantomWorld.Cpu[slot] = true;
+Tick(); HoldPad(p1Slot, 1); ReleasePads(); QuietHints();
+Check(!ports[0].Enabled, "autoaim-self S7 setup: P1's own tap switched its aim OFF");
+for (int round = 0; round < 5; round++) { HoldPad(3, 10); Clear(); Tick(); }
+HoldPad(3, 90); Clear(); for (int i = 0; i < 5; i++) Tick();
+Check(!ports[0].Enabled && !Mode(0) && !NativeAutoAim.Targets[p1Slot].Enabled && Hints().Count == 0,
+    "autoaim-self S7 a phantom pad's D-pad down (five taps and a long hold) neither turns P1's aim on nor toggles its mode; nothing is announced");
+HoldPad(p1Slot, 1); ReleasePads();
+Check(ports[0].Enabled && ports[0].Target == 0, "autoaim-self S7 P1's own pad still works");
+for (int slot = 0; slot < 4; slot++) phantomWorld.Cpu[slot] = false;
+ReleasePads();
 Console.WriteLine($"{checks - failures}/{checks} PASS; {failures} FAIL; input transition controls");
+Console.WriteLine(failures == 0 ? "TEST PASS" : "TEST FAIL");
 return failures == 0 ? 0 : 1;

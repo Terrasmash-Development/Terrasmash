@@ -59,6 +59,44 @@ namespace MeleeTerraria.Common.Combat
 			/// <summary>Row 62: the throw whose shots the enemy waits for on the flying phantom (-1 = none), their item kind, the start.</summary>
 			public int FollowMotion = -1, FollowShot = -1;
 			public uint FollowStart;
+			/// <summary>kirby-stuck: what this lease's last park came to (PhantomPool.Park no longer drops its answer).</summary>
+			public PhantomLinkPolicy.ParkOutcome LastPark = PhantomLinkPolicy.ParkOutcome.NotAPhantom;
+			public int LastParkCode;
+		}
+
+		/// <summary>
+		/// kirby-stuck: the last lease that ended, with the identity it had (read BEFORE the lease was cleared: the old log line named the lease
+		/// after clearing it and always printed "#-1"), the reason and what the park answered. The [stuck] dump (EngineDriver.Stuck.cs) prints it.
+		/// </summary>
+		public readonly struct ReleaseRecord
+		{
+			public readonly uint Tick;
+			public readonly int Slot, Sub, Npc, Phantom, ParkCode;
+			public readonly uint Serial;
+			public readonly string Name, Why;
+			public readonly PhantomLinkPolicy.ParkOutcome Park;
+
+			public ReleaseRecord(uint tick, int slot, int sub, string name, int npc, uint serial, int phantom, string why, PhantomLinkPolicy.ParkOutcome park, int parkCode)
+			{
+				Tick = tick; Slot = slot; Sub = sub; Name = name; Npc = npc; Serial = serial; Phantom = phantom; Why = why; Park = park; ParkCode = parkCode;
+			}
+
+			public bool Valid => Why != null;
+			public override string ToString()
+				=> !Valid ? "none yet" : $"{PhantomLinkPolicy.ReleaseLine(Slot, Sub, Name, Npc, Serial, Why, Park, ParkCode, null)}";
+		}
+
+		/// <summary>The last lease that ended in this session (<see cref="ReleaseRecord.Valid"/> false before the first).</summary>
+		public static ReleaseRecord LastRelease { get; private set; }
+
+		/// <summary>Releases that went wrong (the engine refused to park the phantom) and all releases, for the log line.</summary>
+		public static int Releases, DirtyReleases;
+
+		private static Action<string> _log;   // the bridge's logger, kept for the releases that happen from places without one
+
+		static NpcGrab()
+		{
+			PhantomPool.UseClock(() => Main.GameUpdateCount);
 		}
 
 		// native-v249 (row 91): one lease per (slot, sub): index slot * 2 + sub, sub 1 = Nana
@@ -187,6 +225,7 @@ namespace MeleeTerraria.Common.Combat
 		{
 			if (s?.Mesh == null)
 				return;
+			NoteBridge(cfg, log);
 			// d2c-swallow: Kirby's inhale (16) and Yoshi's egg lay (4) are NpcSwallow's; they never open a grab lease here
 			if (NpcSwallow.TryCatch(p, s, in h, cfg, hittable, log))
 				return;
@@ -300,11 +339,13 @@ namespace MeleeTerraria.Common.Combat
 		{
 			if (s?.Mesh == null)
 				return;
+			NoteBridge(cfg, log);
 			Sync(s);
 			bool seam = GrabSeamNative.Available || (MeleeCore.IsLoaded && GrabSeamNative.TryBind());
 			// the engine's own view of who holds a fighter (review B4: whatever the options; without the seam, the grabber's motions)
 			for (int slot = 0; slot < MeleeCore.MaxSlots; slot++)
 			{
+				// Grab stays on the human rule. The contact mask may also list an authorized CPU; that does not make this slot grab.
 				bool human = slot == 0 ? s.HasFighter && !s.LocalDetached : s.IsHuman(slot);
 				if (!human)
 					_engineGrabbing[slot] = false;
@@ -413,10 +454,10 @@ namespace MeleeTerraria.Common.Combat
 		{
 			if (!TryNpc(l, out NPC npc))
 			{
-				// the enemy died, despawned or was recycled under the hold: the grabber lets go (CatchCut) and the phantom is parked
+				// the enemy died, despawned or was recycled under the hold: the grabber lets go (CatchCut) and the phantom is parked.
+				// EndLease reads the identity before it clears it and tells the release (kirby-stuck: this line used to read it afterwards).
 				Park(l, true);
 				EndLease(l, "the enemy is gone");
-				if (cfg.LogHits) log?.Invoke($"[npc grab] slot {slot}: {l.Name} #{l.Npc} is gone, grabber released, phantom parked");
 				return;
 			}
 			// native-v249: the lease's own grabber (Popo, or Nana: sub 1) and its own phantom of the pool
@@ -599,19 +640,57 @@ namespace MeleeTerraria.Common.Combat
 		}
 
 		/// <summary>Parks this lease's phantom (force: the grabber lets go first). Nothing when it has none (native-v249: the pool's).</summary>
-		private static void Park(Lease l, bool force) => PhantomPool.Park(l.Phantom, force);
+		private static void Park(Lease l, bool force)
+		{
+			l.LastPark = PhantomPool.Park(l.Phantom, force);
+			l.LastParkCode = l.LastPark == PhantomLinkPolicy.ParkOutcome.Refused ? PhantomPool.LastParkCode : 0;
+		}
 
-		/// <summary>The one release of a lease: the enemy gets its AI and gravity back, the lease is free. Idempotent.</summary>
+		private static bool _logHits;
+
+		private static void NoteBridge(HitBridgeConfig cfg, Action<string> log)
+		{
+			if (log != null)
+				_log = log;
+			_logHits = cfg != null && cfg.LogHits;
+		}
+
+		/// <summary>
+		/// The one release of a lease: the enemy gets its AI and gravity back, the lease is free. Idempotent. kirby-stuck: the identity, the
+		/// reason and the park's answer are kept (<see cref="LastRelease"/>) BEFORE the lease is cleared, and told: always when the engine
+		/// refused the park or the grabber / phantom vanished under the hold, with LogHits otherwise.
+		/// </summary>
 		private static void EndLease(Lease l, string why)
 		{
 			if (l.Phase == NpcGrabPolicy.Phase.Free)
 				return;
+			var record = new ReleaseRecord(Main.GameUpdateCount, l.Slot, l.Sub, l.Name, l.Npc, l.Serial, l.Phantom, why, l.LastPark, l.LastParkCode);
 			if ((uint)l.Npc < (uint)Main.maxNPCs)
 				if (Main.npc[l.Npc].TryGetGlobalNPC<NpcGrabLease>(out var lease)) lease.Release(Main.npc[l.Npc]);
 			PhantomPool.Release(l.Phantom, l.Owner);   // native-v249: the phantom stays made, idle, for the next lease
 			l.Phantom = -1;
 			Clear(l);
-			_ = why;
+			l.LastPark = PhantomLinkPolicy.ParkOutcome.NotAPhantom;
+			l.LastParkCode = 0;
+			LastRelease = record;
+			Releases++;
+			bool dirty = record.Park == PhantomLinkPolicy.ParkOutcome.Refused;
+			if (dirty)
+				DirtyReleases++;
+			if (_log != null && (dirty || _logHits || why == "the grabber or the phantom is gone"))
+				_log(PhantomLinkPolicy.ReleaseLine(record.Slot, record.Sub, record.Name, record.Npc, record.Serial, why, record.Park, record.ParkCode,
+					dirty ? GrabSeamNative.Describe(record.ParkCode) : null));
+		}
+
+		/// <summary>The lease of a grabber for the [stuck] dump: phase, enemy, phantom (read now, not cleared).</summary>
+		public static string DescribeLease(int slot, int sub)
+		{
+			if ((uint)slot >= (uint)MeleeCore.MaxSlots || (uint)sub >= 2u)
+				return "none";
+			Lease l = LeaseOf(slot, sub);
+			if (l.Phase == NpcGrabPolicy.Phase.Free)
+				return "free";
+			return $"{l.Phase} on {l.Name} #{l.Npc} (serial {l.Serial}), {l.Pummels} pummels, follow {l.FollowMotion}, phantom {PhantomPool.Describe(l.Phantom)}";
 		}
 
 		// ---------------------------------------------------------------- the body block

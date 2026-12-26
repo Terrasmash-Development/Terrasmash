@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs"/>
+    <Compile Include="../../Common/Configs/DiscData.cs"/>
+    <Compile Include="../../Common/Configs/StageDiscArchive.cs"/>
+    <Compile Include="DiscDataTestHost.cs"/>
+    <Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+    <Compile Include="ResultsFormsTests.cs" />
+    <Compile Include="ResultsFormsStubs.cs" />
+    <Compile Include="ResultsSlotHost.cs" />
+    <Compile Include="../../Common/Engine/CpuDummyRules.cs" />
+    <Compile Include="../../Common/Fighters/MeleeRoster.cs" />
+    <Compile Include="../../Common/UI/Results/MatchEndRules.cs" />
+    <Compile Include="../../Common/UI/Results/MatchStatsTracker.cs" />
+    <Compile Include="../../Common/UI/Results/SuddenDeathRules.cs" />
+    <Compile Include="../../Common/UI/Results/TeamStandings.cs" />
+    <Compile Include="../../Common/UI/Results/ResultsFlow.cs" />
+    <Compile Include="../../Common/UI/Results/BossRushSummary.cs" />
+  </ItemGroup>
+</Project>

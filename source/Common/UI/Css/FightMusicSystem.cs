@@ -22,7 +22,7 @@ namespace MeleeTerraria.Common.UI.Css
 	/// decoder and stream, read from Engine Config > Melee Files Dir at run time; nothing of the game is in the mod).
 	///
 	///  - A fight is a match of an original Melee mode (Melee: Stock / Time, Special Melee: Stamina) started from the Melee menu
-	///    with a stage (FightMusicRules.IsFight; user decision G13/U16). TERRASMASH!, with or without the key-G arena, keeps
+	///    with a stage (FightMusicRules.IsFight; user decision G13/U16). Terrasmash, with or without the key-G arena, keeps
 	///    Terraria's music for now.
 	///  - Another owner always wins at once: the Melee menus and character screen (their menu song), the stage select, the
 	///    match end's freeze (GAME!: Melee stops the music; the results' fanfare) and leaving the world. The song stops there
@@ -55,7 +55,7 @@ namespace MeleeTerraria.Common.UI.Css
 		/// </summary>
 		private static readonly BossRushSongRun BossRushRun = new();
 		private static CssMusic _song;
-		private static bool _fightSeen, _resolved, _fightFailed, _terrariaBoss;
+		private static bool _fightSeen, _resolved, _fightFailed, _terrariaBoss, _quit;
 		private static string _fightFile;
 		private static FightMusicPlan _plan;
 		private static int _forcedTrack;
@@ -74,7 +74,7 @@ namespace MeleeTerraria.Common.UI.Css
 			nameof(MusicID.Title), nameof(MusicID.MenuMusic), nameof(MusicID.ConsoleMenu), nameof(MusicID.RainSoundEffect),
 		};
 
-		/// <summary>A fight is on: an original Melee mode's match with its arena anchor (not TERRASMASH!, not its key-G arena).</summary>
+		/// <summary>A fight is on: an original Melee mode's match with its arena anchor (not Terrasmash, not its key-G arena).</summary>
 		public static bool FightOn
 			=> FightMusicRules.IsFight(Main.gameMenu, MeleeModes.AnchorActive, TerrasmashSystem.Plan != null, TerrasmashSystem.Mode);
 
@@ -133,14 +133,25 @@ namespace MeleeTerraria.Common.UI.Css
 			_mod = null;
 		}
 
-		public override void OnWorldLoad() => ResetFight();
+		public override void OnWorldLoad()
+		{
+			_quit = false;
+			ResetFight();
+		}
 
 		public override void OnWorldUnload() => ResetFight();
 
-		/// <summary>Stops the song at once and forgets the fight (world change, unload).</summary>
-		private static void ResetFight()
+		/// <summary>Save and exit: dispose the fight song on this thread and do not start it again. The world's unload can run on the save worker, which only queues a dispose.</summary>
+		internal static void StopForQuit()
 		{
-			StopNow(deferDisposal: true);
+			_quit = true;
+			ResetFight(deferDisposal: false);
+		}
+
+		/// <summary>Stops the song and forgets the fight (world change, unload). The dispose waits for the main thread unless <paramref name="deferDisposal"/> is false.</summary>
+		private static void ResetFight(bool deferDisposal = true)
+		{
+			StopNow(deferDisposal: deferDisposal);
 			ForgetResolution();
 			_fightSeen = false;
 			_terrariaBoss = false;
@@ -292,6 +303,12 @@ namespace MeleeTerraria.Common.UI.Css
 
 		private static void Frame()
 		{
+			if (_quit)
+			{
+				if (_song != null)
+					StopNow(deferDisposal: false);
+				return;
+			}
 			SongLoudnessSession.Shared.Flush();
 			CssConfig cfg = CssConfig.Get;
 			bool fight = FightOn;

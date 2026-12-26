@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using MeleeTerraria.Common.Input;
+using MeleeTerraria.Common.UI.Prompts;
 using MeleeTerraria.Common.UI.Css;
 
 namespace MeleeTerraria.Common.BossRush
@@ -139,6 +140,17 @@ namespace MeleeTerraria.Common.BossRush
 		/// <summary>Sounds this frame asked for: 0 back, 1 forward, 2 move, 3 error (the mode menu's four).</summary>
 		public readonly List<int> Sounds = new();
 		public bool Started { get; private set; }
+		/// <summary>The Terrasmash pause menu's "Start boss fight here": Start fights where the player stands (no character screen next).</summary>
+		public bool StartsHere;
+
+		/// <summary>
+		/// The pause menu's "Start boss fight here" in Terrasmash: Start only summons the chosen bosses (BossHere), so the wording says so and
+		/// more than <see cref="MaxSpawnAtOnce"/> at once is refused (the first choice is every boss).
+		/// </summary>
+		public bool SpawnOnly;
+
+		/// <summary>The most bosses one spawn may summon at once (BossFightHere.MaxSpawnAtOnce).</summary>
+		public const int MaxSpawnAtOnce = 6;
 		/// <summary>B / Escape on the main page: the screen is left (Special Melee). Never set by going back from a page to the one before.</summary>
 		public bool WentBack { get; private set; }
 
@@ -379,7 +391,7 @@ namespace MeleeTerraria.Common.BossRush
 						Rule.Mode => Rules.Stamina ? "Stamina: 150 HP per life, KO at 0 HP or past the blast zones, back in 3 s."
 							: "Stock: percent damage and knockback, KO past the blast zones; each life is a stock.",
 						Rule.Music => Rules.SmashMusicWins ? "The Smash song keeps playing over the bosses." : "Terraria's boss music plays over the Smash song.",
-						Rule.Songs => (Rules.Songs.Random ? "Random: any Melee song of your disc; when a song ends, another follows." : "When a song ends, another of your choice follows; a single song loops.") + " " + MenuButtonHints.Select(Buttons) + ": change.",
+						Rule.Songs => (Rules.Songs.Random ? "Random: any Melee song of your disc; when a song ends, another follows." : "When a song ends, another of your choice follows; a single song loops.") + " " + MenuButtonHints.AcceptWord(Buttons) + ": change.",
 						Rule.Lives => "Lives of every player at the start (1 to 9).",
 						Rule.Regain => "Lives every player gets back after each boss: All (back to Lives), or 0 (none) to Lives.",
 						_ => Rules.IncludeVanilla ? "Terraria's bosses take part in their order; mod bosses join by their progression, or by life with a coin."
@@ -393,7 +405,10 @@ namespace MeleeTerraria.Common.BossRush
 						Bar.All => "Choose every boss of this section.",
 						Bar.Clear => "Clear this section's choice.",
 						Bar.Rules => "Mode, music and songs, lives, regain and Terraria's bosses of the run.",
-						_ => SelectedCount > 0 ? $"Fight {SelectedCount} boss{(SelectedCount == 1 ? "" : "es")} in order. Choose your fighters next." : "Choose at least one boss.",
+						_ => SpawnOnly ? (SelectedCount == 0 ? "Choose at least one boss."
+							: SelectedCount > MaxSpawnAtOnce ? $"Too many to summon at once: {MaxSpawnAtOnce} at most. Clear the choice and pick fewer."
+							: $"{SelectedCount} boss{(SelectedCount == 1 ? "" : "es")} appear{(SelectedCount == 1 ? "s" : "")} around you, as if summoned. Nothing else changes.")
+						: SelectedCount > 0 ? $"Fight {SelectedCount} boss{(SelectedCount == 1 ? "" : "es")} in order. {(StartsHere ? "The fight starts where you stand." : "Choose your fighters next.")}" : "Choose at least one boss.",
 					};
 				if (OnHeader)
 					return HasModSections ? "LEFT / RIGHT: another section. Mod bosses go from the lowest to the highest life." : "Terraria's bosses, in order.";
@@ -404,7 +419,8 @@ namespace MeleeTerraria.Common.BossRush
 				if (!s.Available)
 					return $"{s.Name}: not available ({s.UnavailableReason}).";
 				string life = s.IsModded ? $" {s.LifeMax} HP." : "";
-				return $"{s.Name}: {(sec.Selected[Cursor] ? "ON" : "OFF")}{(string.IsNullOrEmpty(s.Note) ? "" : " (" + s.Note + ")")}.{life} " + MenuButtonHints.Select(Buttons) + ": toggle.";
+				string place = SpawnOnly ? SummonNeeds.Hint(SummonNeeds.Of(s)) : null;   // Terrasmash: Terraria's own summon needs the Golem's altar / Duke Fishron's bobber
+				return $"{s.Name}: {(sec.Selected[Cursor] ? "ON" : "OFF")}{(string.IsNullOrEmpty(s.Note) ? "" : " (" + s.Note + ")")}.{life} " + (place != null ? place + " " : "") + MenuButtonHints.AcceptWord(Buttons) + ": toggle.";
 			}
 		}
 
@@ -537,7 +553,7 @@ namespace MeleeTerraria.Common.BossRush
 		public string TabTitle(int delta) => Sections[TabAfter(delta)].Title;
 
 		/// <summary>The hint's keys: the shoulder buttons while the player uses a controller, else Q and E.</summary>
-		public string TabKey(int delta) => ControllerHint ? (delta < 0 ? "LB" : "RB") : (delta < 0 ? "Q" : "E");
+		public string TabKey(int delta) => (PromptStyle.Device == PromptDevice.Both ? ControllerHint : PromptStyle.Device == PromptDevice.Pad) ? (delta < 0 ? "LB" : "RB") : (delta < 0 ? "Q" : "E");
 
 		/// <summary>LB / RB (Q / E): the previous / next mod tab, wrapping; the cursor lands on its first boss and the list starts at the top.</summary>
 		private void GoToTab(int delta)
@@ -687,7 +703,7 @@ namespace MeleeTerraria.Common.BossRush
 					Sounds.Add(1);
 					break;
 				default:
-					if (SelectedCount == 0) { Sounds.Add(3); return; }
+					if (SelectedCount == 0 || SpawnOnly && SelectedCount > MaxSpawnAtOnce) { Sounds.Add(3); return; }
 					Started = true;
 					Sounds.Add(1);
 					break;

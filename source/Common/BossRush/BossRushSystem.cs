@@ -10,7 +10,6 @@ using Terraria.GameInput;
 using Terraria.ID;
 using Terraria.Localization;
 using Terraria.ModLoader;
-using Terraria.ModLoader.IO;
 using MeleeTerraria.Common.Engine;
 using MeleeTerraria.Common.Modes;
 using MeleeTerraria.Common.Physics;
@@ -40,7 +39,6 @@ namespace MeleeTerraria.Common.BossRush
 		public const int MenuAfterEndTicks = 180;
 		/// <summary>br-rounds-results: after the final results the world runs this long (the match is cleaned up) before the Boss Rush menu opens.</summary>
 		public const int MenuAfterResultsTicks = 20;
-		public const string ClockTagKey = "terrasmashBossRushClock";
 		public const string WarningKey = "Mods.MeleeTerraria.BossRush.ModsWarning";
 		public const string TipKey = "Mods.MeleeTerraria.BossRush.BossChecklistTip";
 
@@ -53,6 +51,9 @@ namespace MeleeTerraria.Common.BossRush
 		private static int _nextInstance;
 		private static TerrasmashMatchPlan _matchPlan;
 		private static BossRushPlan _plan;
+		private static readonly BossRushStandIn StandIn = new();
+		private static readonly BodyLoan<Player> Loan = new(p => (p.position.X, p.position.Y), (p, x, y) => p.position = new Vector2(x, y));
+		private static readonly BossRushShots Shots = new(Main.maxProjectiles + 1);
 		private static bool _summonWindow, _ending, _terrariaKo, _nightSaid;
 		private static long _openMenuAt = -1;
 		private static int _stock = BossRushRules.DefaultStock, _regain = BossRushRules.DefaultRegain;
@@ -61,9 +62,6 @@ namespace MeleeTerraria.Common.BossRush
 		private static readonly bool[] Down = new bool[MeleeCore.MaxSlots];
 		private static readonly long[] RespawnAt = new long[MeleeCore.MaxSlots];
 		private static (RunOutcome Outcome, string Why, string Notice)? _pendingEnd;
-		/// <summary>The real clock saved by a run cut short (the journal; applied at PostWorldLoad, see WorldJournal).</summary>
-		private sealed class ClockBox { public WorldClock Clock; }
-		private static readonly WorldJournal<ClockBox> _clockJournal = new();
 		/// <summary>
 		/// R2/R3/R4 (layer D): the family's progress per NPC type as last seen alive (cores and parts: how many are ALIVE, their lives'
 		/// sum, their maxes' sum, the last exact life), for a re-summon after a flight without a death. Terraria-free and driven by the
@@ -161,6 +159,9 @@ namespace MeleeTerraria.Common.BossRush
 		/// <summary>Lives left by engine slot.</summary>
 		public static int LivesOf(int slot) => slot >= 0 && slot < Lives.Length ? Lives[slot] : 0;
 
+		/// <summary>P1 has no life left in a run its partners go on with: nothing of Terraria may hit its player.</summary>
+		public static bool LocalOut => BossRushStandIn.LocalOut(Director.Running, Down[0], Lives[0]);
+
 		public static void Log(string s) => _mod?.Logger.Info("[bossrush] " + s);
 
 		// ---------------------------------------------------------------- lifecycle
@@ -171,6 +172,8 @@ namespace MeleeTerraria.Common.BossRush
 			Director.Log = Log;
 			On_WorldGen.TriggerLunarApocalypse += SkipLunarEventsDuringRun;
 			On_NPC.AI += AiInOwnedContext;   // hotfix-bossrush R2: the reader context around every NPC's whole AI
+			On_NPC.UpdateCollision += CollisionAtPartner;
+			On_Projectile.AI += ShotAiAtPartner;
 			_nextRoundBind = KeybindLoader.RegisterKeybind(Mod, NextRoundKey.BindName, Keys.N);   // br-rounds-results round 2
 		}
 
@@ -185,31 +188,20 @@ namespace MeleeTerraria.Common.BossRush
 		{
 			On_WorldGen.TriggerLunarApocalypse -= SkipLunarEventsDuringRun;
 			On_NPC.AI -= AiInOwnedContext;
+			On_NPC.UpdateCollision -= CollisionAtPartner;
+			On_Projectile.AI -= ShotAiAtPartner;
 			_nextRoundBind = null;
 			ResetAll();
-			_clockJournal.OnWorldUnload();
 			_catalog = null;
 			_catalogWorld = -1;
 			_mod = null;
 		}
 
-		/// <summary>tModLoader calls this BEFORE LoadWorldData (WorldJournal): nothing to restore yet; a record of another world is dropped.</summary>
 		public override void OnWorldLoad()
 		{
 			ResetAll();
 			_catalog = null;
 			_catalogWorld = -1;
-			_clockJournal.OnWorldLoad();
-		}
-
-		/// <summary>After LoadWorldData (R2, review R1 finding 1): the clock of a run cut short by a crash or a forced exit is put back now, over the loaded world time.</summary>
-		public override void PostWorldLoad()
-		{
-			ClockBox box = _clockJournal.PostWorldLoad();
-			if (box == null)
-				return;
-			MatchEnvironmentSystem.WriteClock(box.Clock);
-			Log($"world load (PostWorldLoad): the clock saved by an unfinished boss rush is restored ({box.Clock})");
 		}
 
 		public override void OnWorldUnload()
@@ -221,37 +213,12 @@ namespace MeleeTerraria.Common.BossRush
 				Execute(Director.Commands);
 			}
 			ResetAll();
-			_clockJournal.OnWorldUnload();
-		}
-
-		/// <summary>The journal of the real clock while a run keeps the world at night (restored by OnWorldLoad after a crash).</summary>
-		public override void SaveWorldData(TagCompound tag)
-		{
-			if (!Director.Running || !MatchEnvironmentSystem.PauseWorld)
-				return;
-			WorldClock c = MatchEnvironmentSystem.World.Saved;
-			tag[ClockTagKey] = new TagCompound
-			{
-				["time"] = c.Time, ["day"] = c.DayTime, ["moon"] = c.MoonPhase, ["dawn"] = c.FastForwardToDawn, ["dusk"] = c.FastForwardToDusk,
-				["sundial"] = c.SundialCooldown, ["moondial"] = c.MoondialCooldown,
-			};
-		}
-
-		public override void LoadWorldData(TagCompound tag)
-		{
-			_clockJournal.Load(null);
-			if (!tag.ContainsKey(ClockTagKey))
-				return;
-			TagCompound t = tag.GetCompound(ClockTagKey);
-			_clockJournal.Load(new ClockBox { Clock = new WorldClock
-			{
-				Time = t.GetDouble("time"), DayTime = t.GetBool("day"), MoonPhase = t.GetInt("moon"), FastForwardToDawn = t.GetBool("dawn"),
-				FastForwardToDusk = t.GetBool("dusk"), SundialCooldown = t.GetInt("sundial"), MoondialCooldown = t.GetInt("moondial"),
-			} });
 		}
 
 		private static void ResetAll()
 		{
+			StandIn.Clear();
+			Shots.Clear();
 			Director.Reset();
 			Owned.Clear();
 			_matchPlan = null;
@@ -294,6 +261,7 @@ namespace MeleeTerraria.Common.BossRush
 				Execute(Director.Commands);
 			}
 			Owned.Clear();
+			StandIn.Clear();
 			ClearRunNumbers();
 			_matchPlan = plan;
 			_plan = plan?.BossRush ?? BossRushPlan.FromSelection(null, false);
@@ -333,10 +301,17 @@ namespace MeleeTerraria.Common.BossRush
 				Say($"Boss Rush: press {skipKey} to skip the current round.", chat: false);
 		}
 
-		/// <summary>TerrasmashSystem.EndMatch (the anchor removed, another match, a Terraria death, the world left): cleanup, idempotent.</summary>
-		internal static void OnMatchEnded(string why)
+		/// <summary>
+		/// TerrasmashSystem.EndMatch (the anchor removed, another match, a Terraria death, the world left): cleanup, idempotent.
+		/// <paramref name="keepArena"/> (TerrasmashSystem.EndMatchKeepingArena, the pause menu's restart on the same arena): the players stay
+		/// where they are, so the long floor is asked to go when nobody stands on it instead of being pulled from under them (Sol review, finding 3).
+		/// </summary>
+		internal static void OnMatchEnded(string why, bool keepArena = false)
 		{
-			BossRushFloorWorld.RemoveNow(why);
+			if (BossFightHere.FloorAtMatchEnd(keepArena) == FloorEnd.WhenFree)
+				BossRushFloorWorld.RequestNormal();
+			else
+				BossRushFloorWorld.RemoveNow(why);
 			if (!Director.Running)
 				return;
 			if (_ending)
@@ -403,6 +378,57 @@ namespace MeleeTerraria.Common.BossRush
 					Log($"always night: the clock is held at midnight (the real clock {MatchEnvironmentSystem.World.Saved} comes back when the match ends)");
 				}
 			}
+		}
+
+		/// <summary>
+		/// P1 is out and a partner fights on: the bosses' target (always the local player, KeepNear) is shown on the partner's feet
+		/// (BossRushStandIn). Only for one call, that the caller ends with <see cref="EndPlace"/> in its finally: the AI of an NPC the run
+		/// owns or its fall through platforms, the AI of one of its projectiles, or a summon. For anybody else (<paramref name="ofRun"/> false) P1's player is where it is.
+		/// </summary>
+		private static BodyLoan<Player>.Held PlaceFor(bool ofRun)
+		{
+			BodyLoan<Player>.Held held = default;
+			if (!ofRun)
+				held = Loan.GoHome();
+			else if (!Loan.Away && PartnerPlace(out Player p, out Vector2 place))
+				held = Loan.Lend(p, place.X, place.Y);
+			EngineDriver.HostBodyLent = Loan.Away;
+			return held;
+		}
+
+		private static void EndPlace(in BodyLoan<Player>.Held held)
+		{
+			Loan.End(in held);
+			EngineDriver.HostBodyLent = Loan.Away;
+		}
+
+		/// <summary>Where P1's player would be with its feet on those of the partner the bosses go for, or false when they go for P1 itself.</summary>
+		private static bool PartnerPlace(out Player p, out Vector2 place)
+		{
+			p = Main.LocalPlayer;
+			place = default;
+			EngineSession s = EngineDriver.Session;
+			if (!LocalOut || Main.netMode != NetmodeID.SinglePlayer || Main.gameMenu || p == null || p.dead || !EngineDriver.Active(p) || s?.Mesh == null)
+			{
+				StandIn.Clear();
+				return false;
+			}
+			Span<bool> standing = stackalloc bool[MeleeCore.MaxSlots];
+			for (int slot = 1; slot < standing.Length; slot++)
+				standing[slot] = s.IsHuman(slot) && Lives[slot] > 0 && !Down[slot] && !Combat.DummyBody.Bodyless(in s.OtherStates[slot]);
+			int before = StandIn.Slot, partner = BossRushStandIn.Partner(before, standing);
+			float fx = 0f, fy = 0f;
+			if (partner > 0)
+			{
+				fx = TileCollision.UnitsToPxX(s.OtherStates[partner].PosX, s.Mesh.OriginPxX);
+				fy = TileCollision.UnitsToPxY(s.OtherStates[partner].PosY, s.Mesh.OriginPxY);
+			}
+			if (!StandIn.Follow(partner, fx, fy, out float x, out float y))
+				return false;
+			if (StandIn.Slot != before)
+				Log($"P1 is out of lives: the bosses go for slot {StandIn.Slot} now");
+			place = new Vector2(x - p.width * 0.5f, y - p.height);
+			return true;
 		}
 
 		public override void PostUpdateNPCs()
@@ -558,36 +584,20 @@ namespace MeleeTerraria.Common.BossRush
 		private static bool IsHumanSlot(EngineSession s, int slot) => slot == 0 || s.IsHuman(slot);
 
 		/// <summary>
-		/// A human still in this run. A live session knows slots 1..3. After a give-up the session has forgotten
-		/// those fighters, so the match plan names them. Lives still decides who comes back.
+		/// A human still in this run (CpuDummyRules.HumanInRun). The engine may not hold its fighter: a player with no life left is
+		/// not created again, and a give-up forgets every fighter. Lives still decides who comes back.
 		/// </summary>
 		private static bool HumanInRun(EngineSession s, int slot)
 		{
-			if (!EngineDriver.GaveUp)
-				return s != null && IsHumanSlot(s, slot);
-			return HumanSlotFromPlan(slot);
-		}
-
-		private static bool HumanSlotFromPlan(int slot)
-		{
-			if ((uint)slot >= (uint)MeleeCore.MaxSlots)
-				return false;
 			TerrasmashMatchPlan plan = _matchPlan;
-			if (plan == null)
-				return slot == 0;
-			var cpu = new bool[TerrasmashMatchPlan.PortCount];
-			for (int i = 0; i < cpu.Length; i++)
-				cpu[i] = plan.Kinds[i] == Multiplayer.PortKind.Cpu;
-			int local = CpuDummyRules.LocalPort(cpu, plan.CharKinds);
-			if ((uint)local >= (uint)CpuDummyRules.Ports)
-				return false;
-			if (slot == 0)
-				return true;
-			int[] humans = CpuDummyRules.HumanSlotOfPort(cpu, plan.CharKinds, local);
-			for (int p = 0; p < humans.Length; p++)
-				if (humans[p] == slot)
-					return true;
-			return false;
+			bool[] cpu = null;
+			if (plan != null)
+			{
+				cpu = new bool[TerrasmashMatchPlan.PortCount];
+				for (int i = 0; i < cpu.Length; i++)
+					cpu[i] = plan.Kinds[i] == Multiplayer.PortKind.Cpu;
+			}
+			return CpuDummyRules.HumanInRun(slot, s != null && s.IsHuman(slot), cpu, plan?.CharKinds, plan?.Port0IsTerrarian ?? false);
 		}
 
 		/// <summary>The slot's standing under the run's mode (BossRushLives.Read) and the engine's stocks; false when the engine cannot say.</summary>
@@ -605,9 +615,9 @@ namespace MeleeTerraria.Common.BossRush
 		/// <summary>
 		/// The fighter comes back on the arena's respawn point of its port (Final Destination's map_head joints 4..7, Big
 		/// Battlefield's published points, or that joint's height above the terrain), on the engine's respawn platform
-		/// (mtb_respawn_percent: the KO's cleanup, Rebirth, the damage at 0). UNKNOWN until the user's
-		/// run: whether the engine accepts the call on a slot the blast zones eliminated (stamina on the anchor = one life); if it
-		/// refuses, this slot is out: a fresh match would revive other eliminated/waiting players.
+		/// (mtb_respawn_percent: the KO's cleanup, Rebirth, the damage at 0). A blast-zone KO under stamina rules took the slot's one
+		/// stock, so BossRushComeback gives the slot a new fighter first. If the engine refuses, this slot is out: a fresh match would
+		/// revive other eliminated/waiting players.
 		/// </summary>
 		private static void RespawnSlot(int slot, Player p)
 		{
@@ -628,10 +638,12 @@ namespace MeleeTerraria.Common.BossRush
 			float py = o.Y - sy * MeleeUnits.ToPixels;
 			float ux = TileCollision.PxToUnitsX(px, s.Mesh.OriginPxX), uy = TileCollision.PxToUnitsY(py, s.Mesh.OriginPxY);
 			float facing = CssStart.FacingAlone(sx);
-			int rc = MeleeModesNative.RespawnPercent(slot, ux, uy, facing);
-			Log($"respawn slot {slot} (port {port}) at ({ux:F2}, {uy:F2}) u: mtb_respawn_percent -> {MeleeModesNative.Describe(rc)}");
+			int rc = BossRushComeback.Respawn(slot, ux, uy, facing);
+			Log($"respawn slot {slot} (port {port}) at ({ux:F2}, {uy:F2}) u: {MeleeModesNative.Describe(rc)}");
 			if (rc >= 0)
 			{
+				if (slot > 0)
+					CpuDummySystem.ForgetOut(slot);   // a blast-zone KO had left the referee's sticky "out" on it
 				// Down[slot] clears when the engine reports the slot alive again (UpdatePlayers): never here, so the dead read of
 				// the tick before the respawn's step cannot count as a second KO.
 				Camera.MeleeCameraSystem.CutForDiscontinuity();
@@ -658,7 +670,7 @@ namespace MeleeTerraria.Common.BossRush
 			var cpu = new bool[TerrasmashMatchPlan.PortCount];
 			for (int i = 0; i < cpu.Length; i++)
 				cpu[i] = plan.Kinds[i] == Multiplayer.PortKind.Cpu;
-			return Math.Max(0, CpuDummyRules.LocalPort(cpu, plan.CharKinds));
+			return Math.Max(0, CpuDummyRules.LocalPort(cpu, plan.CharKinds, plan.Port0IsTerrarian));
 		}
 
 		private static string LivesText(int slot) => Lives[slot] == 1 ? "1 life left" : $"{Lives[slot]} lives left";
@@ -1095,10 +1107,14 @@ namespace MeleeTerraria.Common.BossRush
 						StageFloor(c.StageIndex);
 						break;
 					case CommandKind.Summon:
-						Summon(c.StageIndex);
+						BodyLoan<Player>.Held place = PlaceFor(ofRun: true);   // around the partner the boss will go for
+						try { Summon(c.StageIndex); }
+						finally { EndPlace(in place); }
 						break;
 					case CommandKind.SummonNearAnchor:
-						SummonNearAnchor(c.Type);
+						BodyLoan<Player>.Held near = PlaceFor(ofRun: true);   // the free point it looks for is off the partner too
+						try { SummonNearAnchor(c.Type); }
+						finally { EndPlace(in near); }
 						break;
 					case CommandKind.Despawn:
 						Despawn(c.Key);
@@ -1139,7 +1155,7 @@ namespace MeleeTerraria.Common.BossRush
 			EngineSession s = EngineDriver.Session;
 			Player p = Main.LocalPlayer;
 			bool dead = EngineDriver.GaveUp;
-			bool engine = s != null && s.Ready && s.HasFighter && !dead && p != null && EngineDriver.Active(p) && MeleeModes.AnchorActive;
+			bool engine = s != null && s.Ready && s.HasFighter && !dead && p != null && (EngineDriver.Active(p) || EngineDriver.LocalHeld) && MeleeModes.AnchorActive;
 			bool reopen = dead && p != null && MeleeModes.AnchorActive;
 			int reset = 0;
 			if (engine || reopen)
@@ -1202,13 +1218,14 @@ namespace MeleeTerraria.Common.BossRush
 
 		/// <summary>
 		/// br-rounds-results round 2: the director ended the stage without a win (the player skipped it, or its boss vanished for good): the
-		/// Ready that may be running stops (the next round starts its own after its pause) and the boss's hostile projectiles go.
+		/// Ready that may be running stops (the next round starts its own after its pause) and the hostile projectiles go: all of them when
+		/// another round follows (nothing may hit the fighters before its GO!), only the run's own when this was the last one.
 		/// </summary>
 		private static void StageLeftWithoutWin(string how)
 		{
 			bool stopped = CssSystem.StopRoundCountdown();
 			CancelRespawnsBeforeNextRound();   // review finding 2: the next round resets everybody; a pending 3 s respawn must not fire first
-			int n = ClearHostileProjectiles();
+			int n = Director.NewRoundComing ? ClearHostileProjectiles() : ClearRunShots();
 			Log($"the round ended without a win ({how}): the countdown was {(stopped ? "running and is stopped" : "not running")}, {n} hostile projectile(s) removed; no lives back for it");
 		}
 
@@ -1225,6 +1242,34 @@ namespace MeleeTerraria.Common.BossRush
 					n++;
 				}
 			}
+			return n;
+		}
+
+		/// <summary>BossRushProjectile, a projectile appeared: the run's bosses' ones are marked (BossRushShots). Its index is its identity in single player.</summary>
+		internal static void NoteProjectile(Projectile pr, IEntitySource source)
+		{
+			Entity parent = (source as EntitySource_Parent)?.Entity;
+			bool running = Director.Running;
+			object ai = Combat.LocalParticipantRegistry.OwnedBossAi.Current;
+			bool otherOrigin = parent is NPC or Projectile || source is AEntitySource_Tile or EntitySource_TileEntity or EntitySource_WorldEvent;
+			Shots.Note(pr.identity, running, ai != null, running && parent is NPC n && (ReferenceEquals(n, ai) || Director.Owns(KeyOf(n))),
+				parent is Projectile shot ? shot.identity : -1, otherOrigin);
+		}
+
+		/// <summary>The run is over (lost, left, failed, won): its bosses' projectiles go with them, so none hits or shows once the world is back. No other projectile is touched.</summary>
+		private static int ClearRunShots()
+		{
+			int n = 0;
+			for (int i = 0; i < Main.maxProjectiles; i++)
+			{
+				Projectile pr = Main.projectile[i];
+				if (pr != null && Shots.Goes(i, pr.active, pr.friendly))
+				{
+					pr.active = false;
+					n++;
+				}
+			}
+			Shots.Clear();
 			return n;
 		}
 
@@ -1306,6 +1351,7 @@ namespace MeleeTerraria.Common.BossRush
 		private static BossSpawn.Obstacles ArenaObstacles() => new()
 		{
 			Solid = (left, top, w, h) => Collision.SolidCollision(new Vector2(left, top), (int)Math.Ceiling(w), (int)Math.Ceiling(h)),
+			Ground = (left, top, w, h) => Collision.SolidCollision(new Vector2(left, top), (int)Math.Ceiling(w), (int)Math.Ceiling(h), acceptTopSurfaces: true),
 			Players = PlayerBoxes(),
 		};
 
@@ -1319,11 +1365,9 @@ namespace MeleeTerraria.Common.BossRush
 			if (Main.netMode != NetmodeID.SinglePlayer || !TryArena(out BossSpawn.Arena arena))
 				return false;
 			NPC sample = ContentSamples.NpcsByNetId.TryGetValue(type, out NPC s) ? s : null;
-			var body = new BossSpawn.Body(sample?.width ?? 100, sample?.height ?? 100, BossSpawn.KindOf(stage));
+			var body = new BossSpawn.Body(sample?.width ?? 100, sample?.height ?? 100, BossSpawn.KindOf(stage), sample?.noTileCollide ?? false);
 			BossSpawn.Obstacles obstacles = ArenaObstacles();
-			BossSpawn.Point p = BossSpawn.Plan(in arena, in body, Main.LocalPlayer.Center.X, obstacles);
-			string bad = BossSpawn.Check(in arena, in body, p.X, p.Y, obstacles);
-			if (bad != null)
+			if (!BossSpawn.PlanIsValid(in arena, in body, Main.LocalPlayer.Center.X, out BossSpawn.Point p, out string bad, obstacles))
 			{
 				Log($"stage {stageIndex}: the planned spawn point {p} is not good ({bad}); {arena}: SpawnOnPlayer instead");
 				return false;
@@ -1351,12 +1395,11 @@ namespace MeleeTerraria.Common.BossRush
 				NPC n = kv.Value;
 				if (n == null || !n.active || stage.RoleOf(n.type) != NpcRole.Core)
 					continue;
-				var body = new BossSpawn.Body(n.width, n.height, BossSpawn.KindOf(stage));
+				var body = new BossSpawn.Body(n.width, n.height, BossSpawn.KindOf(stage), n.noTileCollide);
 				string bad = BossSpawn.Check(in arena, in body, n.Center.X, n.Bottom.Y, obstacles);
 				if (bad == null)
 					continue;
-				BossSpawn.Point p = BossSpawn.Plan(in arena, in body, Main.LocalPlayer.Center.X, obstacles);
-				if (BossSpawn.Check(in arena, in body, p.X, p.Y, obstacles) != null)
+				if (!BossSpawn.PlanIsValid(in arena, in body, Main.LocalPlayer.Center.X, out BossSpawn.Point p, out _, obstacles))
 				{
 					Log($"stage {stageIndex}: {n.TypeName} #{n.whoAmI} spawned at ({n.Center.X:F0}, {n.Bottom.Y:F0}) outside the arena ({bad}) and no better point exists; left there");
 					continue;
@@ -1403,6 +1446,17 @@ namespace MeleeTerraria.Common.BossRush
 			int px = (int)(o.X + side * 30 * 16), py = (int)(o.Y - 25 * 16);
 			px = Math.Clamp(px, 16 * 20, (Main.maxTilesX - 20) * 16);
 			py = Math.Clamp(py, 16 * 20, (Main.maxTilesY - 20) * 16);
+			// fix-1225-h: a boss that collides with tiles (the Golem) must not appear inside a block
+			if (TryArena(out BossSpawn.Arena arena) && ContentSamples.NpcsByNetId.TryGetValue(type, out NPC sample))
+			{
+				var body = new BossSpawn.Body(sample.width, sample.height, BossSpawn.KindOf(Director.CurrentStage), sample.noTileCollide);
+				if (!BossSpawn.TryNearAnchor(in arena, in body, px, py, Main.LocalPlayer.Center.X, ArenaObstacles(), out BossSpawn.Point p))
+					Log($"SpawnBoss({type}): no point of the arena is free of blocks ({arena}): the usual point is used");
+				else if ((int)p.X != px || (int)p.Y != py)
+					Log($"SpawnBoss({type}): ({px}, {py}) is blocked or has nothing under it: moved to {p}");
+				px = (int)p.X;
+				py = (int)p.Y;
+			}
 			_summonWindow = true;
 			try { NPC.SpawnBoss(px, py, type, Main.myPlayer); }
 			catch (Exception e) { Log($"SpawnBoss({type}) threw: {e.Message}"); }
@@ -1433,8 +1487,9 @@ namespace MeleeTerraria.Common.BossRush
 			SmashMusicWins = false;
 			FightMusicSystem.SongBeatsBossMusic = false;
 			CssSystem.StopRoundCountdown();   // br-rounds-results round 2 (review finding A): a run that ends in READY / GO! leaves no countdown behind
+			int shots = ClearRunShots();
 			Owned.Clear();
-			Log($"run ended: {outcome} ({why}); {Director.StagesWon} / {Director.Stages.Count} stage(s) won");
+			Log($"run ended: {outcome} ({why}); {Director.StagesWon} / {Director.Stages.Count} stage(s) won; {shots} projectile(s) of its bosses removed");
 			if (outcome == RunOutcome.Cancelled)
 				return;   // the match's own end is in progress (EndMatch called us)
 			string notice = outcome switch
@@ -1653,16 +1708,29 @@ namespace MeleeTerraria.Common.BossRush
 		{
 			if (!Director.Running)
 			{
+				// Terrasmash, the pause menu's "Start boss fight here": a boss it summoned fights as at home unless Cheats > Respect boss
+				// biome/time enrage is on (BossHere; the same lie, inside the same one AI call, as a run's boss)
+				if (BossHere.WantsHome(self))
+				{
+					EnvironmentLie home = BossRushEnvironment.LieFor(self);
+					if (!home.IsNone)
+					{
+						BossHere.RunAtHome(self, in home, () => orig(self));   // Prepare, the whole lie, the AI; held back while a world save runs (never the real world)
+						return;
+					}
+				}
 				orig(self);
 				return;
 			}
 			bool owned = Owns(self);
 			object previous = Combat.LocalParticipantRegistry.OwnedBossAi.Enter(self, owned);
-			// br-worms-loot (G15): what the boss's own AI reads of its surroundings (zone flags, the surface, the ocean clause, the Empress's
-			// rage, Skeletron's day mode) is shown as the boss's home for this one call, and put back in the finally (BossEnvironment)
-			EnvironmentLie lie = owned ? BossRushEnvironment.LieFor(self) : default;
+			BodyLoan<Player>.Held place = default;
 			try
 			{
+				place = PlaceFor(owned);
+				// br-worms-loot (G15): what the boss's own AI reads of its surroundings (zone flags, the surface, the ocean clause, the Empress's
+				// rage, Skeletron's day mode) is shown as the boss's home for this one call, and put back in the finally (BossEnvironment)
+				EnvironmentLie lie = owned ? BossRushEnvironment.LieFor(self) : default;
 				if (lie.IsNone)
 				{
 					orig(self);
@@ -1675,8 +1743,35 @@ namespace MeleeTerraria.Common.BossRush
 			}
 			finally
 			{
+				EndPlace(in place);
 				Combat.LocalParticipantRegistry.OwnedBossAi.Exit(previous);
 			}
+		}
+
+		/// <summary>After its AI, King Slime and others fall through platforms while their target is below them: that target is the partner too.</summary>
+		private static void CollisionAtPartner(On_NPC.orig_UpdateCollision orig, NPC self)
+		{
+			if (!Loan.Away && !LocalOut)
+			{
+				orig(self);
+				return;
+			}
+			BodyLoan<Player>.Held place = PlaceFor(Owns(self));
+			try { orig(self); }
+			finally { EndPlace(in place); }
+		}
+
+		/// <summary>The run's own projectiles aim at the same place as its bosses; every other one, and any outside a run, sees P1's player where it is.</summary>
+		private static void ShotAiAtPartner(On_Projectile.orig_AI orig, Projectile self)
+		{
+			if (!Loan.Away && !LocalOut)
+			{
+				orig(self);
+				return;
+			}
+			BodyLoan<Player>.Held place = PlaceFor(Shots.Goes(self.whoAmI, self.active, self.friendly));
+			try { orig(self); }
+			finally { EndPlace(in place); }
 		}
 
 		private static void SkipLunarEventsDuringRun(On_WorldGen.orig_TriggerLunarApocalypse orig)
@@ -1815,6 +1910,12 @@ namespace MeleeTerraria.Common.BossRush
 		}
 	}
 
+	/// <summary>Every projectile spawn, for the run (BossRushSystem.NoteProjectile).</summary>
+	public sealed class BossRushProjectile : GlobalProjectile
+	{
+		public override void OnSpawn(Projectile projectile, IEntitySource source) => BossRushSystem.NoteProjectile(projectile, source);
+	}
+
 	/// <summary>The run's end runs in the local player's PostUpdate (never inside the NPC update), like the other modes' match ends.</summary>
 	public sealed class BossRushPlayer : ModPlayer
 	{
@@ -1830,5 +1931,12 @@ namespace MeleeTerraria.Common.BossRush
 			if (Player.whoAmI == Main.myPlayer)
 				BossRushSystem.FinishPendingEnd(Player);
 		}
+
+		// P1 is out of lives and its partners go on: its player only shows the run's bosses where a partner is (BossRushStandIn), so
+		// nothing may touch it. The partner's own hits do not come through here (HitBridgeDummies).
+		private bool Out => Player.whoAmI == Main.myPlayer && BossRushSystem.LocalOut;
+		public override bool CanBeHitByNPC(NPC npc, ref int cooldownSlot) => !Out;
+		public override bool CanBeHitByProjectile(Projectile proj) => !Out;
+		public override bool ImmuneTo(PlayerDeathReason damageSource, int cooldownCounter, bool dodgeable) => Out;
 	}
 }

@@ -45,6 +45,8 @@
 #include <melee/ft/ft_0D4D.h>
 #include <melee/ft/types.h>
 #include <melee/ft/kinds/ftCommon/forward.h>
+#include <melee/ft/kinds/ftCommon/ftCo_Fall.h> /* kirby-stuck: ftCo_Fall_Enter (mtb_wof.c, the tongue that lifts a grounded fighter) */
+#include <melee/ft/ftcommon.h>                 /* kirby-stuck: ftCommon_UnlockECB (mtb_wof.c) */
 #include <melee/gm/gm_1601.h>
 #include <melee/gm/gmvs.h>
 #include <melee/gm/forward.h>

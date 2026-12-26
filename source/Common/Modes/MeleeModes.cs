@@ -58,7 +58,9 @@ namespace MeleeTerraria.Common.Modes
 	///
 	/// Two calls come from files of other pieces (hooks the coordinator integrates; see the doc):
 	///   EngineSession.Spawn, between mtb_set_slot and mtb_create_fighters: MeleeModes.BeforeCreateFighters(mesh);
-	///   EngineDriver.PreUpdate, before the resync check: if (MeleeModes.TakeRecreateRequest()) SpawnAt(p, "damage mode").
+	///   EngineDriver.PreUpdate, before the resync check: TakeRecreateRequest(out reason) then SpawnAt. The reason
+	///   (SpawnPlacement) picks the site: the anchor toggle stays on the feet, a match start uses the arena point.
+	///   The log string stays "damage mode".
 	/// Without them the modes still read (HUD), but the engine keeps the v2.5 rules.
 	/// Game thread only.
 	/// </summary>
@@ -88,6 +90,22 @@ namespace MeleeTerraria.Common.Modes
 
 		/// <summary>Forget the screen's pick; ModesConfig.PercentKO decides again.</summary>
 		public static void ClearPickedMode() => _picked = null;
+
+		/// <summary>terrarian-p1: the pick itself (null = none), for TerrasmashSystem.StageForCreation to put back.</summary>
+		internal static MeleeDamageMode? PickedMode => _picked;
+
+		/// <summary>terrarian-p1: puts back a pick read through <see cref="PickedMode"/>.</summary>
+		internal static void RestorePickedMode(MeleeDamageMode? picked) => _picked = picked;
+
+		/// <summary>
+		/// terrarian-p1: P1 became the Terrarian alone (no engine session any more): slot 0's last read and the life a re-creation would
+		/// carry are dropped, so nothing reads a fighter that is gone. The anchor, the pick and a pending re-creation are left as they are.
+		/// </summary>
+		internal static void ReleaseLocal()
+		{
+			HasSlot0 = false;
+			ForgetLife();
+		}
 
 		// ---------------------------------------------------------------- the arena anchor
 
@@ -122,6 +140,11 @@ namespace MeleeTerraria.Common.Modes
 		private static uint _recreateSince;
 		/// <summary>The next creation is a NEW match, not a re-creation of the life in progress (see the class summary).</summary>
 		private static bool _fresh = true;
+		/// <summary>Where the pending re-creation stands. Consumed with <see cref="TakeRecreateRequest(out SpawnPlacement.Reason)"/>.</summary>
+		private static SpawnPlacement.Reason _spawnReason = SpawnPlacement.Reason.Entry;
+		/// <summary>Feet captured when the anchor was placed or removed in place. One creation, then gone.</summary>
+		private static bool _inPlaceFeet;
+		private static float _inPlaceFeetX, _inPlaceFeetY;
 
 		/// <summary>
 		/// The one re-entry bit. Armed from <see cref="RecreatePending"/> when the engine has given up
@@ -142,29 +165,41 @@ namespace MeleeTerraria.Common.Modes
 		/// <summary>Ticks since a re-creation was requested and not yet made (0 = none pending).</summary>
 		public static uint RecreatePendingTicks => _recreate ? Main.GameUpdateCount - _recreateSince : 0;
 
-		/// <summary>Arms the bits. Does not clear an end-screen cancel or a spent automatic try.</summary>
-		private static void ArmRecreate(bool freshLife)
+		/// <summary>The feet of an in-place anchor toggle, kept until that creation runs.</summary>
+		private static void HoldInPlaceFeet(Vector2 feet)
+		{
+			_inPlaceFeet = true;
+			_inPlaceFeetX = feet.X;
+			_inPlaceFeetY = feet.Y;
+		}
+
+		/// <summary>Arms the bits. Does not clear an end-screen cancel or a spent automatic try.
+		/// A reason that is not the in-place anchor drops any feet a toggle had saved.</summary>
+		private static void ArmRecreate(bool freshLife, SpawnPlacement.Reason reason)
 		{
 			_recreate = true;
 			_fresh = freshLife;
+			_spawnReason = reason;
 			_recreateSince = Main.GameUpdateCount;
+			if (SpawnPlacement.SiteFor(reason) != SpawnPlacement.Site.ExactFeet)
+				_inPlaceFeet = false;
 		}
 
 		/// <summary>
 		/// A KO, regained stocks or a new round. Clears the spent automatic try.
 		/// Does not lift an end-screen cancel: a give-up in a mode with a match end keeps that run closed.
 		/// </summary>
-		private static void NoteRecreate(bool freshLife)
+		private static void NoteRecreate(bool freshLife, SpawnPlacement.Reason reason)
 		{
 			EngineDriver.AllowOneReentry();
-			ArmRecreate(freshLife);
+			ArmRecreate(freshLife, reason);
 		}
 
 		/// <summary>Start, the anchor or a rematch. Lifts the end-screen cancel so this request re-enters once.</summary>
-		private static void NoteUserReentry(bool freshLife)
+		private static void NoteUserReentry(bool freshLife, SpawnPlacement.Reason reason)
 		{
 			_endScreenCancelled = false;
-			NoteRecreate(freshLife);
+			NoteRecreate(freshLife, reason);
 		}
 
 		/// <summary>
@@ -192,10 +227,15 @@ namespace MeleeTerraria.Common.Modes
 			_recreate = pending;
 			FreshMatchPending = fresh;
 			_endScreenCancelled = true;
+			_inPlaceFeet = false;
 		}
 
 		/// <summary>The re-entry was consumed and the new session did not start. Another explicit request is required.</summary>
-		internal static void DropFailedReentry() => _recreate = false;
+		internal static void DropFailedReentry()
+		{
+			_recreate = false;
+			_inPlaceFeet = false;
+		}
 
 		/// <summary>
 		/// Places the anchor ON these feet (world pixels): Final Destination's (0, 0) is the player's feet, so the stage is
@@ -205,14 +245,19 @@ namespace MeleeTerraria.Common.Modes
 		/// big-battlefield: <paramref name="stage"/> is the stage built at the anchor (the stage select passes Big Battlefield when it
 		/// built one; everything else, key G and the terrain included, plays Final Destination's points): <see cref="Points"/> gives the
 		/// engine that stage's spawns, respawns, camera bounds and blast zones.
+		/// <paramref name="spawnReason"/> defaults to a match start (the stage's P1). The in-place toggle passes
+		/// <see cref="SpawnPlacement.Reason.AnchorPlaced"/> so the fighter stays on <paramref name="feetPx"/>.
 		/// </summary>
-		public static void PlaceAnchor(Vector2 feetPx, ArenaStage stage = ArenaStage.FinalDestination)
+		public static void PlaceAnchor(Vector2 feetPx, ArenaStage stage = ArenaStage.FinalDestination,
+			SpawnPlacement.Reason spawnReason = SpawnPlacement.Reason.MatchStart)
 		{
 			AnchorOriginPx = feetPx;
 			AnchorActive = true;
 			AnchorStamina = false;
 			AnchorStage = stage;
-			NoteUserReentry(freshLife: true);
+			if (SpawnPlacement.SiteFor(spawnReason) == SpawnPlacement.Site.ExactFeet)
+				HoldInPlaceFeet(feetPx);
+			NoteUserReentry(freshLife: true, spawnReason);
 			string box = "";
 			var pts = Points(out _);
 			if (pts != null && StageFile.TryGet(pts, PointBlastTopLeft, out var tl) && StageFile.TryGet(pts, PointBlastBottomRight, out var br))
@@ -225,33 +270,43 @@ namespace MeleeTerraria.Common.Modes
 		/// <summary>big-battlefield: the stage whose points the anchor plays (Final Destination unless the stage select built Big Battlefield).</summary>
 		public static ArenaStage AnchorStage { get; private set; }
 
-		/// <summary>Removes the anchor: the next creation plays the no-anchor mode (stamina, or PercentKO). Requests a re-creation.</summary>
-		public static void RemoveAnchor()
+		/// <summary>
+		/// Removes the anchor: the next creation plays the no-anchor mode (stamina, or PercentKO). Requests a re-creation.
+		/// The default reason is a match start, and with the anchor already gone the arena point is not used (the lifted feet,
+		/// as before). The in-place toggle passes <see cref="SpawnPlacement.Reason.AnchorRemoved"/> after saving the feet.
+		/// </summary>
+		public static void RemoveAnchor(SpawnPlacement.Reason spawnReason = SpawnPlacement.Reason.MatchStart)
 		{
 			if (!AnchorActive)
 				return;
 			AnchorActive = false;
 			AnchorStamina = false;
 			AnchorStage = ArenaStage.FinalDestination;
-			NoteUserReentry(freshLife: true);
+			NoteUserReentry(freshLife: true, spawnReason);
 			Log("[modes] arena anchor removed");
 			AnchorChanged?.Invoke(false);
 		}
 
-		/// <summary>Key G: places the anchor at these feet, or removes it. Returns the new AnchorActive.</summary>
+		/// <summary>
+		/// Key G, Insert, Select held and the pause menu's Fast anchor: places the anchor at these feet, or removes it.
+		/// The fighter is recreated on these feet (same facing, same floor), with a fresh life. Returns the new AnchorActive.
+		/// </summary>
 		public static bool ToggleAnchor(Vector2 feetPx)
 		{
 			if (AnchorActive)
-				RemoveAnchor();
+			{
+				HoldInPlaceFeet(feetPx);
+				RemoveAnchor(SpawnPlacement.Reason.AnchorRemoved);
+			}
 			else
-				PlaceAnchor(feetPx);
+				PlaceAnchor(feetPx, spawnReason: SpawnPlacement.Reason.AnchorPlaced);
 			return AnchorActive;
 		}
 
 		/// <summary>Re-create with the other slots' current lives; BossRush supplies the local KO carry.</summary>
 		internal static void KnockOutBossRushLocal()
 		{
-			NoteRecreate(freshLife: false);
+			NoteRecreate(freshLife: false, SpawnPlacement.Reason.KoRespawn);
 		}
 
 		/// <summary>
@@ -267,7 +322,7 @@ namespace MeleeTerraria.Common.Modes
 			int n = _life.AddStocks(regain, max);
 			if (n == 0)
 				return 0;
-			NoteRecreate(freshLife: false);
+			NoteRecreate(freshLife: false, SpawnPlacement.Reason.BossRush);
 			Log($"[modes] boss rush: {n} slot(s) regain {regain} stock(s) (max {max}); one carried re-creation follows");
 			return n;
 		}
@@ -286,7 +341,7 @@ namespace MeleeTerraria.Common.Modes
 			int n = _life.ResetForNewRound(comesBack);
 			if (n == 0)
 				return 0;
-			NoteRecreate(freshLife: false);
+			NoteRecreate(freshLife: false, SpawnPlacement.Reason.BossRush);
 			Log($"[modes] boss rush: new round, {n} slot(s) reset (alive, 0 damage, their lives kept); one carried re-creation follows");
 			return n;
 		}
@@ -298,7 +353,7 @@ namespace MeleeTerraria.Common.Modes
 		/// </summary>
 		public static void RequestRecreate()
 		{
-			NoteUserReentry(freshLife: true);
+			NoteUserReentry(freshLife: true, SpawnPlacement.Reason.MatchStart);
 			FreshMatchPending = true;
 			Log("[modes] a new match was requested: one re-creation with a fresh life");
 		}
@@ -324,7 +379,7 @@ namespace MeleeTerraria.Common.Modes
 					return;
 				EngineDriver.AllowOneReentry();
 			}
-			ArmRecreate(false);
+			ArmRecreate(false, SpawnPlacement.Reason.BossRush);
 		}
 
 		/// <summary>The driver consumed the fresh-match request (it is about to start the native engine again, or the start failed).</summary>
@@ -333,12 +388,31 @@ namespace MeleeTerraria.Common.Modes
 		/// <summary>The player has a new Terraria life (respawned after dying): the next creation is a fresh Melee life too.</summary>
 		public static void NoteNewLife() => _fresh = true;
 
-		/// <summary>True once after the anchor changed: EngineDriver re-creates the fighter where the player stands.</summary>
-		public static bool TakeRecreateRequest()
+		/// <summary>
+		/// True once after a re-creation was requested. <paramref name="reason"/> says where that creation stands
+		/// (the anchor toggle: the saved feet; a match start, a KO respawn, Boss Rush: the arena point).
+		/// </summary>
+		public static bool TakeRecreateRequest(out SpawnPlacement.Reason reason)
 		{
+			reason = _spawnReason;
 			bool r = _recreate;
 			_recreate = false;
+			if (r)
+				_spawnReason = SpawnPlacement.Reason.Entry;
 			return r;
+		}
+
+		/// <summary>True once after a re-creation was requested. The spawn reason is discarded; prefer the out overload.</summary>
+		public static bool TakeRecreateRequest() => TakeRecreateRequest(out _);
+
+		/// <summary>The feet saved by the in-place anchor toggle. Consumed once, including when there were none.</summary>
+		internal static bool TakeInPlaceFeet(out float x, out float y)
+		{
+			x = _inPlaceFeetX;
+			y = _inPlaceFeetY;
+			bool had = _inPlaceFeet;
+			_inPlaceFeet = false;
+			return had;
 		}
 
 		/// <summary>A new world forgets everything (no anchor, no pick, no reads, no earlier life).</summary>
@@ -349,6 +423,8 @@ namespace MeleeTerraria.Common.Modes
 			AnchorStage = ArenaStage.FinalDestination;
 			_recreate = false;
 			_fresh = true;
+			_spawnReason = SpawnPlacement.Reason.Entry;
+			_inPlaceFeet = false;
 			FreshMatchPending = false;
 			_endScreenCancelled = false;
 			_picked = null;
@@ -395,6 +471,8 @@ namespace MeleeTerraria.Common.Modes
 			bool newMatch = _fresh;
 			_fresh = false;
 			_recreate = false;   // any creation satisfies a pending request
+			_spawnReason = SpawnPlacement.Reason.Entry;
+			_inPlaceFeet = false;
 			FreshMatchPending = false;
 			AppliedRules = MatchRules.None;
 			AppliedPoints = null;
@@ -419,8 +497,13 @@ namespace MeleeTerraria.Common.Modes
 			MatchRules rules = NextRules;
 			_spawnKnown = false;
 			// R2 (review R1, finding 2): a Boss Rush always plays Melee's 150 HP, whatever the global setting (TerrasmashModes.StaminaHpFor).
-			int hp = global::MeleeTerraria.Common.Terrasmash.TerrasmashModes.StaminaHpFor(global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Mode, cfg?.StaminaHp ?? MeleeModesNative.StaminaHpDefault);
-			int stocks = global::MeleeTerraria.Common.UI.Results.ResultsSystem.SuddenDeathRunning ? 1 : Math.Clamp(cfg?.Stocks ?? 4, 1, 99);
+			int hp = global::MeleeTerraria.Common.Terrasmash.TerrasmashModes.StaminaHpFor(global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Mode, global::MeleeTerraria.Common.Terrasmash.MatchNumbers.StaminaHp(cfg?.StaminaHp ?? MeleeModesNative.StaminaHpDefault));
+			int stocks = global::MeleeTerraria.Common.UI.Results.ResultsSystem.SuddenDeathRunning ? 1 : Math.Clamp(global::MeleeTerraria.Common.Terrasmash.MatchNumbers.Stocks(cfg?.Stocks ?? 4), 1, 99);
+			var duel = global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Plan;
+			// The plan stays after its match; only the Stock that is on gives its stocks (not a later fast anchor's fight).
+			bool playerStock = duel?.Port0IsTerrarian == true && duel.Mode == global::MeleeTerraria.Common.Terrasmash.TerrasmashMode.Stock
+				&& global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Mode == global::MeleeTerraria.Common.Terrasmash.TerrasmashMode.Stock;
+			if (playerStock) stocks = Math.Clamp(duel.Stocks, 1, 99);
 			if (rules == MatchRules.Percent)
 			{
 				if (global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Mode == global::MeleeTerraria.Common.Terrasmash.TerrasmashMode.Terrasmash
@@ -459,8 +542,8 @@ namespace MeleeTerraria.Common.Modes
 			bool bossRush = global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Mode == global::MeleeTerraria.Common.Terrasmash.TerrasmashMode.BossRush;
 			if (rules == MatchRules.Smash)
 			{
-				m = MeleeModesNative.Smash(stocks, global::MeleeTerraria.Common.UI.Results.ResultsSystem.SuddenDeathRunning ? 0 : Math.Clamp(cfg?.TimeLimitSeconds ?? 0, 0, 5999));
-				if (bossRush)
+				m = MeleeModesNative.Smash(stocks, global::MeleeTerraria.Common.UI.Results.ResultsSystem.SuddenDeathRunning ? 0 : Math.Clamp(global::MeleeTerraria.Common.Terrasmash.MatchNumbers.TimeLimit(cfg?.TimeLimitSeconds ?? 0), 0, 5999));
+				if (bossRush || playerStock)
 				{
 					// v2.1 Stock mode: the run's lives are the engine's stocks, no clock, the director decides the end.
 					m.EndPolicy = MeleeModesNative.EndHold;
@@ -592,6 +675,20 @@ namespace MeleeTerraria.Common.Modes
 
 		/// <summary>Every slot as the last step left it (Terraria-free: MatchLife.cs).</summary>
 		private static readonly MatchLife _life = new MatchLife();
+
+		/// <summary>terrarian-p1: a copy of the life snapshot, taken before a Terrarian start tries a creation that may fail.</summary>
+		internal static MatchLife SaveLife() => _life.Copy();
+
+		/// <summary>
+		/// terrarian-p1 (Astra review 3, H3): a Terrarian start failed after its creation began. The life from before it comes back and the
+		/// next creation is NOT a new match, so that creation (the one that rebuilds the match that was up) gives every slot its life back
+		/// (CarryLife: mtb_set_slot_carry), as a resync does.
+		/// </summary>
+		internal static void RestoreLifeForUndo(MatchLife saved)
+		{
+			_life.CopyFrom(saved);
+			_fresh = false;
+		}
 		// What the latest creation is, for the life that follows it.
 		private static int _createdHp, _createdStocks;
 
@@ -665,7 +762,8 @@ namespace MeleeTerraria.Common.Modes
 		/// </summary>
 		public static void OnAfterStep(Player p, EngineSession s)
 		{
-			AfterStepCore(s);
+			if (AfterStepCore(s))
+				return;   // terrarian-p1: slot 0 is out; the partners' step ran there (DetachedStep)
 			if (s == null || !HasSlot0)
 				return;
 			// The life a re-creation would keep is the one AFTER the host's own KO of this frame (the fighter is already on the
@@ -684,18 +782,33 @@ namespace MeleeTerraria.Common.Modes
 			KeepLife(s, sm, percent);
 		}
 
-		private static void AfterStepCore(EngineSession s)
+		/// <summary>True when slot 0 is out (the Terrarian next to partners) and the partners' own step ran instead.</summary>
+		private static bool AfterStepCore(EngineSession s)
 		{
 			JustEliminated = false;
 			JustLostStock = false;
 			JustPercentKO = false;
 			JustSubKO = false;
-			if (!MeleeModesNative.TryBind() || MeleeModesNative.ReadSlotMatch(0, out var sm) < 0)
+			if (!MeleeModesNative.TryBind())
 			{
 				HasSlot0 = false;
-				return;
+				return false;
 			}
-			if (s?.LocalDetached == true) { HasSlot0 = false; return; }
+			// terrarian-p1 (Astra review 3, H4): with slot 0 taken out there is no slot 0 to read, but the partners' Percent KO at the
+			// threshold and their life for a re-creation do not depend on it (before, both were skipped here: P2-P4 over the threshold
+			// were never KO'd next to the Terrarian).
+			if (s?.LocalDetached == true)
+			{
+				HasSlot0 = false;
+				DetachedStep.Run(AppliedRules == MatchRules.Percent, () => NotePlannedOverThreshold(s),
+					() => _life.KeepWithoutSlot0((int)AppliedRules, s.CharKind, _createdHp, _createdStocks, s.LocalHeld));
+				return true;
+			}
+			if (MeleeModesNative.ReadSlotMatch(0, out var sm) < 0)
+			{
+				HasSlot0 = false;
+				return false;
+			}
 			bool fresh = !HasSlot0;
 			Slot0 = sm;
 			HasSlot0 = true;
@@ -708,7 +821,7 @@ namespace MeleeTerraria.Common.Modes
 			_lastStocks = sm.StocksLeft;
 
 			if (AppliedRules != MatchRules.Percent || s == null)
-				return;
+				return false;
 			MtbFighterState st = s.State;
 			if (!_spawnKnown)
 			{
@@ -747,7 +860,7 @@ namespace MeleeTerraria.Common.Modes
 					if (!_warnedNoSub)
 						Log("[modes] PercentKO cannot KO the second fighter (Nana): this melee_core.dll has no mtb_respawn_percent_ex");
 					_warnedNoSub = true;
-					return;
+					return false;
 				}
 				int rc = MeleeModesNative.RespawnPercentEx(0, 1, _spawnX, _spawnY, _spawnFacing);
 				Log($"[modes] PercentKO: second fighter's float {sm.SubPercent:F2} >= {Threshold} with hitlag 0 at frame {st.Frame}: " +
@@ -758,6 +871,7 @@ namespace MeleeTerraria.Common.Modes
 					JustSubKO = true;
 				}
 			}
+			return false;
 		}
 
 		/// <summary>P2-P4 in Terrasmash cross the percent threshold on their own clocks. Slot 0 is the block above. Arena modes do not owe this.</summary>

@@ -214,6 +214,16 @@ namespace MeleeTerraria.Common.UI.Css
                         r.Crops[key] = wcrop;
                     }
                     else r.Refused.Add($"menu word \"{word}\" could not be composed in Melee's letters ({wordWhy}): its text is drawn");   // br-music-font: said in the log, not silent
+            // controllers-screen: the mode menu's own composed rows ("Controllers"), the same way
+            if (_filesDir != null)
+                foreach (var (key, word) in ModeMenuSession.ComposedWords)
+                    if (CssMenuLabel.TryComposeWord(_filesDir, word, out int ww, out int wh, out byte[] wpx, out var wcrop, out string wordWhy))
+                    {
+                        Premultiply(wpx);
+                        r.Pictures.Add(new DecodedPicture { Key = key, W = ww, H = wh, Rgba = wpx });
+                        r.Crops[key] = wcrop;
+                    }
+                    else r.Refused.Add($"menu word \"{word}\" could not be composed in Melee's letters ({wordWhy}): its text is drawn");
             // The generated variants have the same crop as the one source portrait.
             int cell = Array.FindIndex(CssGrid.Cells, c => c.Roster == "GAMEANDWATCH");
             if (r.Crops.TryGetValue("portrait/" + cell, out var crop))

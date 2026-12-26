@@ -7,19 +7,23 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="MenuButtonTests.cs" />
+    <Compile Include="../../Common/Configs/DiscData.cs"/><Compile Include="../../Common/Configs/StageDiscArchive.cs"/><Compile Include="DiscDataTestHost.cs"/><Compile Include="MenuButtonTests.cs" />
     <Compile Include="../../tools/bossrush/CssStubs.cs" />
     <Compile Include="../../Common/UI/Css/CssMenu.cs" />
     <Compile Include="../../Common/UI/Css/CssMenuLabel.cs" />
     <Compile Include="../../Common/UI/Css/CssGeometry.cs" />
     <Compile Include="../../Common/UI/Css/FightMusic.cs" />
     <Compile Include="../../Common/BossRush/BossRushMenu.cs" />
+    <Compile Include="../../Common/BossRush/BossRushMenuPainter.cs" />
     <Compile Include="../../Common/BossRush/BossRushRules.cs" />
     <Compile Include="../../Common/BossRush/BossRushRoster.cs" />
     <Compile Include="../../Common/BossRush/ModdedBosses.cs" />
     <Compile Include="../../Common/Terrasmash/TerrasmashModes.cs" />
     <Compile Include="../../Common/Input/MenuButtonHints.cs" />
     <Compile Include="../../Common/Terrasmash/StageSelectSession.cs" />
+    <Compile Include="../../Common/UI/Css/CssPrompt.cs" />
+    <Compile Include="../../Common/UI/Prompts/PromptText.cs" />
+    <Compile Include="../../Common/Engine/WorldBorder.cs"/>
     <Compile Include="../../Common/Terrasmash/FinalDestinationPlacement.cs" />
     <Compile Include="../../Common/Terrasmash/FinalDestinationBuild.cs" />
     <Compile Include="../../Common/BossRush/ArenaFloor.cs" />

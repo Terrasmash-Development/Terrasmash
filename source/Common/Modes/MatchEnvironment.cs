@@ -8,7 +8,7 @@ namespace MeleeTerraria.Common.Modes
 	/// The original (Smash) modes' match environment, the pure part (Terraria-free; docs/TERRASMASH_MODES.md, "Entorno de los
 	/// modos originales"). User decision D-user-original-mode-env: while a STOCK / TIME / STAMINA match is on, the world is
 	/// paused (no time, no day/night, no spawns, no events, no natural bosses) and the stage is clean (no hostile NPC in the
-	/// arena); TERRASMASH! is unchanged. MatchEnvironmentSystem applies these decisions to Terraria.
+	/// arena); Terrasmash is unchanged. MatchEnvironmentSystem applies these decisions to Terraria.
 	/// </summary>
 	public static class MatchEnvironmentRules
 	{
@@ -262,6 +262,8 @@ namespace MeleeTerraria.Common.Modes
 	{
 		public bool Active { get; private set; }
 		public WorldClock Saved { get; private set; }
+		/// <summary>The real clock while the live one is the match's; null when the live clock is the real one.</summary>
+		public WorldClock? RealClock => Active ? Saved : null;
 		public long PausedTicks { get; private set; }
 		public readonly DeferredEvents Deferred = new();
 
@@ -270,8 +272,8 @@ namespace MeleeTerraria.Common.Modes
 		{
 			if (Active)
 				return false;
+			Saved = now;     // before Active: an autosave reads RealClock from its own thread
 			Active = true;
-			Saved = now;
 			PausedTicks = 0;
 			return true;
 		}

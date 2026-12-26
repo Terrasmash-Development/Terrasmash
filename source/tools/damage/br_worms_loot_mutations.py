@@ -32,7 +32,7 @@ def mutations(boss_suite):
         ("env-restore", suite, "Common/BossRush/BossEnvironment.cs", "if (saved.SurfaceApplied) { saved.SurfaceApplied = false; w.WorldSurface = saved.Surface; }", "if (saved.SurfaceApplied) { saved.SurfaceApplied = false; }"),
         ("env-empress", suite, "Common/BossRush/BossEnvironment.cs", "public static float EmpressNightAi3(float ai3) => ai3 == 2f ? 0f : ai3 == 3f ? 1f : ai3;", "public static float EmpressNightAi3(float ai3) => 0f;"),
         ("env-duke", suite, "Common/BossRush/BossEnvironment.cs", "(int)Math.Floor((playerX + bandPx) / 16f)));", "(int)Math.Floor((playerX + bandPx) / 16f) + 40));"),
-        ("env-hold", suite, "Common/BossRush/BossEnvironment.cs", "|| !w.TryHoldGlobals())", "|| !(w.TryHoldGlobals() || true))"),
+        ("env-hold", suite, "Common/BossRush/BossEnvironment.cs", "if (!w.TryHoldGlobals())", "if (!(w.TryHoldGlobals() || true))"),
         ("env-finally", suite, "Common/BossRush/BossEnvironment.cs", "Exit(w, ref saved);", ";"),
         # ---- round 3 (Grok review): the Deep surface is the world's last row (and still the wrong way round if inverted), the hold is released,
         # the Remix Empress needs BOTH halves of her lie, a save never runs under a lie (timeout), the spawn check rejects solids and a player,
@@ -47,6 +47,14 @@ def mutations(boss_suite):
         ("hold-refuse", suite, "Common/BossRush/BossEnvironment.cs", "if (System.Threading.Interlocked.CompareExchange(ref _saving, 0, 0) != 0)", "if (false)"),
         ("check-solid", suite, "Common/BossRush/BossSpawn.cs", 'return "inside solid tiles";', "return null;"),
         ("check-player", suite, "Common/BossRush/BossSpawn.cs", 'return "on top of a player";', "return null;"),
+        # ---- fix-1225-h: a boss that collides with tiles: no wider search, the near-anchor point taken as it comes, nothing asked under a walker's
+        # feet, and a boss that passes through blocks searched like the rest
+        ("spawn-gaps", suite, "Common/BossRush/BossSpawn.cs", "if (obstacles != null && !b.ThroughTiles)", "if (false)"),
+        ("spawn-near-anchor", suite, "Common/BossRush/BossSpawn.cs", "if (b.ThroughTiles || obstacles == null)", "if (true)"),
+        ("spawn-stands", suite, "Common/BossRush/BossSpawn.cs", "return ground == null || ground(", "return true || ground("),
+        ("spawn-through", suite, "Common/BossRush/BossSpawn.cs", "if (b.ThroughTiles || obstacles == null)", "if (obstacles == null)"),
+        # fix-1225-aa: a room at any other height (a dug chamber) is not looked for
+        ("spawn-any-height", suite, "Common/BossRush/BossSpawn.cs", "foreach (float y in heights) // near-any-height", "foreach (float y in heights.GetRange(0, 0)) // near-any-height"),
         ("checkdead-report", suite, "Common/BossRush/RunSideEffects.cs", "=> gateOpen && wasDying && !stillActive;", "=> false;"),
         ("checkdead-segment", suite, "Common/BossRush/RunSideEffects.cs", "&& !(realLife >= 0 && realLife != whoAmI);", ";"),
     ]

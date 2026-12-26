@@ -97,6 +97,9 @@ This repository does not vendor libmelee.
 Copyright (c) 2021 Ploaj  
 MIT License  
 https://github.com/Ploaj/HSDLib  
+Downloaded at setup time from the upstream release  
+https://github.com/Ploaj/HSDLib/releases/download/LatestCommit/HSDRAW.zip  
+Not shipped in this repository.  
 Build-time reference for the converters. Do not ship HSDRaw.dll  
 without this notice. Do not ship files converted from a disc.  
 
@@ -157,6 +160,16 @@ Apache License 2.0
 https://github.com/ninja-build/ninja  
 Build-time tool. Not vendored.  
 
+## Input Prompts Pixel (button pictures)
+Version 1.0, created and distributed by Kenney (www.kenney.nl)  
+Creative Commons Zero (CC0 1.0)  
+https://kenney.nl/assets/input-prompts-pixel  
+http://creativecommons.org/publicdomain/zero/1.0/  
+source/Assets/UI/InputPrompts/tilemap_packed.png (unchanged) and its License.txt.  
+
+## Controller pictures
+source/Assets/UI/Controllers/*.png (xbox, playstation, switch, gamecube, generic, keyboard): pixel art made for Terrasmash by the project author.  
+
 ## Images and fonts in this repository
 Assets/Blank_Head.png, Blank_Body.png, Blank_Legs.png are handmade  
 transparent equipment placeholders.  
@@ -168,4 +181,4 @@ the user's own disc at convert time.
 melee_core.dll, main.dol, disc images, .dat/.usd/.ssm/.hps extracts,  
 character models, music, any sound effects (including se_common_lifeup.wav), Nintendo logos,  
 Super Smash Bros. wordmarks, Kirby artwork from other games,  
-HSDRaw.dll, Calamity, and Boss Checklist.  
+HSDRaw.dll (downloaded at setup, not shipped in this repository), Calamity, and Boss Checklist.  

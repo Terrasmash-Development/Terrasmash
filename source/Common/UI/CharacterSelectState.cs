@@ -119,18 +119,22 @@ namespace MeleeTerraria.Common.UI
 			string current = mp.TerrarianSelected ? "TERRARIAN" : mp.EngineFighter;
 			foreach (var (button, name) in _buttons)
 				button.BackgroundColor = name == current ? PickedColor : ButtonColor;
-			_status.SetText(mp.TerrarianSelected ? "The Terrarian: Terraria controls, items and inventory"
+			_status.SetText(!EngineDriver.FightersPlayHere ? Players.TerrarianVisit.MultiplayerNotice
+				: mp.TerrarianSelected ? "The Terrarian: Terraria controls, items and inventory"
 				: !EngineConfig.Enabled
 				? "Melee engine is OFF (Engine Config > Use Melee Engine): only Mario plays, as the Terraria player"
-				: Main.netMode != Terraria.ID.NetmodeID.SinglePlayer
-					? "Multiplayer: the Melee engine runs in single player only"
-					: $"Melee engine is ON: {MeleeRoster.ByName(current).Display}, in 3D");
+				: $"Melee engine is ON: {MeleeRoster.ByName(current).Display}, in 3D");
 		}
 
-		private static void Pick(MeleeRoster.Entry entry)
+		private void Pick(MeleeRoster.Entry entry)
 		{
-			if (Common.Modes.MatchEnvironmentSystem.LocalMatchWanted(out _))
+			if (Common.Modes.MatchEnvironmentSystem.LocalMatchWanted(out _) || !EngineDriver.FightersPlayHere)
 				return;
+			if (Main.LocalPlayer.GetModPlayer<MeleePlayer>().PickWaits) // fp-button
+			{
+				_status.SetText("The Terrarian is held (down, Shimmer or tongue): pick the fighter again once free");
+				return;
+			}
 			Select(entry);
 			Systems.CharacterSelectSystem.Close();
 		}

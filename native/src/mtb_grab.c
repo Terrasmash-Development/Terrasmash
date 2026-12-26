@@ -101,6 +101,7 @@ static int32_t s_nbodies;
 static uint32_t s_body_mask;
 static uint32_t s_bodies_for;  /* the step the bodies were sent for */
 static MtbGrabStats s_st;
+static uint32_t s_stale_released; /* kirby-stuck: holders freed from a parked phantom by a forced park (rollback BSS, read by nobody: debugger only) */
 static uint32_t s_cur_frame;   /* the step running (valid inside HSD_GObj_RunProcs) */
 static uint32_t s_next_frame;  /* the next step */
 static int s_stepped;
@@ -282,6 +283,25 @@ static HSD_GObj* holder_of(HSD_GObj* pg, int32_t except_slot)
         }
     }
     return NULL;
+}
+
+/* kirby-stuck round 4: the two grab facts the hole rescue's exemptions use ("it holds someone", "it is held") exactly as mtb_read_grab answers them:
+ * grabbing = x221B_b5 with a victim; held = another fighter's victim_gobj is this one with x221B_b5. mtb_wof.c's lift guard reads it (non-static: another
+ * translation unit; not an export). */
+int mtbgr_holds_or_held(HSD_GObj* g)
+{
+    Fighter* fp;
+    if (g == NULL || g->user_data == NULL) {
+        return 0;
+    }
+    fp = GET_FIGHTER(g);
+    return (fp->x221B_b5 && fp->victim_gobj != NULL) || holder_of(g, -1) != NULL;
+}
+
+/* v2.50 r4: only the second fact. mtb_hit.c's drain reads it for a hit on Nana (non-static, not an export). */
+int mtbgr_is_held(HSD_GObj* g)
+{
+    return g != NULL && holder_of(g, -1) != NULL;
 }
 
 static void place(HSD_GObj* pg, Fighter* pf, float x, float y)
@@ -615,6 +635,23 @@ int32_t mtbi_phantom_park(int32_t slot, int32_t force)
         return MTB_E_NO_FIGHTER;
     }
     if (pool_parked(pi)) {
+        /* kirby-stuck: a parked phantom that a fighter still links (the holder's victim_gobj and x221B_b5 survive, the phantom's own back
+         * link does not: park_now cleared it). The normal release below cannot run (ftCo_CaptureCut_Enter would read the phantom's back
+         * link, NULL); only a forced park frees such a holder, the way ftCo_800DC920 and ftCo_800DA698 do for it: the link cleared, the
+         * grabber to CatchCut. No engine path was found that makes this state (native-patch/harness/KirbyStuckTest, every frame of every
+         * throw, pummel, inhale and spit); the host's watchdog asks for the release when the pool entry reads parked AND held. */
+        if (force) {
+            holder = holder_of(pg, -1);
+            if (holder != NULL) {
+                Fighter* hf = GET_FIGHTER(holder);
+                hf->x1A5C = NULL;
+                hf->victim_gobj = NULL;
+                hf->x221B_b5 = false;
+                hf->x221B_b7 = false;
+                ftCo_800DA698(holder, false); /* CatchCut with the same velocity as a normal release, without its CaptureCut half */
+                s_stale_released++;
+            }
+        }
         return MTB_OK;
     }
     holder = holder_of(pg, -1);

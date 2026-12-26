@@ -71,6 +71,8 @@ namespace MeleeTerraria.Common.BossRush
 		public sealed class Obstacles
 		{
 			public Func<float, float, float, float, bool> Solid;
+			/// <summary>What a body can stand on in a box: solid tiles and platforms. Null: <see cref="Solid"/>.</summary>
+			public Func<float, float, float, float, bool> Ground;
 			public IReadOnlyList<BossFleeRules.Box> Players;
 			public float PlayerMarginPx = BossFleeRules.LandingPlayerMarginPx;
 		}
@@ -103,7 +105,9 @@ namespace MeleeTerraria.Common.BossRush
 		{
 			public readonly float W, H;
 			public readonly Kind Kind;
-			public Body(float w, float h, Kind kind) { W = w; H = h; Kind = kind; }
+			/// <summary>It passes through blocks (noTileCollide): a wall cannot trap it, so no wider search and nothing to stand on is asked of it.</summary>
+			public readonly bool ThroughTiles;
+			public Body(float w, float h, Kind kind, bool throughTiles = false) { W = w; H = h; Kind = kind; ThroughTiles = throughTiles; }
 		}
 
 		/// <summary>A spawn point and why.</summary>
@@ -155,8 +159,10 @@ namespace MeleeTerraria.Common.BossRush
 		/// <summary>
 		/// The point for a body, away from the player's side (<paramref name="playerX"/>: where the player stands), inside the arena and the world.
 		/// Candidates in order: the preferred side at its offset, the other side, half the offset on each side, over the anchor; the first that
-		/// passes <see cref="Check"/> (with <paramref name="obstacles"/> when given: not inside solid tiles, not on a player) is the answer. When none
-		/// passes, the preferred candidate is returned and the caller's own Check says why it fails.
+		/// passes <see cref="Check"/> (with <paramref name="obstacles"/> when given: not inside solid tiles, not on a player) and, for a walker, has
+		/// something under its feet is the answer. fix-1225-h: when none of those five does and the body collides with tiles, every 2 tiles of the
+		/// same span are tried too, nearest to the preferred point first (a walker also up to 6 tiles up, on whatever stands on the floor). When
+		/// none passes, the preferred candidate is returned: <see cref="PlanIsValid"/> says it is not good.
 		/// </summary>
 		public static Point Plan(in Arena a, in Body b, float playerX, Obstacles obstacles = null)
 		{
@@ -211,12 +217,98 @@ namespace MeleeTerraria.Common.BossRush
 					first = new Point(x, y, $"{b.Kind} {how}");
 					haveFirst = true;
 				}
-				if (Check(in a, in b, x, y, obstacles) == null)
+				if (Judge(in a, in b, x, y, obstacles) == null)
 					return new Point(x, y, $"{b.Kind} {how}");
+			}
+			if (obstacles != null && !b.ThroughTiles)
+			{
+				int rows = b.Kind == Kind.Ground ? GroundRaiseTiles : 0;
+				foreach (float x in Across(a.AnchorX, usable, a.AnchorX + side * off))
+				{
+					if (x < lo || x > hi)
+						continue;
+					for (int up = 0; up <= rows; up++)
+						if (Judge(in a, in b, x, y - up * TilePx, obstacles) == null)
+							return new Point(x, y - up * TilePx, $"{b.Kind} the nearest free point");
+				}
 			}
 			if (haveFirst)
 				return first;
 			return new Point(Math.Clamp(a.AnchorX, lo, Math.Max(lo, hi)), y, $"{b.Kind} over the anchor (neither side fits the world)");
+		}
+
+		/// <summary>How many tiles above the floor line a walker may stand (the same 6 <see cref="Check"/> allows).</summary>
+		public const int GroundRaiseTiles = 6;
+
+		/// <summary>The points of a span, every 2 tiles from the anchor out to <paramref name="half"/>, nearest to <paramref name="preferred"/> first.</summary>
+		private static List<float> Across(float anchorX, float half, float preferred, float step = 2f * TilePx)
+		{
+			var xs = new List<float> { anchorX };
+			for (float d = step; d <= half; d += step)
+			{
+				xs.Add(anchorX + d);
+				xs.Add(anchorX - d);
+			}
+			xs.Sort((p, q) => Math.Abs(p - preferred).CompareTo(Math.Abs(q - preferred)));
+			return xs;
+		}
+
+		/// <summary>Something to stand on across the body's width, from its bottom <paramref name="y"/> down to <paramref name="downTo"/>.</summary>
+		private static bool Stands(in Body b, float x, float y, float downTo, Obstacles obstacles)
+		{
+			var ground = obstacles?.Ground ?? obstacles?.Solid;
+			return ground == null || ground(x - b.W * 0.5f, y, b.W, Math.Max(4f, downTo - y));
+		}
+
+		/// <summary><see cref="Check"/>, and for a planned walker that collides with tiles: its feet on something.</summary>
+		private static string Judge(in Arena a, in Body b, float x, float y, Obstacles obstacles)
+			=> Check(in a, in b, x, y, obstacles) ?? (b.Kind != Kind.Ground || b.ThroughTiles || Stands(in b, x, y, y + 4f, obstacles) ? null : "nothing to stand on");
+
+		/// <summary>
+		/// fix-1225-h: the point of a summon near the anchor (the Golem). (<paramref name="x0"/>, <paramref name="y0"/>), the usual point up in the
+		/// air, is kept when the whole body is free of blocks there and a walker has something to land on under it (and always for a body that
+		/// passes through blocks). Otherwise: a planned point on the floor, else another free point at that height, else one at any other height (a
+		/// dug chamber), first off every player and then, rather than inside a block, on one. False: no free point in the arena;
+		/// <paramref name="p"/> is then the usual point.
+		/// </summary>
+		public static bool TryNearAnchor(in Arena a, in Body b, float x0, float y0, float playerX, Obstacles obstacles, out Point p)
+		{
+			p = new Point(x0, y0, "near the anchor");
+			if (b.ThroughTiles || obstacles == null)
+				return true;
+			var air = new Body(b.W, b.H, Kind.Air);
+			var tilesOnly = new Obstacles { Solid = obstacles.Solid, Ground = obstacles.Ground };
+			float floorY = a.AnchorY + 4f;
+			if (Check(in a, in air, x0, y0, tilesOnly) == null && (b.Kind != Kind.Ground || Stands(in b, x0, y0, floorY, obstacles)))
+				return true;
+			float half = Math.Max(0f, Math.Min(a.HalfBlastPx, a.SupportHalfWidthPx) - b.W * 0.5f - EdgePadPx);
+			// every tile row a body fits in, from the floor line to the top of the arena, nearest to the usual height first
+			var heights = new List<float>();
+			for (float y = MathF.Floor(floorY / TilePx) * TilePx; y - b.H >= a.BlastTop - ZoneSlackTiles * TilePx; y -= TilePx)
+				heights.Add(y);
+			heights.Sort((u, v) => Math.Abs(u - y0).CompareTo(Math.Abs(v - y0)));
+			foreach (Obstacles o in new[] { obstacles, tilesOnly })
+			{
+				if (PlanIsValid(in a, in b, playerX, out Point planned, out _, o))
+				{
+					p = planned;
+					return true;
+				}
+				foreach (float x in Across(a.AnchorX, half, x0))
+					if (Check(in a, in air, x, y0, o) == null && (b.Kind != Kind.Ground || Stands(in b, x, y0, floorY, o)))
+					{
+						p = new Point(x, y0, $"{b.Kind} a free point up in the air");
+						return true;
+					}
+				foreach (float y in heights) // near-any-height
+					foreach (float x in Across(a.AnchorX, half, x0, TilePx * 0.5f))   // half a tile: a chamber barely the body's width
+						if (Check(in a, in air, x, y, o) == null && (b.Kind != Kind.Ground || Stands(in b, x, y, floorY, o)))
+						{
+							p = new Point(x, y, $"{b.Kind} a free point at another height");
+							return true;
+						}
+			}
+			return false;
 		}
 
 		/// <summary>Why a point is not a good spawn (the first broken rule), or null. The same judgement for the planned point and a random one.</summary>
@@ -259,7 +351,7 @@ namespace MeleeTerraria.Common.BossRush
 		public static bool PlanIsValid(in Arena a, in Body b, float playerX, out Point p, out string why, Obstacles obstacles = null)
 		{
 			p = Plan(in a, in b, playerX, obstacles);
-			why = Check(in a, in b, p.X, p.Y, obstacles);
+			why = Judge(in a, in b, p.X, p.Y, obstacles);
 			return why == null;
 		}
 	}

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ButtonIconTests.cs" />
+    <Compile Include="../../Common/UI/Prompts/PromptText.cs" />
+    <Compile Include="../../Common/UI/Prompts/PromptDeviceFamilies.cs" />
+    <Compile Include="../../Common/Input/PadIdentity.cs" />
+    <Compile Include="../../Common/Input/XInputNative.cs" />
+    <Compile Include="../../Common/Input/GamepadSample.cs" />
+    <Compile Include="../../Common/UI/Css/CssPng.cs" />
+  </ItemGroup>
+</Project>

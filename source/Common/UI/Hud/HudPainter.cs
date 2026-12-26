@@ -70,11 +70,11 @@ namespace MeleeTerraria.Common.UI.Hud
 			public readonly float Cx, Cy, Ppu, D;
 			public readonly HudView V;
 
-			public Proj(HudView v, HudLayout l)
+			public Proj(HudView v, HudLayout l, float lift = 0f)
 			{
 				V = v;
 				Cx = v.X + v.W * 0.5f;
-				Cy = v.Y + v.H * 0.5f;
+				Cy = v.Y + v.H * 0.5f - lift;
 				Ppu = v.H / (2f * l.HalfHeight);
 				D = l.EyeDistance;
 			}
@@ -121,9 +121,56 @@ namespace MeleeTerraria.Common.UI.Hud
 			return new[] { narrow ? p[0] * 0.65f : p[0], p[1], p[2] };
 		}
 
-		public static void Draw(IHudCanvas c, HudLayout l, HudView v, IReadOnlyList<HudPlayer> players, HudClock clock, Placement placement)
+		/// <summary>
+		/// How many pixels the panels go up so that none of them ends below row <paramref name="clearTopPx"/> (a boss life bar,
+		/// BossBarClearance; 0 when there is none). Measured on the emblem, the lowest thing a panel draws, at its resting place:
+		/// it does not move when digits shake or fly off.
+		/// </summary>
+		public static float PanelLift(HudLayout l, HudView v, IReadOnlyList<HudPlayer> players, Placement placement, float clearTopPx)
 		{
 			var pr = new Proj(v, l);
+			float lift = 0f;
+			int count = players?.Count ?? 0;
+			for (int i = 0; i < count; i++)
+			{
+				float[] at = PanelPosition(l, placement, players[i].Slot, i, count);
+				if (at == null || players[i].Panel.Freed || at[1] >= 0f)   // the upper half is nowhere near the bar
+					continue;
+				float bottom = pr.Cy - (at[1] + l.MarkT[1] + l.MarkQuad.Y0) * pr.K(at[2] + l.MarkT[2]) * pr.Ppu;
+				lift = Math.Max(lift, bottom - clearTopPx);
+			}
+			return lift;
+		}
+
+		/// <summary>How far a panel reaches right of its joint (world units): its rightmost number digit, the percent sign.</summary>
+		public const float PanelHalfRight = 7f;
+
+		/// <summary>
+		/// <see cref="PanelLift"/> for something in the bottom right corner (the invasion bar): the panels go up only when one of them
+		/// reaches right of <paramref name="leftPx"/>, and then all together.
+		/// </summary>
+		public static float CornerLift(HudLayout l, HudView v, IReadOnlyList<HudPlayer> players, Placement placement, float leftPx, float clearTopPx)
+		{
+			var pr = new Proj(v, l);
+			int count = players?.Count ?? 0;
+			for (int i = 0; i < count; i++)
+			{
+				float[] at = PanelPosition(l, placement, players[i].Slot, i, count);
+				if (at == null || players[i].Panel.Freed || at[1] >= 0f)
+					continue;
+				if (pr.Cx + (at[0] + PanelHalfRight) * pr.K(at[2]) * pr.Ppu > leftPx)
+					return PanelLift(l, v, players, placement, clearTopPx);
+			}
+			return 0f;
+		}
+
+		/// <param name="panelLift">Pixels the player panels are drawn higher than Melee's place (<see cref="PanelLift"/>); the timer
+		/// does not move.</param>
+		public static void Draw(IHudCanvas c, HudLayout l, HudView v, IReadOnlyList<HudPlayer> players, HudClock clock, Placement placement,
+		                        float panelLift = 0f)
+		{
+			var pr = new Proj(v, l);
+			var panels = new Proj(v, l, panelLift);
 			VisibleCount = 0;
 			if (clock != null && clock.Enabled && l.Positions != null && l.Positions.Length > 13)
 				DrawTimer(c, l, pr, clock);
@@ -136,9 +183,9 @@ namespace MeleeTerraria.Common.UI.Hud
 					continue;
 				// The game scales the number's root x by 0.65 with 5 or 6 players (ifStatus_804D6D60 >= 5).
 				float rootSx = count >= 5 && placement == Placement.ByPlayerCount ? 0.65f : 1f;
-				DrawMark(c, l, pr, p, at);
-				DrawNumber(c, l, pr, p, at, rootSx);
-				DrawStocks(c, l, pr, p, at);
+				DrawMark(c, l, panels, p, at);
+				DrawNumber(c, l, panels, p, at, rootSx);
+				DrawStocks(c, l, panels, p, at);
 			}
 		}
 

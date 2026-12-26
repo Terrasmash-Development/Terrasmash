@@ -9,7 +9,7 @@
 <Compile Include="../../Common/Combat/HitBridgeLogic.cs"/>
 <Compile Include="../../Common/Combat/KnockbackMath.cs"/>
 <Compile Include="../../Common/Combat/MeleeCommon.cs"/>
-<Compile Include="../../Common/Combat/MeleeCommon.g.cs" Condition="Exists('../../Common/Combat/MeleeCommon.g.cs')"/>
+<Compile Include="../../Common/Combat/MeleeCommon.g.cs" Condition="!Exists('$(TERRASMASH_TEST_TABLES)') And Exists('../../Common/Combat/MeleeCommon.g.cs')"/><Compile Include="$(TERRASMASH_TEST_TABLES)" Condition="Exists('$(TERRASMASH_TEST_TABLES)')"/>
 <Compile Include="../../Common/Engine/MeleeCore.cs"/>
 <Compile Include="../../Common/Engine/TileCollision.cs"/>
 <Compile Include="../../Common/Engine/Native.Collision.cs"/>

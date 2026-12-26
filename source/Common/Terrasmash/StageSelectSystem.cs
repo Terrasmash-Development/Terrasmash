@@ -15,12 +15,13 @@ using MeleeTerraria.Common.Input;
 using MeleeTerraria.Common.Modes;
 using MeleeTerraria.Common.Multiplayer;
 using MeleeTerraria.Common.UI.Css;
+using MeleeTerraria.Common.UI.Prompts;
 
 namespace MeleeTerraria.Common.Terrasmash
 {
 	/// <summary>
 	/// Melee's stage select, with the Terraria map in it (docs/TERRASMASH_MODES.md): opens after the character select's
-	/// Start in the original modes (STOCK, TIME, STAMINA; never in TERRASMASH!), the world paused, every vanilla layer
+	/// Start in the original modes (STOCK, TIME, STAMINA; never in Terrasmash), the world paused, every vanilla layer
 	/// (the pointer included) hidden. The ring cursor (Melee's SelectCursor picture when tools/sss_convert has made it
 	/// from the user's MnSlMap; a drawn ring otherwise) picks the arena anchor; Final Destination is built there when
 	/// the toggle is on and the spot passes the space rule. Confirm hands the plan on to the match start; Back returns
@@ -278,6 +279,10 @@ namespace MeleeTerraria.Common.Terrasmash
 				// Boss Rush does not set it: NightRules already pins midnight, and the screen hides the choice.
 				plan.StageDay = s.Day;
 				plan.StageTimeSet = StageTimeOfDay.Offers(plan.Mode);
+				// The Terrarian's Stock in progress ends before the new arena: P1 gets his place and health back first. Left on, its own watch
+				// would take the new match for an interrupted one and end it on the next tick. Another Terrarian Stock takes it over (Start).
+				if (TerrarianStock.Active && !(plan.Port0IsTerrarian && plan.Mode == TerrasmashMode.Stock))
+					TerrasmashSystem.EndMatch("a new match replaces the Terrarian's");
 				// A new arena replaces the match in progress: its Final Destination goes first (play-test round M4: a
 				// standing FD used to refuse the new one with "a Final Destination is already standing").
 				if (FinalDestinationWorld.Current != null)
@@ -294,6 +299,7 @@ namespace MeleeTerraria.Common.Terrasmash
 					return;
 				}
 				var (ax, ay) = FinalDestinationShape.AnchorPixel(plan.AnchorTileX, plan.AnchorTileY);
+				if (plan.Port0IsTerrarian && plan.Mode == TerrasmashMode.Stock) TerrarianStock.BeforeMove();
 				MeleeModes.PlaceAnchor(new Vector2(ax, ay), plan.Stage);
 				MoveLocalPlayerToSpawn(stage, ax, ay);
 				Log($"confirmed: {plan}; anchor px ({ax}, {ay})");
@@ -375,7 +381,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			// Controllers: every connected one moves the ring (any player may pick the stage, as in Melee's VS).
 			_pollFlip ^= 1;
 			MeleeGamepads.Poll(CssHost.PollKeyBase + 2 + _pollFlip);
-			ButtonMap map = ModContent.GetInstance<EngineConfig>()?.GetButtonMap() ?? ButtonMap.Default;
+			ButtonMap map = MenuPad.Map();   // menu-ab: the hint's map; each controller reads its own printed letters below
 			// g63 / rv-stage-select: physical Xbox X is the time of day, stripped before the layout maps it (StagePadFold).
 			// Where that X was the only Back, Back is the spare button and the hint names it. Where that X was Melee's X
 			// (the Xbox layout), the cycle moves to a free face and MenuButtonHints names it. The right stick zooms.
@@ -387,7 +393,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			{
 				if (!MeleeGamepads.IsConnected(i))
 					continue;
-				StagePadFold.Result fold = StagePadFold.Read(MeleeGamepads.Get(i), map, offerTime);
+				StagePadFold.Result fold = StagePadFold.Read(MeleeGamepads.Get(i), MenuPad.MapForPad(i), offerTime);
 				physicalX |= fold.PhysicalX;
 				if (Math.Abs(fold.StickX) > Math.Abs(input.StickX)) input.StickX = fold.StickX;
 				if (Math.Abs(fold.StickY) > Math.Abs(input.StickY)) input.StickY = fold.StickY;
@@ -441,10 +447,11 @@ namespace MeleeTerraria.Common.Terrasmash
 				_canvas ??= new StageCanvas(new CssSpriteBatchCanvas(Main.spriteBatch, Main.graphics.GraphicsDevice, _assets, new CssTerrariaFont()));
 				_canvas.MapTexture = _map;
 				PresentationParameters pp = Main.graphics.GraphicsDevice.PresentationParameters;
-				s.Buttons = ModContent.GetInstance<EngineConfig>()?.GetButtonMap() ?? ButtonMap.Default;
+				s.Buttons = MenuPad.Map();   // menu-ab
 				// g59: live for as long as the fight blocks the start, gone the frame it ends. Same sentence as the old chat line.
 				s.BossWarning = StageBossWarning.ScreenLine(Modes.MatchEnvironmentSystem.StartRefusal());
 				StageSelectPainter.Draw(_canvas, s, View(), pp.BackBufferWidth, pp.BackBufferHeight);
+				UI.Prompts.MenuHandSystem.DrawOver();   // controllers-screen: the mouse hand, last
 			}
 			catch (Exception e)
 			{
@@ -478,7 +485,7 @@ namespace MeleeTerraria.Common.Terrasmash
 	}
 
 	/// <summary>The stage select's canvas: the CSS sprite-batch canvas plus the map texture.</summary>
-	public sealed class StageCanvas : IStageCanvas, IDisposable
+	public sealed class StageCanvas : IStageCanvas, IPromptIconCanvas, IDisposable
 	{
 		private readonly CssSpriteBatchCanvas _inner;
 		public Texture2D MapTexture;
@@ -522,6 +529,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		public void Line(float x0, float y0, float x1, float y1, float thickness, CssColor c) => _inner.Line(x0, y0, x1, y1, thickness, c);
 		public void Text(string s, float x, float y, float sizePx, CssColor c, float align, bool outline) => _inner.Text(s, x, y, sizePx, c, align, outline);
 		public float TextWidth(string s, float sizePx) => _inner.TextWidth(s, sizePx);
+		public bool DrawIcon(PromptIcon icon, float x, float y, float height, int alpha) => _inner.DrawIcon(icon, x, y, height, alpha);
 		public bool Image(string key, float x, float y, float w, float h, CssColor tint) => _inner.Image(key, x, y, w, h, tint);
 		public void Clip(float x, float y, float w, float h) => _inner.Clip(x, y, w, h);
 		public void Unclip() => _inner.Unclip();

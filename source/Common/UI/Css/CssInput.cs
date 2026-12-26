@@ -73,8 +73,40 @@ namespace MeleeTerraria.Common.UI.Css
 						used |= 1 << k;
 					}
 				}
-			freeMask = connectedMask & 0xF & ~used;
+			freeMask = connectedMask & ~used; // free-every-pad
 			return hands;
+		}
+
+		/// <summary>
+		/// Whether a controller keeps being the hand of the door it held when that door turns CPU or NA (CssHost.HandleSetupEvents;
+		/// <c>sticky</c> in <see cref="Hands"/>): yes, as in Melee, except when the door was closed because controllers cannot play.
+		/// With Direct Controller Input off (<paramref name="humanPads"/> false) an NA door means "this controller is refused", so its
+		/// controller is FREE again: A or Start on it reaches CssSession.JoinDoor, which says why and plays the error sound, instead of
+		/// leaving a live hand on a closed door that drives the menu (integration 1022, low item of bug review finding 6).
+		/// </summary>
+		public static bool HandStaysWithController(PortKind kind, bool humanPads) => !(kind == PortKind.Closed && !humanPads); // dci-sticky
+
+		/// <summary>What a free controller (nobody's hand) does in a frame: nothing, join with a press (a player), or join only by being plugged in.</summary>
+		public enum FreePadJoin
+		{
+			None,
+			Pressed,
+			Plugged,
+		}
+
+		/// <summary>
+		/// A free controller's frame (CssHost.JoinFreePads): <paramref name="held"/> is its A / Start now (none unless it is free),
+		/// <paramref name="prevHeld"/> what it held last frame, <paramref name="newlyFree"/> that it became free this frame (the press that
+		/// freed it is not a join), <paramref name="plugged"/> that it was connected this frame and not the one before. A press joins, and
+		/// is a player using the pad; a controller plugged in with the screen open joins too (in a mode for several players) but nobody
+		/// has used it yet, so its door does not hold the start back until someone does.
+		/// </summary>
+		public static FreePadJoin FreePadAction(bool free, PadButton held, PadButton prevHeld, bool newlyFree, bool plugged, bool multiplayerAllowed)
+		{
+			PadButton pressed = newlyFree ? PadButton.None : held & ~prevHeld;
+			if (pressed != PadButton.None)
+				return FreePadJoin.Pressed; // css-start-press
+			return free && plugged && multiplayerAllowed ? FreePadJoin.Plugged : FreePadJoin.None; // css-start-plug
 		}
 
 		/// <summary>
@@ -98,6 +130,8 @@ namespace MeleeTerraria.Common.UI.Css
 			f.Present = pad.Connected || keyboard;
 			f.StickX = raw.StickX;
 			f.StickY = raw.StickY;
+			f.PadStickX = raw.StickX;   // the controller's own stick, before the keyboard's keys win axes below
+			f.PadStickY = raw.StickY;
 			// Z only matters for the shared-P1 split (hold Z on an N/A tab); nothing else on the screen reads it.
 			f.Held = raw.Buttons & (PadButton.A | PadButton.B | PadButton.X | PadButton.Y | PadButton.Start | PadButton.Z);
 			f.PadHeld = f.Held;
@@ -121,6 +155,59 @@ namespace MeleeTerraria.Common.UI.Css
 				f.PointerY = pointerY;
 			}
 			return f;
+		}
+	}
+
+	/// <summary>
+	/// Round 2 (Sol S2): who asks to join among the controllers that are PRESENT but do not play: an SDL pad beside XInput's list, or one nobody
+	/// assigned once the slots are in charge. The select screen's hands and free controllers (<see cref="CssInput.Hands"/>) are the PLAYING
+	/// controllers only (a free one is masked to the primary list); this reads the others for one thing, their request to join: A or Start, or
+	/// LB + RB together (or both triggers), each on its own edge. What they press never moves a hand or controls the screen. A request is not
+	/// made by a press still held from before the pad was first seen, or from before it stopped playing (a pad the player just removed), or
+	/// from before the screen opened. Pure: the host gives it each present pad's A / Start (through that pad's menu map) and its pair.
+	/// </summary>
+	public sealed class UnassignedJoins
+	{
+		/// <summary>The controller indices (MeleeGamepads.MaxPads): 0..3 the primary list, 4..7 SDL's own devices beside XInput's.</summary>
+		public const int Pads = 8;
+
+		private readonly PadButton[] _prev = new PadButton[Pads];
+		private readonly bool[] _pairPrev = new bool[Pads];
+		private int _seen;
+
+		/// <summary>The screen opens: everything held now is not a request.</summary>
+		public void Prime(int presentMask, PadButton[] held, bool[] pair)
+		{
+			for (int k = 0; k < _prev.Length; k++)
+			{
+				bool on = (presentMask & (1 << k)) != 0;
+				_prev[k] = on && k < held.Length ? held[k] : PadButton.None;
+				_pairPrev[k] = on && k < pair.Length && pair[k];
+			}
+			_seen = presentMask;
+		}
+
+		/// <summary>
+		/// One frame. Bit k of the result: present controller k, which does not play (not in <paramref name="playingMask"/>), asks to join.
+		/// <paramref name="held"/> is each present controller's A / Start held now, <paramref name="pair"/> whether it holds LB + RB.
+		/// </summary>
+		public int Step(int presentMask, int playingMask, PadButton[] held, bool[] pair)
+		{
+			int asks = 0;
+			for (int k = 0; k < _prev.Length; k++)
+			{
+				bool on = (presentMask & (1 << k)) != 0;
+				PadButton now = on && k < held.Length ? held[k] & (PadButton.A | PadButton.Start) : PadButton.None;
+				bool both = on && k < pair.Length && pair[k];
+				bool known = (_seen & (1 << k)) != 0;
+				if (on && known && (playingMask & (1 << k)) == 0 // un-join
+				    && ((now & ~_prev[k]) != PadButton.None || both && !_pairPrev[k]))
+					asks |= 1 << k;
+				_prev[k] = now;
+				_pairPrev[k] = both;
+			}
+			_seen = presentMask;
+			return asks;
 		}
 	}
 }

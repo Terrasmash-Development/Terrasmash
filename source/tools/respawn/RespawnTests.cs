@@ -129,6 +129,12 @@ class RespawnTests {
    "a percent threshold starts the clock");
   Check(!LocalRespawn.ClockDead(0, MeleeModesNative.StateRebirth, 0, true, false, false),
    "rebirth is not a KO");
+  LocalRespawn.NoteImmediate(0);
+  LocalRespawn.NoteImmediate(1);
+  LocalRespawn.ForgetLocal();
+  Check(!LocalRespawn.ImmediatePending(0) && LocalRespawn.ImmediatePending(1), "P1 leaving drops his owed percent KO, not the others'");
+  LocalRespawn.ResetSearch();
+  Check(!LocalRespawn.ImmediatePending(1), "a new match owes no percent KO");
 
   Dead(EarlySteps);
   Live(1, FarX);
@@ -208,11 +214,11 @@ class RespawnTests {
   w.Ceiling = 20;
   Dead(DueSteps);
   float floorPx = -(buriedPlatform - SpawnHeight.PlatformUnits);
-  float freePx = floorPx - (w.Ceiling + 1) * 16f;
+  float buriedFreePx = floorPx - (w.Ceiling + 1) * 16f;
   float bodyPx = SafeSpawnFinder.BodyHeight * 16f;
-  float liftPx = MathF.Min(SpawnHeight.PlatformUnits, freePx - bodyPx);
-  float clamped = -(floorPx - liftPx);
-  Check(freePx + 0.05f >= bodyPx && freePx < SpawnHeight.PlatformUnits + bodyPx
+  float buriedLiftPx = MathF.Min(SpawnHeight.PlatformUnits, buriedFreePx - bodyPx);
+  float clamped = -(floorPx - buriedLiftPx);
+  Check(buriedFreePx + 0.05f >= bodyPx && buriedFreePx < SpawnHeight.PlatformUnits + bodyPx
         && SpawnHeight.BodyTiles == SafeSpawnFinder.BodyHeight
         && RunAt(w, () => (X: 50f, Y: buriedPlatform)) == 1
         && Math.Abs(MeleeModesNative.X - 50f) < 1f && Math.Abs(MeleeModesNative.Y - clamped) < 0.2f

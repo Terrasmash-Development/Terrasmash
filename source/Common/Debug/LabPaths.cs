@@ -49,5 +49,21 @@ namespace MeleeTerraria.Common.Debug
 					return false;
 			return id != "1";
 		}
+
+		/// <summary>
+		/// Full lab gate shared by the autotest load decision and <c>TileCollision.LabArmed</c>.
+		/// True only when <paramref name="env"/> returns the ordinal string "1" for both MELEE_LAB and MELEE_AUTOTEST
+		/// and <paramref name="saveDir"/> is a lab save folder. A null func, or a null, empty or other folder, is shut.
+		/// This type does not read the process environment and does not touch <c>Main.SavePath</c>.
+		/// </summary>
+		public static bool LabArmedFor(Func<string, string> env, string saveDir)
+		{
+			if (env == null)
+				return false;
+			bool lab = string.Equals(env("MELEE_LAB"), "1", StringComparison.Ordinal);
+			bool autotest = string.Equals(env("MELEE_AUTOTEST"), "1", StringComparison.Ordinal);
+			bool folder = IsLabSaveDir(saveDir); // at-p3-inert-folder
+			return lab && autotest && folder;
+		}
 	}
 }

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
+<ItemGroup>
+<Compile Include="RunShotsTests.cs"/>
+<Compile Include="../../Common/BossRush/BossRushShots.cs"/>
+<EmbeddedResource Include="../../Common/BossRush/BossRushSystem.cs" LogicalName="BossRushSystem.cs"/>
+</ItemGroup>
+</Project>

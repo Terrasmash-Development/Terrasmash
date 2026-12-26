@@ -8,7 +8,8 @@ using System.Text;
 // (engine give-up, a missing file, the arena cannot be built, Boss Rush stopped, a respawn the engine refused).
 // KOs, respawns, aim toggles, round banners and the lab-finished line are not among them.
 // Run: dotnet run --project source/tools/damage/quietchat.csproj -- <Common-dir>
-// run_private.py passes that directory. "control" splices a gameplay chat line back; that run must fail.
+// run_private.py passes that directory. "control" splices a gameplay chat line back; that run must fail. "control-debug" splices an unlabelled chat
+// line into a personal debug tool and "control-debug-elsewhere" a "(debug)" line into a non-debug file; both must fail too.
 internal static class Program
 {
 	private static int _failed;
@@ -29,10 +30,15 @@ internal static class Program
 		("Modes/MatchEnvironmentSystem.cs", "Main.NewText(\"The world is paused for a Smash match:"),
 		("Terrasmash/StageSelectSystem.cs", "Main.NewText(\"The arena cannot go here:"),
 		("Terrasmash/StageSelectSystem.cs", "Main.NewText(title + \" could not be built here:"),
+		("Players/MeleePlayer.Selection.cs", "Terraria.Main.NewText(why, TerrarianVisit.NoticeColor)"),   // graves-1225: no fighter here (multiplayer, or no engine)
+		("UI/Css/CssSystem.cs", "else Main.NewText(notice);"),   // the Terrarian's Stock could not start and the character select could not open
 		("Terrasmash/AnchorFlowSystem.cs", "Main.NewText(\"The Terrasmash Main Menu cannot open now:"),
 		("UI/Css/FightMusicSystem.cs", "Main.NewText(\"Fight music: \""),
 		("Terrasmash/TerrasmashMatch.cs", "Main.NewText(notice, new Color(255, 120, 90))"),
 		("BossRush/BossRushSystem.cs", "Main.NewText(text, new Color(255, 200, 120))"),
+		("Configs/CheatSession.cs", "Main.NewText(text, new Color(255, 200, 120))"),
+		// the public build's one setup error (engine DLL or converted files missing): the player cannot see it otherwise
+		("Configs/FirstRunNotice.cs", "Main.NewText(sentence, new Color(255, 80, 80))"),
 	};
 
 	// The neighbouring stage-boss-warning task removes this one refusal. It is allowed while it is still here, and
@@ -41,6 +47,20 @@ internal static class Program
 	{
 		("Terrasmash/StageSelectSystem.cs", "Main.NewText(refusal,"),
 	};
+
+	// Personal debug tools. Their chat lines answer the user's own debug key press (F5 blast zones, F6 swordsman) or
+	// confirm a debug-only action (the automatic map reveal), and each one says so: "(debug)" or "Debug:" in the text, or the DoneChat constant
+	// whose text carries it. They are not gameplay chatter and they are not in Required: a build without the personal tools still passes. These
+	// tools came into the tree with the 2026-10-22 batch merges, after the g70 allow list was written (diagnosed 2026-10-23: a stale list, not a
+	// regression). An unlabelled chat call in these files is still refused, and a "(debug)" label does not excuse a call anywhere else.
+	private static readonly string[] DebugFiles =
+	{
+		"Debug/TeaserDebug.cs",
+		"Debug/MapRevealDebug.cs",
+	};
+
+	private static bool DebugLabelled(string statement)
+		=> statement.Contains("(debug)") || statement.Contains("\"Debug: ") || statement.Contains("MapRevealRules.DoneChat");
 
 	private static readonly string[] Forbidden =
 	{
@@ -72,6 +92,10 @@ internal static class Program
 			return 1;
 		}
 		bool control = args.Length > 1 && args[1] == "control";
+		// "control-debug": an unlabelled chat line in a personal debug file; "control-debug-elsewhere": a "(debug)"-labelled line outside them. Both must fail.
+		bool controlDebug = args.Length > 1 && args[1] == "control-debug";
+		bool controlDebugElsewhere = args.Length > 1 && args[1] == "control-debug-elsewhere";
+		int debugAllowed = 0;
 		string common = args[0];
 		var calls = new List<Call>();
 		bool quiet = false;
@@ -88,6 +112,10 @@ internal static class Program
 				text += "\nMain.NewText($\"Fighter: {entry.Display}{note}\", Color.LightGreen);\n";
 			if (control && rel == "Modes/ModesSystem.cs")
 				text += "\nMain.NewText($\"KO at {MeleeModes.Threshold}%! Back on the respawn platform at 0%.\", new Color(255, 120, 90));\n";
+			if (controlDebug && rel == "Debug/TeaserDebug.cs")
+				text += "\nMain.NewText(\"Blast zones toggled\", Color.White);\n";
+			if (controlDebugElsewhere && rel == "Modes/ModesSystem.cs")
+				text += "\nMain.NewText(\"KO count reset (debug)\", Color.White);\n";
 			if (control && rel == "BossRush/BossRushSystem.cs")
 				text += "\nSay(\"P9 is down! 1 life left.\");\n";
 			if (rel == "BossRush/BossRushSystem.cs")
@@ -98,7 +126,7 @@ internal static class Program
 		}
 		if (!quiet)
 			Fail("missing Modes/QuietVanillaChat.cs");
-		MatchAllow(calls);
+		MatchAllow(calls, ref debugAllowed);
 		foreach (Call call in calls)
 		{
 			foreach (string bad in Forbidden)
@@ -107,7 +135,7 @@ internal static class Program
 					Fail("start line still reaches the chat: " + call.File + ":" + call.Line + " contains " + bad);
 			}
 		}
-		Console.WriteLine(_failed == 0 ? "TEST PASS " + calls.Count + " chat calls" : "TEST FAIL");
+		Console.WriteLine(_failed == 0 ? "TEST PASS " + calls.Count + " chat calls (" + debugAllowed + " from the personal debug tools)" : "TEST FAIL");
 		return _failed == 0 ? 0 : 1;
 	}
 
@@ -132,7 +160,6 @@ internal static class Program
 				break;
 			case "UI/Css/CssSystem.cs":
 				Need("HandOverNotice");
-				Ban("Main.NewText(");
 				break;
 			case "UI/Results/ResultsSystem.cs":
 				Need("Sudden Death:");
@@ -197,6 +224,9 @@ internal static class Program
 				Need("Say(\"This round is already ending.\");");
 				Need("if (chat && !Main.dedServ && !string.IsNullOrEmpty(text))");
 				break;
+			case "Debug/MapRevealRules.cs":
+				Need("public const string DoneChat = \"Map revealed (debug)\";");
+				break;
 			case "Terrasmash/TerrasmashMatch.cs":
 				Need("notice.StartsWith(\"BOSS RUSH STOPPED\"");
 				Need("[terrasmash] KO: back on the respawn platform with full HP");
@@ -221,7 +251,7 @@ internal static class Program
 		}
 	}
 
-	private static void MatchAllow(List<Call> calls)
+	private static void MatchAllow(List<Call> calls, ref int debugAllowed)
 	{
 		var slots = new List<Slot>();
 		foreach (var item in Required)
@@ -238,7 +268,9 @@ internal static class Program
 				hit = i;
 				break;
 			}
-			if (hit < 0)
+			if (hit < 0 && Array.IndexOf(DebugFiles, call.File) >= 0 && DebugLabelled(call.Statement))
+				debugAllowed++;
+			else if (hit < 0)
 				Fail("chat call not allowed: " + call.File + ":" + call.Line + " " + call.First);
 			else
 				slots[hit].Used = true;

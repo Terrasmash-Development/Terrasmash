@@ -5,6 +5,7 @@ using Terraria;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
+using MeleeTerraria.Common.Combat;
 using MeleeTerraria.Common.Configs;
 using MeleeTerraria.Common.Engine;
 using MeleeTerraria.Common.Input;
@@ -16,7 +17,7 @@ using MeleeTerraria.Common.UI.Results;
 namespace MeleeTerraria.Common.Terrasmash
 {
 	/// <summary>
-	/// The match in progress: which mode plays, TERRASMASH!'s instant respawn, the TIME clock, and the match end of the
+	/// The match in progress: which mode plays, Terrasmash's instant respawn, the TIME clock, and the match end of the
 	/// original modes (docs/TERRASMASH_MODES.md). The numbers (HP, stocks, the KO) stay the engine's, through
 	/// Common/Modes; this class only answers what the mode asks for.
 	///
@@ -30,13 +31,24 @@ namespace MeleeTerraria.Common.Terrasmash
 	/// </summary>
 	public class TerrasmashSystem : ModSystem
 	{
-		/// <summary>The mode of the match in progress (TERRASMASH! until a start says otherwise).</summary>
+		/// <summary>The mode of the match in progress (Terrasmash until a start says otherwise).</summary>
 		public static TerrasmashMode Mode { get; private set; } = TerrasmashModes.Default;
+
+		/// <summary>
+		/// Stores the match mode, then applies the cheat rule. Entering STOCK, TIME, STAMINA or BOSS RUSH turns every
+		/// cheat off and saves it off. Staying in Terrasmash, or coming back to it, does not turn one on.
+		/// </summary>
+		private static void AssignMode(TerrasmashMode next)
+		{
+			TerrasmashMode from = Mode;
+			Mode = next;
+			CheatSession.OnModeChanged(from, next);
+		}
 
 		/// <summary>The plan the last start used (null before the first start).</summary>
 		public static TerrasmashMatchPlan Plan { get; private set; }
 
-		/// <summary>True while TERRASMASH! answers a stamina KO itself (Common/Modes then keeps its own KO notice quiet).</summary>
+		/// <summary>True while Terrasmash answers a stamina KO itself (Common/Modes then keeps its own KO notice quiet).</summary>
 		public static bool HandlesStaminaKO => Mode == TerrasmashMode.Terrasmash && EngineConfig.Enabled;
 
 		/// <summary>
@@ -53,13 +65,14 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary>Frames left of the match's clock (0 = no clock or time up).</summary>
 		public static int ClockFrames => Timer.FramesLeft;
 
-		public static bool ClockRunning => Timer.Enabled && _clockStarted && !Timer.TimeUp;
+		// Over once TIME! was said, not when this count reads zero: the HUD's timer decides, and it is a tick behind or started again.
+		public static bool ClockRunning => Timer.Enabled && _clockStarted && !_timeUpSaid;
 
 
-		/// <summary>Respawns TERRASMASH! performed since the match started.</summary>
+		/// <summary>Respawns Terrasmash performed since the match started.</summary>
 		public static int Respawns { get; private set; }
 
-		private static bool _respawnPending, _platformPending, _clockStarted, _timeUpSaid;
+		private static bool _respawnPending, _platformPending, _clockStarted, _timeUpSaid, _timeUp;
 		private static int _creationSeen = -1, _platformWait;
 
 		/// <summary>Ticks the platform entry waits for a re-creation before using the in-place respawn instead.</summary>
@@ -89,14 +102,17 @@ namespace MeleeTerraria.Common.Terrasmash
 				if (Mode == TerrasmashMode.Terrasmash)
 				{
 					var cfg = ModContent.GetInstance<ModesConfig>();
+					LatchNumbers(null, cfg); // oo4-anchor: key G's arena is a match of its own
 					Timer.Start(TerrasmashModes.TimeLimitFor(cfg?.TimeLimitSeconds ?? 0));
 					_clockStarted = Timer.Enabled;
-					_timeUpSaid = false;
+					_timeUpSaid = _timeUp = false;
 				}
 				return;
 			}
 			if (TerrasmashModes.Arena(Mode) == ArenaKind.MapAnchor)
 				EndMatch("the arena anchor was removed");
+			if (Plan?.Mode != TerrasmashMode.Terrasmash)
+				MatchNumbers.Release();   // free play again (an ended match leaves its plan behind)
 			Timer.Stop();
 			_clockStarted = false;
 		}
@@ -110,23 +126,29 @@ namespace MeleeTerraria.Common.Terrasmash
 				MeleeModes.AnchorChanged -= _onAnchor;
 			_afterStep = null;
 			_onAnchor = null;
-			RestoreConfigNumbers();
-			Mode = TerrasmashModes.Default;
+			MatchNumbers.Release();
+			AssignMode(TerrasmashModes.Default);
 			Plan = null;
+			CpuEnemySession.Clear();
 		}
 
 		public override void OnWorldLoad() => Reset();
 
-		public override void OnWorldUnload() => Reset();
+		public override void OnWorldUnload()
+		{
+			Reset();
+			CpuEnemySession.Clear();
+		}
 
 		private static void Reset()
 		{
 			InfiniteAirJumps.Clear();
 			LocalRespawn.ResetSearch();
-			RestoreConfigNumbers();
-			Mode = TerrasmashModes.Default;
+			MatchNumbers.Release();
+			_engineWasOn = false;
+			AssignMode(TerrasmashModes.Default);
 			Plan = null;
-			_respawnPending = _platformPending = _clockStarted = _timeUpSaid = false;
+			_respawnPending = _platformPending = _clockStarted = _timeUpSaid = _timeUp = false;
 			_deathEndsMatch = false;
 			_anchorFightOver = _anchorEndPending = false;
 			Timer.Stop();
@@ -134,6 +156,16 @@ namespace MeleeTerraria.Common.Terrasmash
 			_creationSeen = -1;
 			_platformWait = 0;
 			_aloneReady = false;
+			CaptureCpuEnemies();
+		}
+
+		/// <summary>The Experimental page's "CPUs vs enemies" option as it stands now (false when the config is missing). The character screen reads it when it opens; a session captures it at Start.</summary>
+		public static bool CpuEnemiesOption => ModContent.GetInstance<ExperimentalConfig>()?.TerrasmashCpuEnemies == true;
+
+		/// <summary>The CPU-vs-enemy option, read once for this session. Off, or any mode but Terrasmash, leaves the gate closed.</summary>
+		private static void CaptureCpuEnemies()
+		{
+			CpuEnemySession.Capture(CpuEnemiesOption, Mode == TerrasmashMode.Terrasmash);
 		}
 
 		/// <summary>Cancel pending Melee KOs and plans when vanilla play is selected.</summary>
@@ -146,34 +178,89 @@ namespace MeleeTerraria.Common.Terrasmash
 			_platformWait = 0;
 		}
 
+		/// <summary>The damage mode Terrasmash plays (Begin picks it): stamina HP, or the optional percent variant.</summary>
+		private static MeleeDamageMode TerrasmashDamageMode(ModesConfig cfg) => cfg?.PercentKO == true ? MeleeDamageMode.PercentKO : MeleeDamageMode.Stamina;
+
+		/// <summary>
+		/// terrarian-p1: the Terrarian's character-screen Start creates the partners (engine slots 1..3) BEFORE anything is published,
+		/// so that a creation that fails leaves the match that was up as it was. That creation reads the plan and the rules the way a
+		/// match start's creation does (CpuDummies.WorldPlan for the partners and their places, MeleeModes.BeforeCreateFighters for the
+		/// teams and the damage mode), so for the length of that one creation the new Terrasmash plan stands in for the published one.
+		/// Dispose puts the published plan, mode and picked damage mode back, whatever happened; <see cref="Begin"/> then publishes the
+		/// same plan when the start goes on. Only for a Terrasmash plan with no arena up (TerrarianStart refuses a start with partners
+		/// while an arena is up, so no anchor, Final Destination or Boss Rush is ever ended before the partners exist).
+		/// </summary>
+		internal static CreationStage StageForCreation(TerrasmashMatchPlan plan)
+		{
+			var stage = new CreationStage(Plan, Mode, MeleeModes.PickedMode, MatchNumbers.Save());
+			LatchNumbers(plan, ModContent.GetInstance<ModesConfig>());
+			plan.ExcludeTerrasmashCpus();
+			plan.LatchDirectInput(MeleeControls.DirectOption);
+			Plan = plan; // tp1-stage
+			Mode = plan.Mode;
+			MeleeModes.SetMode(TerrasmashDamageMode(ModContent.GetInstance<ModesConfig>()));
+			return stage;
+		}
+
+		/// <summary>What <see cref="StageForCreation"/> replaced; Dispose puts it back.</summary>
+		internal readonly struct CreationStage : IDisposable
+		{
+			private readonly TerrasmashMatchPlan _plan;
+			private readonly TerrasmashMode _mode;
+			private readonly MeleeDamageMode? _picked;
+			private readonly MatchNumbers.Values? _numbers;
+
+			internal CreationStage(TerrasmashMatchPlan plan, TerrasmashMode mode, MeleeDamageMode? picked, MatchNumbers.Values? numbers)
+			{
+				_numbers = numbers;
+				_plan = plan;
+				_mode = mode;
+				_picked = picked;
+			}
+
+			public void Dispose()
+			{
+				Plan = _plan;
+				Mode = _mode;
+				MeleeModes.RestorePickedMode(_picked);
+				MatchNumbers.Restore(_numbers);
+			}
+		}
+
 		/// <summary>
 		/// A match starts with this plan (the select screen's Start, after the stage select for the original modes).
-		/// Applies the mode through Common/Modes: TERRASMASH! and STAMINA pick stamina HP (TERRASMASH! never places an
+		/// Applies the mode through Common/Modes: Terrasmash and STAMINA pick stamina HP (Terrasmash never places an
 		/// anchor: the whole world is the arena); STOCK and TIME play the engine's stock rules around the anchor the plan
 		/// carries. The caller places the anchor itself (MeleeModes.PlaceAnchor) and builds Final Destination when asked.
 		/// </summary>
 		public static void Begin(TerrasmashMatchPlan plan)
 		{
 			KeyboardFighter.NoteMatch(); // g76: the port-1 hint may show once for this match
-			// TERRASMASH! started while an original mode's match is on (the screen reopened mid-match): that match ends first,
-			// with its Final Destination (Begin's RemoveAnchor below would not, the mode being TERRASMASH! already).
+			// Terrasmash started while an original mode's match is on (the screen reopened mid-match): that match ends first,
+			// with its Final Destination (Begin's RemoveAnchor below would not, the mode being Terrasmash already).
 			if (plan.Mode == TerrasmashMode.Terrasmash && TerrasmashModes.Arena(Mode) == ArenaKind.MapAnchor)
-				EndMatch("a TERRASMASH! match starts");
+				EndMatch("a Terrasmash match starts");
 			plan.ExcludeBossRushCpus();
+			// cpu-focus phase A: the CPU ports the screen kept for the option are kept only while the option is still on at Start (it was turned off
+			// in between: Terrasmash has no CPU, as with the option off). The session below captures the same live value.
+			plan.TerrasmashCpus &= CpuEnemiesOption;
 			plan.ExcludeTerrasmashCpus();
+			plan.LatchDirectInput(MeleeControls.DirectOption);   // read once per plan: switching it mid-match must not freeze P2-P4
 			Plan = plan;
 			// g63: if a match is already paused, the real clock is saved. Write this plan's noon or midnight now. The first
 			// match is not paused yet; MatchEnvironmentSystem.Begin writes it after the save, on the next tick.
 			MatchEnvironmentSystem.ApplyStageTimeIfPaused();
 			InfiniteAirJumps.Clear();
-			Mode = plan.Mode;
+			AssignMode(plan.Mode);
+			CaptureCpuEnemies();
 			_respawnPending = _platformPending = false;
-			LocalRespawn.ResetClocks();   // R07: a new plan's participants start with no KO
-			_timeUpSaid = false;
+			LocalRespawn.ResetSearch();   // R07: a new plan's participants start with no KO, nor one still owed (percent, Terraria death)
+			_aloneReady = false;
+			_timeUpSaid = _timeUp = false;
 			Respawns = 0;
 			_creationSeen = EngineDriver.Session?.Spawns ?? -1;
 			var cfg = ModContent.GetInstance<ModesConfig>();
-			PushConfigNumbers(plan, cfg);
+			ResultsSystem.NewMatch(); // oo2-begin
 			// The plan's time limit (the screen: STOCK 0, TIME its Custom Rules value), else ModesConfig's (a lab plan).
 			int clockSeconds = plan.TimeLimitSeconds >= 0 ? plan.TimeLimitSeconds : cfg?.TimeLimitSeconds ?? 0;
 			switch (Mode)
@@ -181,7 +268,7 @@ namespace MeleeTerraria.Common.Terrasmash
 				case TerrasmashMode.Terrasmash:
 					MeleeModes.RemoveAnchor();
 					// HP by default; the optional percent variant (ModesConfig.PercentKO) keeps the modes piece's own respawn.
-					MeleeModes.SetMode(cfg?.PercentKO == true ? MeleeDamageMode.PercentKO : MeleeDamageMode.Stamina);
+					MeleeModes.SetMode(TerrasmashDamageMode(cfg));
 					Timer.Stop();
 					_clockStarted = false;
 					break;
@@ -219,8 +306,9 @@ namespace MeleeTerraria.Common.Terrasmash
 					_clockStarted = false;
 					break;
 			}
+			LatchNumbers(plan, cfg); // oo4-begin: after the switch, which may remove an anchor
 			ModContent.GetInstance<MeleeTerraria>()?.Logger.Info("[terrasmash] match begins: " + plan +
-				(TerrasmashModes.UsesStocks(Mode) ? $"; {cfg?.Stocks} stocks, {(ClockFrames > 0 ? $"clock {ClockFrames / 60} s" : "no clock")}" : ""));
+				(TerrasmashModes.UsesStocks(Mode) ? $"; {MatchNumbers.Stocks(cfg?.Stocks ?? 0)} stocks, {(ClockFrames > 0 ? $"clock {ClockFrames / 60} s" : "no clock")}" : ""));
 		}
 
 		/// <summary>
@@ -246,8 +334,9 @@ namespace MeleeTerraria.Common.Terrasmash
 			if (CssMatchStart.HudVisible)
 				Timer.Count();
 			bool hud = UI.Hud.HudSystem.ClockEnabled && UI.Hud.HudSystem.TimerRunning;
-			bool up = hud ? UI.Hud.HudSystem.TimeOut : Timer.TimeUp;
-			if (up && !_timeUpSaid)
+			// Both tests are true for one frame only: remembered. TIME! waits for a held P1, the results would be written without him.
+			_timeUp |= hud ? UI.Hud.HudSystem.TimeOut : Timer.TimeUp;
+			if (_timeUp && !_timeUpSaid && !EngineDriver.LocalHeld)
 			{
 				_timeUpSaid = true;
 				ModContent.GetInstance<MeleeTerraria>()?.Logger.Info($"[terrasmash] TIME! ({(hud ? $"the HUD's timer: frame count {UI.Hud.HudSystem.ClockFrameCount}, " : "")}" +
@@ -259,52 +348,20 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary>The why of a TIME! end (MatchOver shows the "TIME!" sign for it).</summary>
 		public const string TimeUpWhy = "the time limit ran out";
 
-		// The screen's numbers reach the engine (MeleeModes: mtb_set_match) and the HUD (its clock) through the live ModesConfig;
-		// they are put there for the match only and the player's own config values come back when it ends (verification B.6:
-		// never left behind as config).
-		private static bool _cfgHeld;
-		private static int _cfgStocks, _cfgTime, _cfgWroteStocks, _cfgWroteTime;
-
-		private static void PushConfigNumbers(TerrasmashMatchPlan plan, ModesConfig cfg)
+		/// <summary>The numbers the match plays with (MatchNumbers), from the plan (null: key G's arena) over ModesConfig.</summary>
+		private static void LatchNumbers(TerrasmashMatchPlan plan, ModesConfig cfg)
 		{
-			if (cfg == null || (plan.Stocks < 1 && plan.TimeLimitSeconds < 0))
-				return;
-			if (!_cfgHeld)
-			{
-				_cfgHeld = true;
-				_cfgStocks = cfg.Stocks;
-				_cfgTime = cfg.TimeLimitSeconds;
-			}
-			if (plan.Stocks >= 1)
-				cfg.Stocks = Math.Clamp(plan.Stocks, 1, 99);
-			if (plan.TimeLimitSeconds >= 0)
-				cfg.TimeLimitSeconds = Math.Clamp(plan.TimeLimitSeconds, 0, 5999);
-			_cfgWroteStocks = cfg.Stocks;
-			_cfgWroteTime = cfg.TimeLimitSeconds;
-		}
-
-		private static void RestoreConfigNumbers()
-		{
-			if (!_cfgHeld)
-				return;
-			_cfgHeld = false;
-			var cfg = ModContent.GetInstance<ModesConfig>();
-			if (cfg == null)
-				return;
-			// A value the player saved in Mod Config meanwhile (the save reloads the instance) is the player's: it stays.
-			if (cfg.Stocks == _cfgWroteStocks)
-				cfg.Stocks = _cfgStocks;
-			if (cfg.TimeLimitSeconds == _cfgWroteTime)
-				cfg.TimeLimitSeconds = _cfgTime;
+			if (cfg != null)
+				MatchNumbers.Latch(plan?.Stocks ?? -1, plan?.TimeLimitSeconds ?? -1, cfg.Stocks, cfg.TimeLimitSeconds, cfg.StaminaHp);
 		}
 
 		/// <summary>
 		/// The match of an original mode is over (the last stock, the stamina KO, or TIME's clock; play-test round M2/M3): the
-		/// notice, then the player goes back to the spawn point (the TERRASMASH! respawn spot: bed if valid, else the world
-		/// spawn) on the respawn platform with a fresh life, Final Destination goes and the anchor goes, and TERRASMASH! plays
+		/// notice, then the player goes back to the spawn point (the Terrasmash respawn spot: bed if valid, else the world
+		/// spawn) on the respawn platform with a fresh life, Final Destination goes and the anchor goes, and Terrasmash plays
 		/// again. NEVER Terraria's death: Player.KillMe drops the coins (softcore), the items (mediumcore) and, in hardcore,
 		/// deletes the character (tModLoader IL, Player.KillMe IL_02FE..IL_031F: DropItems + KillMeForGood); the installed
-		/// code killed the player and TERRASMASH!'s PreKill turned it into a respawn anyway.
+		/// code killed the player and Terrasmash's PreKill turned it into a respawn anyway.
 		/// Melee's end (agent:match-end, D-user-melee-match-end): an original mode's match goes to Common/UI/Results
 		/// (ResultsSystem.RequestEnd: "GAME!" / "TIME!", the victory poses, the results, then FinishMatch and Melee's character
 		/// screen); the notice is only logged then. Only when that cannot run (multiplayer, key G's arena, no plan) the match
@@ -335,8 +392,8 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary>
 		/// Ends the match now (after Melee's results, or when they cannot run): the notice goes to client.log (the chat only when a
 		/// Boss Rush stopped and nothing else will say so), the player back to the spawn point
-		/// (the TERRASMASH! respawn spot) on the respawn platform with a fresh life, Final Destination and the anchor gone, the
-		/// world's match environment restored on its next tick (MatchEnvironmentSystem), TERRASMASH! again.
+		/// (the Terrasmash respawn spot) on the respawn platform with a fresh life, Final Destination and the anchor gone, the
+		/// world's match environment restored on its next tick (MatchEnvironmentSystem), Terrasmash again.
 		/// </summary>
 		public static void FinishMatch(Player p, string why, string notice = null)
 		{
@@ -350,6 +407,11 @@ namespace MeleeTerraria.Common.Terrasmash
 				if (!Main.dedServ && notice.StartsWith("BOSS RUSH STOPPED", StringComparison.Ordinal))
 					Main.NewText(notice, new Color(255, 120, 90));
 			}
+			if (TerrarianStock.Active)
+			{
+				EndMatch(why);
+				return;
+			}
 			RequestRespawn(p, "match over: " + why, quiet: true);
 			PerformRespawnIfPending(p);               // now, before Final Destination's floor goes (the world may be paused)
 			if (MeleeModes.AnchorActive)
@@ -357,7 +419,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			EndMatch(why);                             // a no-op when the anchor's event already ended it
 		}
 
-		/// <summary>The match of an original mode is over (GAME!): Final Destination goes, the anchor goes, back to TERRASMASH!.</summary>
+		/// <summary>The match of an original mode is over (GAME!): Final Destination goes, the anchor goes, back to Terrasmash.</summary>
 		public static void EndMatch(string why)
 		{
 			InfiniteAirJumps.Clear();
@@ -366,12 +428,80 @@ namespace MeleeTerraria.Common.Terrasmash
 			ModContent.GetInstance<MeleeTerraria>()?.Logger.Info("[terrasmash] match over: " + why);
 			if (Mode == TerrasmashMode.BossRush)
 				BossRush.BossRushSystem.OnMatchEnded(why);   // g16: the run's own NPCs go (idempotent; a no-op when the run ended itself)
+			TerrarianStock.Finish();
 			FinalDestinationWorld.RemoveIfPlaced(why);
-			Mode = TerrasmashModes.Default;
+			AssignMode(TerrasmashModes.Default);
 			Timer.Stop();
 			_clockStarted = false;
-			RestoreConfigNumbers();
+			MatchNumbers.Release();
 			MeleeModes.RemoveAnchor();
+			CaptureCpuEnemies();
+		}
+
+		/// <summary>
+		/// The pause menu's "Start boss fight here" from a match with an arena (Grok review): the match ends as <see cref="EndMatch"/> ends it
+		/// (the run, the clock, the player's config numbers, the mode back to Terrasmash) but the anchor and the Final Destination under the
+		/// players STAY, and nobody is moved: the Boss Rush that follows runs on the same arena, so the players are never left without a floor
+		/// (the Boss Rush's long floor included: it is only asked to go, and goes once nobody stands on the extension; Sol review, finding 3).
+		/// Says what ended.
+		/// </summary>
+		public static string EndMatchKeepingArena(string why)
+		{
+			InfiniteAirJumps.Clear();
+			TerrasmashMode ended = Mode;
+			if (TerrasmashModes.Arena(Mode) != ArenaKind.MapAnchor)
+				return "none (no match with an arena)";
+			ModContent.GetInstance<MeleeTerraria>()?.Logger.Info("[terrasmash] match over, arena kept: " + why);
+			TerrarianStock.Finish();
+			if (Mode == TerrasmashMode.BossRush)
+				BossRush.BossRushSystem.OnMatchEnded(why, keepArena: true);   // the run's own NPCs go; the long floor goes once nobody stands on it; the Final Destination stays
+			AssignMode(TerrasmashModes.Default);
+			Timer.Stop();
+			_clockStarted = false;
+			MatchNumbers.Release();
+			CaptureCpuEnemies();
+			return $"the {TerrasmashModes.Name(ended)} match ended on its arena (the anchor and the floor stay; no results, no respawn at the spawn point)";
+		}
+
+		private static bool _engineWasOn;
+
+		public override void PostUpdateEverything()
+		{
+			if (!Main.gameMenu && !Main.dedServ)
+				WatchEngineSwitch(EngineConfig.Enabled);
+		}
+
+		/// <summary>"Use Melee Engine" turned off while the world runs: the match ends once, on that change.</summary>
+		private static void WatchEngineSwitch(bool on)
+		{
+			bool turnedOff = _engineWasOn && !on;
+			_engineWasOn = on;
+			if (turnedOff)
+				EndForEngineOff(Main.LocalPlayer); // oo5-off
+		}
+
+		/// <summary>
+		/// Nothing can finish a match without the engine: the arena, the anchor, the clock and the numbers go back (the weather follows
+		/// from the anchor on the next tick), the engine's fighters and panels are released and the world is Terraria's again.
+		/// </summary>
+		private static void EndForEngineOff(Player p)
+		{
+			const string why = "the Melee engine was turned off";
+			CssSystem.StopRoundCountdown();
+			ResultsSystem.EngineOff();
+			int fighter = EngineDriver.WantedCharKind;
+			if (TerrarianStock.Active)
+				EndMatch(why);   // TerrarianStock.Finish puts P1 back where he was
+			else
+			{
+				HitBridge.Reset();
+				EngineDriver.ReleaseFighter();
+				if (MeleeModes.AnchorActive || TerrasmashModes.Arena(Mode) == ArenaKind.MapAnchor)
+					FinishMatch(p, why); // oo5-arena
+			}
+			EngineDriver.SelectFighter(fighter);   // the pick stays for when the engine comes back
+			MeleeModes.ReleaseLocal();
+			Reset();
 		}
 
 		/// <summary>The clock without the engine (the C# fighter, a tick without a step): one frame per world tick.</summary>
@@ -395,7 +525,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			// R07: every KO'd slot counts its own 3 s, one engine step at a time (a paused or UI-frozen engine does not step).
 			if (owesRespawn)
 				CountDeadTime(s);
-			// R09: a TERRASMASH! fight on the arena anchor (key G) ends from one snapshot of every participant, any port.
+			// R09: a Terrasmash fight on the arena anchor (key G) ends from one snapshot of every participant, any port.
 			if (Mode == TerrasmashMode.Terrasmash && MeleeModes.AnchorActive && MeleeModes.AppliedRules == MatchRules.Smash)
 				JudgeAnchorFight(s);
 			if (s.LocalDetached)
@@ -434,6 +564,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		{
 			for (int slot = 0; slot < MeleeCore.MaxSlots; slot++)
 			{
+				if (slot == 0 && s.LocalHeld) continue;   // a held P1 is the same participant: his clock stays where it was
 				bool member = slot == 0 ? !s.LocalDetached : s.IsPlanned(slot);
 				bool dead = false;
 				if (member)
@@ -466,7 +597,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			return spec == null ? -1 : 1000L + spec.Port * 100L + spec.CharKind + (spec.Human ? 10000L : 0L);
 		}
 
-		// R09: the verdict of the TERRASMASH! fight on the arena anchor, decided once and carried out in the player's PostUpdate.
+		// R09: the verdict of the Terrasmash fight on the arena anchor, decided once and carried out in the player's PostUpdate.
 		private static bool _anchorFightOver, _anchorEndPending, _anchorEndP1Out;
 		private static string _anchorEndWhy, _anchorEndNotice;
 		private static readonly CpuDummyRules.SlotRead[] _anchorReads = new CpuDummyRules.SlotRead[MeleeCore.MaxSlots];
@@ -479,7 +610,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// </summary>
 		private static void JudgeAnchorFight(EngineSession s)
 		{
-			if (_anchorFightOver)
+			if (_anchorFightOver || s.LocalHeld)   // held: the fight is not judged without its P1
 				return;
 			for (int slot = 0; slot < MeleeCore.MaxSlots; slot++)
 			{
@@ -518,7 +649,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			if (Plan == null)
 				return 0;
 			var cpu = Array.ConvertAll(Plan.Kinds, k => k == Multiplayer.PortKind.Cpu);
-			return Math.Max(0, CpuDummyRules.LocalPort(cpu, Plan.CharKinds));
+			return Math.Max(0, CpuDummyRules.LocalPort(cpu, Plan.CharKinds, Plan.Port0IsTerrarian));
 		}
 
 		/// <summary>
@@ -542,20 +673,20 @@ namespace MeleeTerraria.Common.Terrasmash
 			MeleeModes.RemoveAnchor();
 		}
 
-		/// <summary>Respawns of the plan's P2-P4 (slots 1..3) in TERRASMASH! since the match started (agent:fable-p2).</summary>
+		/// <summary>Respawns of the plan's P2-P4 (slots 1..3) in Terrasmash since the match started (agent:fable-p2).</summary>
 		public static int OtherRespawns { get; private set; }
 
 		private static bool _aloneReady;
-		private static int _aloneOriginX, _aloneOriginY;
+		private static int _aloneOriginX, _aloneOriginY, _aloneBedX, _aloneBedY;
 		private static float _aloneUx, _aloneUy;
 
-		/// <summary>The respawn platform above the bed, or above the world spawn when the bed is gone. Cached per collision origin.</summary>
+		/// <summary>The respawn platform above the bed, or above the world spawn when the bed is gone. Cached per collision origin and bed.</summary>
 		private static (float X, float Y) AlonePlatform(Player p, EngineSession s)
 		{
 			int ox = s.Mesh.OriginPxX, oy = s.Mesh.OriginPxY;
-			if (_aloneReady && _aloneOriginX == ox && _aloneOriginY == oy)
-				return (_aloneUx, _aloneUy);
 			p.FindSpawn();
+			if (_aloneReady && _aloneOriginX == ox && _aloneOriginY == oy && _aloneBedX == p.SpawnX && _aloneBedY == p.SpawnY)
+				return (_aloneUx, _aloneUy);
 			bool hasBed = p.SpawnX >= 0 && p.SpawnY >= 0;
 			bool bedValid = hasBed && Player.CheckSpawn(p.SpawnX, p.SpawnY);
 			var (sx, sy) = SafeSpawnFinder.PickRespawn(new TerrasmashWorld(), bedValid, p.SpawnX, p.SpawnY, Main.spawnTileX, Main.spawnTileY,
@@ -565,6 +696,8 @@ namespace MeleeTerraria.Common.Terrasmash
 			_aloneUy = SpawnHeight.AboveGround(TileCollision.PxToUnitsY(feetPx.Y, oy), SpawnHeight.PlatformUnits);
 			_aloneOriginX = ox;
 			_aloneOriginY = oy;
+			_aloneBedX = p.SpawnX;
+			_aloneBedY = p.SpawnY;
 			_aloneReady = true;
 			return (_aloneUx, _aloneUy);
 		}
@@ -653,7 +786,7 @@ namespace MeleeTerraria.Common.Terrasmash
 
 		/// <summary>
 		/// From TerrasmashPlayer.PreKill (inside Player.KillMe, inside Hurt / UpdateLifeRegen / CheckDrowning...): the life is
-		/// already full again. TERRASMASH!: the instant respawn, as before. An original mode: the match ends, in the player's
+		/// already full again. Terrasmash: the instant respawn, as before. An original mode: the match ends, in the player's
 		/// PostUpdate (MatchOver removes Final Destination's tiles: not from inside Hurt).
 		/// </summary>
 		internal static void AnswerTerrariaDeath(Player p, TerrariaDeathAnswer answer, double damage, PlayerDeathReason reason)
@@ -664,7 +797,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			catch (Exception) { what = null; }
 			ModContent.GetInstance<MeleeTerraria>()?.Logger.Info($"[terrasmash] a Terraria death was stopped ({TerrasmashModes.Name(Mode)}, " +
 				$"{damage:F0} damage, difficulty {p.difficulty}{(string.IsNullOrEmpty(what) ? "" : ": " + what)}): " +
-				(answer == TerrariaDeathAnswer.EndMatch ? "the match ends" : "the TERRASMASH! respawn"));
+				(answer == TerrariaDeathAnswer.EndMatch ? "the match ends" : "the Terrasmash respawn"));
 			if (answer == TerrariaDeathAnswer.EndMatch)
 				_deathEndsMatch = true;
 			else
@@ -730,10 +863,15 @@ namespace MeleeTerraria.Common.Terrasmash
 	{
 		public override bool PreKill(double damage, int hitDirection, bool pvp, ref bool playSound, ref bool genDust, ref PlayerDeathReason damageSource)
 		{
-			// For a selected Melee fighter, every mode and every moment (TERRASMASH!, STOCK, TIME, STAMINA, the countdown, a match ending, the engine off or not
+			// For a selected Melee fighter, every mode and every moment (Terrasmash, STOCK, TIME, STAMINA, the countdown, a match ending, the engine off or not
 			// stepping, Terraria owning the player on a mount / rope / hook): false here returns from KillMe before it drops the
 			// coins or the items or deletes a hardcore character (TerrariaDeathRule). The life goes back to full at once, so a
 			// source that keeps hurting cannot ask for KillMe again every tick (UpdateLifeRegen calls it while statLife <= 0).
+			if (TerrarianStock.PreventDeath(Player))
+			{
+				playSound = genDust = false;
+				return false;
+			}
 			TerrariaDeathAnswer answer = TerrariaDeathRule.Answer(Player.whoAmI == Main.myPlayer, !Main.gameMenu, TerrasmashSystem.Mode,
 				!Player.GetModPlayer<MeleePlayer>().TerrarianSelected);
 			if (answer == TerrariaDeathAnswer.Allow)

@@ -13,6 +13,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using MeleeTerraria.Common.Audio;
 using MeleeTerraria.Common.Combat;
+using MeleeTerraria.Common.Configs;
 using MeleeTerraria.Common.Engine;
 using MeleeTerraria.Common.Modes;
 using MeleeTerraria.Common.Players;
@@ -175,7 +176,7 @@ namespace MeleeTerraria.Common.Debug
 				// old section name for the two options that moved to Hit Bridge and Character Select Screen): the first page that has it.
 				object[] pages = sect.Name switch
 				{
-					"hitbridge" => new object[] { ModContent.GetInstance<HitBridgeConfig>(), ModContent.GetInstance<HitBridgeAdvancedConfig>() },
+					"hitbridge" => new object[] { ModContent.GetInstance<HitBridgeConfig>(), ModContent.GetInstance<HitBridgeAdvancedConfig>(), ModContent.GetInstance<ExperimentalConfig>() },
 					"modes" => new object[] { ModContent.GetInstance<ModesConfig>(), ModContent.GetInstance<HitBridgeConfig>(), ModContent.GetInstance<CssConfig>() },
 					_ => null,
 				};
@@ -896,6 +897,30 @@ namespace MeleeTerraria.Common.Debug
 
 		// ------------------------------------------------------------------ mesh events
 
+		/// <summary>Installed bridge surfaces (x0,y0,x1,y1). Empty means this mesh laid none, so a later probe can clear an earlier one.</summary>
+		private static string GapSpanJson(CollisionMesh m)
+		{
+			float[] spans = m.GapSpans;
+			if (spans == null || spans.Length < 4)
+				return "[]";
+			var c = CultureInfo.InvariantCulture;
+			var sb = new StringBuilder();
+			sb.Append('[');
+			for (int i = 0; i + 3 < spans.Length; i += 4)
+			{
+				if (i > 0)
+					sb.Append(',');
+				sb.Append('[');
+				sb.Append(spans[i].ToString("0.##", c)).Append(',');
+				sb.Append(spans[i + 1].ToString("0.##", c)).Append(',');
+				sb.Append(spans[i + 2].ToString("0.##", c)).Append(',');
+				sb.Append(spans[i + 3].ToString("0.##", c));
+				sb.Append(']');
+			}
+			sb.Append(']');
+			return sb.ToString();
+		}
+
 		private static void WriteMesh(string tag)
 		{
 			EngineSession s = EngineDriver.Session;
@@ -904,7 +929,8 @@ namespace MeleeTerraria.Common.Debug
 				return;
 			Line("{\"ev\":\"mesh\",\"f\":" + Main.GameUpdateCount + ",\"tag\":\"" + Esc(tag) + "\",\"lines\":" + m.LineCount + ",\"floors\":" + m.Floors +
 			     ",\"platforms\":" + m.Platforms + ",\"ceilings\":" + m.Ceilings + ",\"rwalls\":" + m.RightWalls + ",\"lwalls\":" + m.LeftWalls +
-			     ",\"slopes\":" + m.Slopes + ",\"ledges\":" + m.Ledges + ",\"loads\":" + s.CollisionLoads + ",\"skipped\":" + s.SkippedReloads + "}");
+			     ",\"slopes\":" + m.Slopes + ",\"ledges\":" + m.Ledges + ",\"loads\":" + s.CollisionLoads + ",\"skipped\":" + s.SkippedReloads +
+			     ",\"gap_spans\":" + GapSpanJson(m) + "}");
 		}
 
 		// ------------------------------------------------------------------ output + json helpers

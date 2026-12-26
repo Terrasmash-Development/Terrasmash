@@ -25,6 +25,18 @@ namespace MeleeTerraria.Common.Input
 	}
 
 	/// <summary>
+	/// The letters printed on a controller's face buttons (PadFaces). Unknown: the controller did not say, and it follows the Controller
+	/// layout exactly as before. Here because every suite compiles this file.
+	/// </summary>
+	public enum FaceLabels : byte
+	{
+		Unknown = 0,
+		Xbox,
+		Nintendo,
+		GameCube,
+	}
+
+	/// <summary>
 	/// One read of one controller, with NO dead zone applied by anybody (docs/HUD_CONTROLS.md 2.4-2.5): sticks in
 	/// -1..1 with +Y UP, triggers in 0..1. Both routes produce exactly this:
 	///  - XInput (XInputGetState): the s16 axis / 32767, clamped to -1..1 (only -32768 needs the clamp); XInput's Y is
@@ -43,13 +55,26 @@ namespace MeleeTerraria.Common.Input
 
 		/// <summary>Analog triggers, 0..1.</summary>
 		public float LeftTrigger, RightTrigger;
+		// Raw GameCube units encoded as fractions of the engine's divisors.
+		internal bool GameCubeStickUnits { get; set; }
+		internal bool GameCubeTriggerUnits { get; set; }
+		internal bool HasTriggerSwitches { get; set; }
+		internal bool LeftTriggerSwitch { get; set; }
+		internal bool RightTriggerSwitch { get; set; }
+		internal bool ActionMapped { get; set; }
 
 		public GamepadButtons Buttons;
+
+		/// <summary>
+		/// The controller's printed letters (MeleeGamepads sets it from the controller's identity; Unknown otherwise). The buttons above
+		/// are always by POSITION by then (PadFaces.ToPositional), whatever the controller delivered.
+		/// </summary>
+		public FaceLabels Labels;
 
 		public bool Held(GamepadButtons b) => (Buttons & b) != 0;
 
 		/// <summary>True when nothing is pressed and every axis is exactly at rest.</summary>
-		public bool IsNeutral => Buttons == GamepadButtons.None && LeftX == 0f && LeftY == 0f && RightX == 0f
+		public bool IsNeutral => Buttons == GamepadButtons.None && !LeftTriggerSwitch && !RightTriggerSwitch && LeftX == 0f && LeftY == 0f && RightX == 0f
 		                         && RightY == 0f && LeftTrigger == 0f && RightTrigger == 0f;
 
 		/// <summary>XINPUT_GAMEPAD fields -> a sample. No dead zone (XInputGetState applies none either).</summary>

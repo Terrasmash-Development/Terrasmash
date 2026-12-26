@@ -6,6 +6,7 @@ using MonoMod.RuntimeDetour;
 using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader;
+using MeleeTerraria.Common.Configs;
 using MeleeTerraria.Common.Engine;
 using MeleeTerraria.Common.Input;
 using MeleeTerraria.Common.Physics;
@@ -150,7 +151,7 @@ namespace MeleeTerraria.Common.Combat
 			HitBridgePlayer.PrepareNativeTongue(local);
 			bool engineReady = session?.Mesh != null && (HitBridge.Owns(local) || HitBridge.OwnsCompanions(local));
 			// U01: the Wall of Flesh bridge (PrepareWorldStep) needs the registry's identities, so a living Wall turns it on too.
-			bool flag = HitBridgeConfig.Instance?.ExperimentalExtraFighterTargeting == true || WallOfFleshFight();
+			bool flag = ExperimentalConfig.Instance?.ExperimentalExtraFighterTargeting == true || WallOfFleshFight();
 			bool enabled = GateOpen(LocalParticipantConsumers.Ready, Main.gameMenu, Main.netMode, engineReady, flag);
 			LocalParticipantRegistry.Begin(session, session?.Spawns ?? 0, enabled);
 			if (!enabled) return;

@@ -179,6 +179,30 @@ namespace MeleeTerraria.Common.Combat
 		public static Swallower? SwallowerOf(uint catchKind)
 			=> (catchKind & CatchKindKirby) != 0 ? Swallower.Kirby : (catchKind & CatchKindYoshi) != 0 ? Swallower.Yoshi : null;
 
+		/// <summary>
+		/// The host's stand-in for "not standing on a floor". Melee's own test is the floor contact; a Terraria flyer
+		/// (<c>noTileCollide</c>, the enchanted sword's AI) is in the air even on a frame whose vertical speed is 0.
+		/// </summary>
+		public static bool NpcAirborne(float velY, bool noTileCollide)
+			=> noTileCollide || velY != 0f;
+
+		/// <summary>
+		/// Whether this catch capsule may take the enemy. Kirby inhale: either the grounded bit or the aerial bit is enough.
+		/// Melee's SpecialNLoop outer wind (the reach in front of the mouth; subaction hitbox 0, Hit Grounded on, Hit Aerial off)
+		/// would otherwise skip every flyer, because the host used to require the aerial bit whenever <see cref="NpcAirborne"/>
+		/// was true. A standing enemy still overlaps that same wind. Yoshi's egg keeps Melee's split. A capsule with neither bit hits nobody.
+		/// The bits are the bridge's (HbGrounded, HbAerial); this method does not name them so the private tests can pass the values.
+		/// </summary>
+		public static bool CatchCapsuleHits(Swallower who, uint hitFlags, bool npcAirborne, uint groundedBit, uint aerialBit)
+		{
+			if ((hitFlags & (groundedBit | aerialBit)) == 0)
+				return false;
+			if (who == Swallower.Kirby)
+				return true;
+			uint need = npcAirborne ? aerialBit : groundedBit;
+			return (hitFlags & need) != 0;
+		}
+
 		/// <summary>Where a swallow stands, read from the phantom's motion after a step (task report section 3, harness SwallowSeamTest).</summary>
 		public enum Stage : byte { Inside, Swallowed, Spat, Egg, Out }
 

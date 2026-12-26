@@ -185,10 +185,30 @@ static class Program
 	};
 	static readonly float[] UiScales = { 0.75f, 1f, 1.25f, 1.5f, 2f };
 	static readonly ViewportAspect[] Aspects = { ViewportAspect.Widescreen16x9, ViewportAspect.Standard4x3 };
-	const float HalfHeight = 24.27234f;   // the Melee HUD camera's half height (HudLayout default)
+	const float HalfHeight = 24f;   // a made-up HUD camera half height, near the converted one
 
 	static ViewportContract Make(int w, int h, ViewportAspect a, float ui, double zoom, double sx, double sy, double subX, double subY, int ox = 100000, int oy = 50000, bool active = true, bool anchored = true)
 		=> new(7, 3, 120, ox, oy, w, h, w, h, ViewportMath.ContentRect(w, h, a), a, ui, active, true, zoom, sx, sy, subX, subY, false, anchored);
+
+	static void TerrarianFrames()
+	{
+		foreach (int width in new[] { 960, 1280, 1920 })
+		{
+			var input = new CameraRig.Inputs { ScreenWidth = width, ScreenHeight = 720,
+				View = new CameraRig.Viewport(0, 0, width, 720), MinZoom = 1 };
+			var start = new CameraFrame { Active = true, Zoom = 3 };
+			var group = new TerrarianFraming();
+			group.Add(100, 200, 20, 42, true);
+			group.Add(770, 180, 48, 64);
+			group.Add(double.NaN, 300, 20, 40);
+			var frame = group.Fit(start, input);
+			T.Check(frame.CenterX == 459 && frame.Zoom >= 1 && frame.Zoom < 3, "Terrarian shared framing");
+			T.Check((frame.CenterX - 100) * frame.Zoom < width / 2 && (818 - frame.CenterX) * frame.Zoom < width / 2, "both visible");
+			group.Add(6000, 200, 24, 48);
+			frame = group.Fit(start, input);
+			T.Check(frame.Zoom == 1 && frame.CenterX - 110 < width / 2, "P1 reachable on overflow");
+		}
+	}
 
 	static int Main(string[] args)
 	{
@@ -200,6 +220,7 @@ static class Program
 			: mode == "control-r3" ? "CONTROL R3: the round-2 rules, before review R1's fixes (must fail)"
 			: mode == "control-r4" ? "CONTROL R4: the round-3 rules, before review R2's fix (must fail)"
 			: mode == "control-r5" ? "CONTROL R5: a KO'd fighter stays a camera subject, before camera-dead-focus (must fail)" : "the real rules");
+		TerrarianFrames();
 		ContentRects();
 		AutoFourThree();
 		BarsAndVisible();
@@ -488,6 +509,8 @@ static class Program
 	static void Menus()
 	{
 		T.Section("row 24: CSS / stage select / results");
+		if (!MeleeTerraria.Common.Configs.TestData.Real)
+			Console.WriteLine("TEST SKIP needs converted data: row 24, the picture's units and Melee's layout fitting the 4:3 view");
 		foreach (var (w, h) in Matrix)
 			foreach (var cfg in Aspects)
 			{
@@ -503,6 +526,8 @@ static class Program
 				if (!fourThreeMode)
 					T.Check(pic.X == v.X && pic.Y == v.Y && pic.W == v.Width && pic.H == v.Height, $"{w}x{h} 16:9: the picture is the view itself (unchanged)");
 				// a CSS unit lands on the same pixel of the screen and of the picture (one scale: the height)
+				// the two checks below read the screen layout from the converted files
+				if (!MeleeTerraria.Common.Configs.TestData.Real) continue;
 				float scalePic = pic.H / (2f * CssGeometry.HalfHeight);
 				foreach (float ux in new[] { -35f, -12.5f, 0f, 20f, 35f })
 				{
@@ -734,19 +759,19 @@ static class Program
 
 		foreach (int humans in new[] { 0, 1, 2, 4 })
 		{
-			bool held = TerrasmashModes.UpdateSharedHold(false, true, TerrasmashMode.Terrasmash, false, true, false, humans);
+			bool sharedHeld = TerrasmashModes.UpdateSharedHold(false, true, TerrasmashMode.Terrasmash, false, true, false, humans);
 			bool kept = TerrasmashModes.UpdateSharedHold(true, true, TerrasmashMode.Terrasmash, false, false, false, humans);
 			bool anchored = TerrasmashModes.UpdateSharedHold(true, true, TerrasmashMode.Terrasmash, true, true, true, humans);
 			bool meleeOff = TerrasmashModes.UpdateSharedHold(true, false, TerrasmashMode.Terrasmash, false, true, true, humans);
 			bool stock = TerrasmashModes.UpdateSharedHold(true, true, TerrasmashMode.Stock, false, true, true, humans);
-			T.Check(held && kept && !anchored && !meleeOff && !stock, $"humans {humans}: the shared hold ignores the count");
-			bool crop = TerrasmashModes.SharedWidescreen(TerrasmashMode.Terrasmash, false, held);
+			T.Check(sharedHeld && kept && !anchored && !meleeOff && !stock, $"humans {humans}: the shared hold ignores the count");
+			bool crop = TerrasmashModes.SharedWidescreen(TerrasmashMode.Terrasmash, false, sharedHeld);
 			ViewportAspect played = ViewportMath.AspectFor(3440, 1440, ViewportAspect.Widescreen16x9, ViewportMath.ForcesWidescreen(TerrasmashMode.Terrasmash), crop);
 			PixelRect content = ViewportMath.ContentRect(3440, 1440, played);
 			bool active = humans != 0;
 			var c = new ViewportContract(1, 1, 1, 0, 0, 3440, 1440, 3440, 1440, content, played, 1f, active, true, 1, 0, 0, 0, 0, cropToContent: crop);
 			bool paint = ViewportMath.BarsWanted(true, c.Bars, c.Active, c.BackBufferWidth, c.BackBufferHeight, false, false, crop, c.CropToContent, 3440, 1440, content);
-			T.Check(held && crop && played == ViewportAspect.Widescreen16x9 && paint && c.Bars && c.Visible.X == 440 && c.Visible.Width == 2560,
+			T.Check(sharedHeld && crop && played == ViewportAspect.Widescreen16x9 && paint && c.Bars && c.Visible.X == 440 && c.Visible.Width == 2560,
 				$"humans {humans} active {active}: the crop ignores the count and an inactive frame still has bars");
 		}
 

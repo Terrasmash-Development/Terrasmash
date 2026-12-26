@@ -10,7 +10,7 @@ namespace MeleeTerraria.Common.Terrasmash
 
         internal static void Sync(EngineSession session)
         {
-            bool on = TerrasmashSystem.Mode == TerrasmashMode.Terrasmash && CheatsConfig.Get?.InfiniteAirJumps == true;
+            bool on = TerrasmashModes.TerrasmashOnlyAllowed(TerrasmashSystem.Mode) && CheatsConfig.Get?.InfiniteAirJumps == true;   // Terrasmash only (user rule 2026-10-22)
             if (!AirJumpsNative.TryBind())
             {
                 if (on && !_warned && MeleeCore.IsLoaded)

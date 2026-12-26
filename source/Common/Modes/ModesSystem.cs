@@ -174,13 +174,17 @@ namespace MeleeTerraria.Common.Modes
 	/// Key G, the Fast anchor key, the controller's Select, and what the host does with the engine's verdicts. They do nothing
 	/// in a menu, on the character or stage select, on results, or while a question is open, or while Terraria owns the player
 	/// (death, mount, rope, bed, hook), and Select never goes into the Melee pad (Back is unmapped). G and a Select tap follow
-	/// Main menu button behavior (the default asks first, R13, Terrasmash.AnchorFlowSystem). The Fast anchor key and holding
-	/// Select place or remove at once. One frame toggles once. A KO is the engine's; the host only reacts to what mtb_read_slot_match says.
+	/// Main menu button behavior (the default opens the Terrasmash pause menu, Terrasmash.PauseMenuSystem; Main menu asks first,
+	/// R13, Terrasmash.AnchorFlowSystem). The Fast anchor key and holding Select place or remove at once. One frame toggles once.
+	/// With Pause menu, a Select tap on the controller of a local human P2-P4 opens the pause menu for that port (only that
+	/// controller drives it). A KO is the engine's; the host only reacts to what mtb_read_slot_match says.
 	/// </summary>
 	public class ModesPlayer : ModPlayer
 	{
 		private bool _gWasDown, _fastWasDown, _fallbackLogged, _removedLogged, _fastFallbackLogged, _fastRemovedLogged, _koSaid, _matchOverPending, _pendingSaid;
 		private Terrasmash.SelectHold _selectHold;
+		/// <summary>The Select of the local humans P2-P4, by engine slot (pause-menu: a tap opens the pause menu for that port).</summary>
+		private readonly Terrasmash.SelectHold[] _otherSelect = new Terrasmash.SelectHold[4];
 
 		public override void ProcessTriggers(TriggersSet triggersSet)
 		{
@@ -192,7 +196,9 @@ namespace MeleeTerraria.Common.Modes
 			Terrasmash.SelectEdge select = ReadSelect();
 			var option = ControlsConfig.Get?.MainMenuButton ?? MainMenuButtonDefaults.Default;
 			Terrasmash.AnchorDecision decision = Terrasmash.AnchorChord.Resolve(option, g, dedicated, select);
-			if (!decision.Fast && !decision.Menu)
+			int otherPort = -1, otherPad = -1;
+			bool otherTap = ReadOtherSelects(option == MainMenuButtonBehavior.PauseMenu, ref otherPort, ref otherPad);
+			if (!decision.Fast && !decision.Menu && !decision.Pause && !otherTap)
 				return;
 			var mp = Player.GetModPlayer<MeleePlayer>();
 			if (Terrasmash.AnchorFlowSystem.BlocksAnchorButton() || mp.HostOwnsMovement || !mp.MeleeModeActive || !EngineConfig.Enabled)
@@ -207,7 +213,65 @@ namespace MeleeTerraria.Common.Modes
 			{
 				Act(feet, forceFast: false, ref toggled);
 			}
-			Terrasmash.AnchorChord.Apply(decision, Fast, Menu);
+			void Pause()
+			{
+				// G is the keyboard's (P1); a Select tap is P1's controller. When the pause menu cannot open (not single player, Ready /
+				// GO), the button keeps Main menu's old answer (which places or removes at once when the screens cannot open either).
+				int pad = select == Terrasmash.SelectEdge.Tap ? LocalPad() : -1;
+				if (!Terrasmash.PauseMenuSystem.Open(0, pad, keyboard: true, g ? "key G" : "Select tap"))
+					Act(feet, forceFast: false, ref toggled);
+			}
+			Terrasmash.AnchorChord.Apply(decision, Fast, Menu, Pause);
+			if (otherTap && !decision.Pause && !Terrasmash.PauseMenuSystem.Busy)
+				Terrasmash.PauseMenuSystem.Open(otherPort, otherPad, keyboard: false, $"P{otherPort + 1} Select tap");
+		}
+
+		/// <summary>The pause menu's "Fast anchor": the Fast anchor key's path (place at the feet, or remove the anchor placed).</summary>
+		internal static void FastAnchorFromPauseMenu(Player p)
+		{
+			if (p == null || !p.active || p.dead)
+				return;
+			var self = p.GetModPlayer<ModesPlayer>();
+			Vector2 feet = new(p.position.X + p.width * 0.5f, p.position.Y + p.height);
+			bool toggled = false;
+			self.Act(feet, forceFast: true, ref toggled);
+		}
+
+		/// <summary>The local fighter's controller (port 0), -1 for keyboard only.</summary>
+		private static int LocalPad() => MeleeMatchSetup.ResolveLocalPad(MeleeMatchSetup.Current, MeleeControls.PreferredControllerIndex);
+
+		/// <summary>
+		/// pause-menu: a Select tap on the controller of a local human P2-P4 (the controller LocalPads reads for that engine slot; never
+		/// P1's). Holding it does nothing (the anchor hold stays P1's). <paramref name="pauseMenu"/> false (another option): nothing,
+		/// as before (another port's Select is a second player's). Edges update every frame, so a held button cannot leak in later.
+		/// </summary>
+		private bool ReadOtherSelects(bool pauseMenu, ref int port, ref int pad)
+		{
+			Engine.EngineSession s = Engine.EngineDriver.Session;
+			bool usable = pauseMenu && s != null && Main.hasFocus && !Main.drawingPlayerChat && !Main.editSign && !Main.editChest && !Main.blockInput;
+			int local = usable ? LocalPad() : -1;
+			bool tapped = false;
+			for (int slot = 1; slot < _otherSelect.Length; slot++)
+			{
+				if (!usable)
+				{
+					_otherSelect[slot].Cancel();
+					continue;
+				}
+				int k = s.IsHuman(slot) ? Engine.LocalPads.ControllerOfSlot(slot) : -1;
+				bool down = k >= 0 && k != local && MeleeGamepads.IsConnected(k) && MeleeGamepads.Get(k).Held(GamepadButtons.Back);
+				if (_otherSelect[slot].Step(down) == Terrasmash.SelectEdge.Tap && !tapped)
+				{
+					int p = Engine.CpuDummies.PortOfSlot(slot);
+					if (p > 0)
+					{
+						tapped = true;
+						port = p;
+						pad = k;
+					}
+				}
+			}
+			return tapped;
 		}
 
 		/// <summary>The same path as key G. A second place/remove in this frame is dropped (G and the dedicated key together toggle once).</summary>
@@ -218,6 +282,7 @@ namespace MeleeTerraria.Common.Modes
 				return;
 			if (toggled)
 				return;
+			// G, Insert, Select held and the pause menu's Fast anchor share this call. The creation stays on these feet.
 			bool on = MeleeModes.ToggleAnchor(feet);
 			toggled = true;
 			string select = AnchorSelectName();
@@ -383,7 +448,7 @@ namespace MeleeTerraria.Common.Modes
 				{
 					// An arena match is over: the last stock gone (Smash), or Melee's STAMINA on the anchor KO'd (one life:
 					// HP at 0 or a blast zone). Play-test round M2/M3: the match ends (Common/Terrasmash MatchOver: back to
-					// the spawn point, Final Destination and the anchor go, TERRASMASH! again). Never Terraria's death:
+					// the spawn point, Final Destination and the anchor go, Terrasmash again). Never Terraria's death:
 					// KillMe drops coins / items and deletes a hardcore character.
 					// agent:fable-p2 (local multiplayer): with another local human still in, Melee's FFA goes on without the
 					// eliminated player; CpuDummySystem's referee ends it when one fighter is left.
@@ -395,7 +460,7 @@ namespace MeleeTerraria.Common.Modes
 				else if (MeleeModes.Slot0.FlagsB2 != 0)
 				{
 					// Stamina at 0: the engine's collapse; no refill, no respawn, no select panel (section 3).
-					// TERRASMASH! (Common/Terrasmash) answers this KO with its own instant respawn and its own notice.
+					// Terrasmash (Common/Terrasmash) answers this KO with its own instant respawn and its own notice.
 					if (!Terrasmash.TerrasmashSystem.HandlesStaminaKO)
 						Mod.Logger.Info("[modes] KO: out of HP (stamina). Press G or " + AnchorSelectName() + " for an arena match.");
 				}

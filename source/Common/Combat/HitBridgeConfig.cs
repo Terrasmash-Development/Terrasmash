@@ -43,14 +43,9 @@ namespace MeleeTerraria.Common.Combat
 		[DefaultValue(false)]
 		public bool BlastZonesKONormalEnemies;
 
-		/// <summary>
-		/// Client-side request flag, off by default. When it is on, and only in single-player while the engine owns the
-		/// local fighter, supported vanilla selectors can target local human ports 2-4. Wall of Flesh is not supported.
-		/// This flag does not swap or rewrite the real player and deliberately cannot enable the rejected real-Player swap.
-		/// U04: General (it was the page "Experimental Extra Fighter Targeting", ExtraFighterTargetConfig).
-		/// </summary>
-		[DefaultValue(false)]
-		public bool ExperimentalExtraFighterTargeting;
+		// ExperimentalExtraFighterTargeting and TerrasmashCpuEnemies live on the Experimental page now (ExperimentalConfig, "3. Experimental").
+		// Their saved values come from this page's file (and, for the first one, from the retired ExtraFighterTargetConfig page): see
+		// AfterLoad and MovedToExperimentalKeys.
 
 		// ------------------------------------------------------------ Melee -> Terraria
 
@@ -135,8 +130,9 @@ namespace MeleeTerraria.Common.Combat
 		/// Bowser's Koopa Klaw) catches a Terraria enemy up to giant Bowser's size (never a boss, a miniboss or a worm segment):
 		/// the enemy freezes in the hold, pummels damage it, Melee's own timer lets it go, the stick throws it with the throw's own
 		/// knockback. Needs a melee_core.dll with the grab seam (MTB v2.44); older DLLs ignore this option. CPU fighters never grab enemies.
-		/// A new key (never installed before the integration): no migration, not in <see cref="HitBridgeAdvancedConfig.MovedKeys"/>.
+		/// A new key (never installed before the integration): no migration, not in the moved keys.
 		/// </summary>
+		[Header("FighterMechanics")]
 		[DefaultValue(true)]
 		public bool EnableNpcGrabs = true;
 
@@ -192,95 +188,6 @@ namespace MeleeTerraria.Common.Combat
 		[DefaultValue(true)]
 		public bool EnableDkBury = true;
 
-		// ------------------------------------------------------------ Expert and Master
-
-		// N02 proposal: outgoing HP normalization already compensates scaled enemy life.
-		[Header("ExpertMaster")]
-		[DefaultValue(1f), Range(0f, 5f), Increment(0.05f)]
-		public float ExpertOutgoingDamageScale = 1f;
-
-		[DefaultValue(1f), Range(0f, 5f), Increment(0.05f)]
-		public float MasterOutgoingDamageScale = 1f;
-
-		[DefaultValue(0.75f), Range(0f, 2f), Increment(0.05f)]
-		public float ExpertIncomingDamageScale = 0.75f;
-
-		[DefaultValue(0.6f), Range(0f, 2f), Increment(0.05f)]
-		public float MasterIncomingDamageScale = 0.6f;
-
-		// Journey interpolates the same tuning points; Master must win over Expert in ordinary worlds.
-		public float OutgoingDifficultyScale() => DifficultyScale(ExpertOutgoingDamageScale, MasterOutgoingDamageScale);
-		private static float DifficultyScale(float expert, float master)
-		{
-			expert = float.IsFinite(expert) && expert >= 0f ? expert : 1f;
-			master = float.IsFinite(master) && master >= 0f ? master : 1f;
-			if (Terraria.Main.GameModeInfo.IsJourneyMode)
-			{
-				float strength = CreativePowerManager.Instance.GetPower<CreativePowers.DifficultySliderPower>().StrengthMultiplierToGiveNPCs;
-				if (!float.IsFinite(strength) || strength <= 1f) return 1f;
-				if (strength < 2f) return 1f + (expert - 1f) * (strength - 1f);
-				if (strength < 3f) return expert + (master - expert) * (strength - 2f);
-				return master;
-			}
-			return Terraria.Main.masterMode ? master : Terraria.Main.expertMode ? expert : 1f;
-		}
-
-		// ------------------------------------------------------------ Terraria -> Melee: the reactions of the fighter
-
-		/// <summary>Three incoming reactions: small non-explosive projectiles have none, ordinary enemies use Falco laser knockback,
-		/// bosses/minibosses and strong projectiles keep normal knockback. Off restores the pre-T10 reaction.</summary>
-		[Header("ProjectileFlinch")]
-		[DefaultValue(true)]
-		public bool EnableProjectileFlinchless = true;
-
-		/// <summary>
-		/// On (default). While an arena anchor is placed and the live match is Smash (stock, not stamina),
-		/// ordinary enemy hits use full Melee knockback (strong launches at high percent). Off: ordinary
-		/// enemies keep their configured reaction with or without the anchor. Bosses, minibosses
-		/// and projectiles keep their choices. A saved EnableKnockbackWhenSmashMode is not copied (g75b).
-		/// </summary>
-		[DefaultValue(true)]
-		public bool FullMeleeKnockbackWithAnchor = true;
-
-		[DefaultValue(IncomingKnockbackChoice.Legacy)]
-		public IncomingKnockbackChoice NormalEnemyKnockback = IncomingKnockbackChoice.Legacy;
-
-		[DefaultValue(IncomingKnockbackChoice.Legacy)]
-		public IncomingKnockbackChoice BossKnockbackReaction = IncomingKnockbackChoice.Legacy;
-
-		[DefaultValue(IncomingKnockbackChoice.Legacy)]
-		public IncomingKnockbackChoice MinibossKnockback = IncomingKnockbackChoice.Legacy;
-
-		[DefaultValue(IncomingKnockbackChoice.Legacy)]
-		public IncomingKnockbackChoice ProjectileKnockback = IncomingKnockbackChoice.Legacy;
-
-		/// <summary>
-		/// R10 (g11). On (default): damage from ANY Terraria source (spikes, thorny bushes, traps, lava, tiles, enemies, projectiles, modded
-		/// sources that reach the fighter as a hit) starts the SAME recovery window as an enemy hit, one shared timer, never stacked.
-		/// Off: only enemy contacts and projectiles do (the original rule). CPU fighters keep the original rule either way. The length of
-		/// that window is <see cref="HitBridgeAdvancedConfig.NpcHitInvulnerabilityFrames"/> ("Advanced - Hit Bridge").
-		/// </summary>
-		[DefaultValue(true)]
-		public bool AnyTerrariaDamageGrantsInvulnerability = true;
-
-		/// <summary>
-		/// R19 (g11). On (default): while your fighter's shield is up (its start, Guard, hit-stunned shield), nothing from Terraria reaches
-		/// it: enemies, projectiles (vanilla and modded), traps, spikes, lava. It is not an immortality: once the shield is released
-		/// (GuardOff), broken or gone, hits land as usual. Off: only the engine's own shield rule applies.
-		/// native-v249 (row 18, MTB v2.49): an enemy's contact or a projectile so blocked costs the shield Melee's shield damage and shieldstun,
-		/// once, then 1 s in which no Terraria hit counts (HitBridge.OfferTo, HitTickBrain.ShieldWindowFrames); spikes and lava cost nothing.
-		/// </summary>
-		[DefaultValue(true)]
-		public bool ShieldBlocksTerrariaDamage = true;
-
-		/// <summary>
-		/// R20 (g11). On (default): a boss or miniboss too fast for its wind-up to be read (a dashing one) hurts on contact at once, and one
-		/// that crosses the fighter between two ticks still counts as touching it. Ordinary enemies are never affected. Off: every
-		/// enemy runs the full wind-up first.
-		/// </summary>
-		[DefaultValue(true)]
-		public bool FastEnemiesHurtOnContact = true;
-
 		/// <summary>
 		/// R18 (task d2d-reflect). On (default): Melee's reflectors send Terraria projectiles back as Melee does (Fox's and Falco's
 		/// down-B, Mario's cape, Dr. Mario's sheet, Zelda's Nayru's Love, Mewtwo's Confusion, Ness's bat, every fighter's powershield):
@@ -306,6 +213,72 @@ namespace MeleeTerraria.Common.Combat
 		/// </summary>
 		[DefaultValue(true)]
 		public bool EnableCounters = true;
+
+		// Journey interpolates the same tuning points; Master must win over Expert in ordinary worlds.
+		public float OutgoingDifficultyScale() => DifficultyScale(ExpertOutgoingDamageScale, MasterOutgoingDamageScale);
+		private static float DifficultyScale(float expert, float master)
+		{
+			expert = float.IsFinite(expert) && expert >= 0f ? expert : 1f;
+			master = float.IsFinite(master) && master >= 0f ? master : 1f;
+			if (Terraria.Main.GameModeInfo.IsJourneyMode)
+			{
+				float strength = CreativePowerManager.Instance.GetPower<CreativePowers.DifficultySliderPower>().StrengthMultiplierToGiveNPCs;
+				if (!float.IsFinite(strength) || strength <= 1f) return 1f;
+				if (strength < 2f) return 1f + (expert - 1f) * (strength - 1f);
+				if (strength < 3f) return expert + (master - expert) * (strength - 2f);
+				return master;
+			}
+			return Terraria.Main.masterMode ? master : Terraria.Main.expertMode ? expert : 1f;
+		}
+
+		// ------------------------------------------------------------ Terraria -> Melee: what hurts the fighter, and how
+
+		/// <summary>
+		/// On (default). While an arena anchor is placed and the live match is Smash (stock, not stamina),
+		/// ordinary enemy hits use full Melee knockback (strong launches at high percent). Off: ordinary
+		/// enemies keep their configured reaction with or without the anchor. Bosses, minibosses
+		/// and projectiles keep their choices. A saved EnableKnockbackWhenSmashMode is not copied (g75b).
+		/// </summary>
+		[Header("IncomingHits")]
+		[DefaultValue(true)]
+		public bool FullMeleeKnockbackWithAnchor = true;
+
+		/// <summary>
+		/// R10 (g11). On (default): damage from ANY Terraria source (spikes, thorny bushes, traps, lava, tiles, enemies, projectiles, modded
+		/// sources that reach the fighter as a hit) starts the SAME recovery window as an enemy hit, one shared timer, never stacked.
+		/// Off: only enemy contacts and projectiles do (the original rule). CPU fighters keep the original rule either way. The length of
+		/// that window is <see cref="NpcHitInvulnerabilityFrames"/> (below).
+		/// </summary>
+		[DefaultValue(true)]
+		public bool AnyTerrariaDamageGrantsInvulnerability = true;
+
+		/// <summary>
+		/// Recovery after an applied Terraria hit; does not change Melee combat. The user approved 120 (2 s) after an enemy hit. With
+		/// <see cref="AnyTerrariaDamageGrantsInvulnerability"/> the same single timer follows ANY Terraria damage to a human fighter.
+		/// Moved here from the Advanced page (hitbridge-options, layout 2): a rule of play the player sees.
+		/// </summary>
+		[DefaultValue(120)]
+		[Range(0, 600)]
+		public int NpcHitInvulnerabilityFrames = 120;
+
+		/// <summary>
+		/// R19 (g11). On (default): while your fighter's shield is up (its start, Guard, hit-stunned shield), nothing from Terraria reaches
+		/// it: enemies, projectiles (vanilla and modded), traps, spikes, lava. It is not an immortality: once the shield is released
+		/// (GuardOff), broken or gone, hits land as usual. Off: only the engine's own shield rule applies.
+		/// native-v249 (row 18, MTB v2.49): an enemy's contact or a projectile so blocked costs the shield Melee's shield damage and shieldstun,
+		/// once, then 1 s in which no Terraria hit counts (HitBridge.OfferTo, HitTickBrain.ShieldWindowFrames); spikes and lava cost nothing.
+		/// </summary>
+		[DefaultValue(true)]
+		public bool ShieldBlocksTerrariaDamage = true;
+
+		/// <summary>
+		/// On by default: lava is Melee's Brinstar acid (docs/LAVA_BRINSTAR.md): 14 % fire damage straight up (angle 90,
+		/// growth 35, base 110), through the shield, not while intangible, and again only after 30 frames in it. Terraria's
+		/// lava damage and On Fire! never apply either way. Off: lava does nothing to the fighter. Moved here from the Advanced page (layout 2).
+		/// </summary>
+		[DefaultValue(true)]
+		public bool LavaAsHit = true;
+
 
 		// ------------------------------------------------------------ Methods the bridge calls
 
@@ -348,7 +321,34 @@ namespace MeleeTerraria.Common.Combat
 #pragma warning disable CS0414   // written by AfterLoad and saved by Newtonsoft.Json; nothing else reads it
 		[JsonProperty(ConfigLegacyImport.LayoutKey, DefaultValueHandling = DefaultValueHandling.Include)]
 		private int _layout;
+
+		/// <summary>hitbridge-options: the stamp both Hit Bridge pages save once they have taken the options that changed page.</summary>
+		public const string OptionsLayoutKey = "OptionsLayoutVersion";
+		public const int OptionsLayout = 1;
+
+#pragma warning disable CS0414   // written by AfterLoad and saved by Newtonsoft.Json; nothing else reads it
+		[JsonProperty(OptionsLayoutKey, DefaultValueHandling = DefaultValueHandling.Include)]
+		private int _optionsLayout;
 #pragma warning restore CS0414
+
+		/// <summary>The options that used to be on the Advanced page and are here now, with their defaults (ConfigLegacyImport).</summary>
+		public static readonly (string Key, object Default)[] MovedFromAdvanced = { (nameof(NpcHitInvulnerabilityFrames), 120), (nameof(LavaAsHit), true) };
+
+		/// <summary>The keys of <see cref="MovedFromAdvanced"/>.</summary>
+		public static readonly string[] MovedFromAdvancedKeys = System.Array.ConvertAll(MovedFromAdvanced, m => m.Key);
+#pragma warning restore CS0414
+
+		/// <summary>
+		/// The two options that moved to the Experimental page (ExperimentalConfig). They are no longer members of this page: they stay
+		/// in this file's extension data until that page has saved them, and are written back unchanged when this page is saved.
+		/// </summary>
+		public static readonly string[] MovedToExperimentalKeys = { CpuEnemiesKey, ExtraFighterKey };
+
+		public const string CpuEnemiesKey = "TerrasmashCpuEnemies";
+		public const string ExtraFighterKey = "ExperimentalExtraFighterTargeting";
+
+		/// <summary>The retired page that held the extra fighter flag before U04 (its file is never written; tModLoader leaves it alone).</summary>
+		public const string RetiredExtraFighterPage = "ExtraFighterTargetConfig";
 
 		/// <summary>
 		/// Keys this build does not own: the technical options that moved to <see cref="HitBridgeAdvancedConfig"/> (until that
@@ -362,8 +362,9 @@ namespace MeleeTerraria.Common.Combat
 
 		/// <summary>
 		/// After every load of this page (Newtonsoft allows one such method per class): a saved Damage To Enemies above the maximum
-		/// is read as the maximum (U04), and the two options that came from other pages are taken from them (ConfigLegacyImport):
-		/// "Blast zones KO normal enemies" from Damage Modes, "Experimental extra fighter targeting" from its own old page.
+		/// is read as the maximum (U04), and "Blast zones KO normal enemies" is taken from Damage Modes (ConfigLegacyImport).
+		/// The extra fighter flag of the retired ExtraFighterTargetConfig page is no longer an option of this page, but the first
+		/// save of this page must not make it unreachable for the Experimental page: it is carried into this file's extension data.
 		/// g75b: a saved EnableKnockbackWhenSmashMode is dropped here and is not copied onto <see cref="FullMeleeKnockbackWithAnchor"/>.
 		/// </summary>
 		[OnDeserialized]
@@ -377,10 +378,20 @@ namespace MeleeTerraria.Common.Combat
 			ClampBossScale(ref FighterToBossDamageScale, "Damage To Bosses And Minibosses");
 			ClampBossScale(ref FighterToBossPartDamageScale, "Damage To Boss Parts");
 			ClampPillarToughness(ref LunarPillarToughness);
-			if (ConfigLegacyImport.Take(this, nameof(HitBridgeConfig),
-				("ModesConfig", new[] { nameof(BlastZonesKONormalEnemies) }),
-				("ExtraFighterTargetConfig", new[] { nameof(ExperimentalExtraFighterTargeting) })))
+			if (ConfigLegacyImport.Take(this, nameof(HitBridgeConfig), ("ModesConfig", new[] { nameof(BlastZonesKONormalEnemies) })))
+			{
 				_layout = ConfigLegacyImport.Layout;
+				// This page is saved by this layout only after it took its options once, and that save stamps LayoutKey: from then on the
+				// retired page is not read for the Experimental page any more (ExperimentalConfig.AfterLoad), so the flag has to be in this file.
+				ConfigLegacyImport.Carry(ref _otherKeys, nameof(HitBridgeConfig), RetiredExtraFighterPage, ExtraFighterKey);
+			}
+			// hitbridge-options: two options came back from the Advanced page. Its own stamp, so LayoutKey (read by AimConfig) is untouched.
+			// The General file may still hold a stale copy of them (Newtonsoft filled the fields from it before this method), so the
+			// value comes from Advanced, where it lived last, and not from the own file; once, until the stamp is saved. A key Advanced
+			// omits means "default" only in an Advanced file written while it owned the keys (no options stamp yet): see WrittenWhileOwning.
+			if (ConfigLegacyImport.TakeFromDonor(this, nameof(HitBridgeConfig), OptionsLayoutKey, OptionsLayout, nameof(HitBridgeAdvancedConfig),
+				ConfigLegacyImport.Layout, OptionsLayoutKey, MovedFromAdvanced))
+				_optionsLayout = OptionsLayout;
 			// The retired key defaulted to true. It is not a member, so it lands in _otherKeys; drop it. Do not copy it.
 			_otherKeys?.Remove("EnableKnockbackWhenSmashMode");
 		}
@@ -401,7 +412,7 @@ namespace MeleeTerraria.Common.Combat
 			ConfigLegacyImport.Say($"[config] HitBridgeConfig: Lunar Pillar Toughness is {was} in the saved file, outside 1 to {MaxDamageToEnemies}: it is read as {value} (the file keeps its number until the page is saved)");
 		}
 
-		// ------------------------------------------------------------ Accessors of the technical options (U04)
+		// ------------------------------------------------------------ Accessors of the technical options (U04, hitbridge-options)
 		// The values live in HitBridgeAdvancedConfig; these keep `cfg.X` in the bridge's code working. [JsonIgnore]: they are not
 		// options of this page (tModLoader neither lists nor saves them here).
 
@@ -421,17 +432,25 @@ namespace MeleeTerraria.Common.Combat
 		[JsonIgnore] public float CurveMaxPercent { get => Advanced.CurveMaxPercent; set => Advanced.CurveMaxPercent = value; }
 		[JsonIgnore] public float CurveTau { get => Advanced.CurveTau; set => Advanced.CurveTau = value; }
 		[JsonIgnore] public float CurveMinPercent { get => Advanced.CurveMinPercent; set => Advanced.CurveMinPercent = value; }
-		[JsonIgnore] public int NpcHitInvulnerabilityFrames { get => Advanced.NpcHitInvulnerabilityFrames; set => Advanced.NpcHitInvulnerabilityFrames = value; }
 		[JsonIgnore] public int IncomingAngle { get => Advanced.IncomingAngle; set => Advanced.IncomingAngle = value; }
 		[JsonIgnore] public int IncomingKnockbackGrowth { get => Advanced.IncomingKnockbackGrowth; set => Advanced.IncomingKnockbackGrowth = value; }
 		[JsonIgnore] public int IncomingBaseKnockback { get => Advanced.IncomingBaseKnockback; set => Advanced.IncomingBaseKnockback = value; }
 		[JsonIgnore] public int SpikeWindowFrames { get => Advanced.SpikeWindowFrames; set => Advanced.SpikeWindowFrames = value; }
-		[JsonIgnore] public bool LavaAsHit { get => Advanced.LavaAsHit; set => Advanced.LavaAsHit = value; }
 		[JsonIgnore] public float WeakProjectileMaxSize { get => Advanced.WeakProjectileMaxSize; set => Advanced.WeakProjectileMaxSize = value; }
 		[JsonIgnore] public List<int> WeakProjectileTypes { get => Advanced.WeakProjectileTypes; set => Advanced.WeakProjectileTypes = value; }
 		[JsonIgnore] public List<int> StrongProjectileTypes { get => Advanced.StrongProjectileTypes; set => Advanced.StrongProjectileTypes = value; }
 		[JsonIgnore] public List<int> LightIncomingNpcTypes { get => Advanced.LightIncomingNpcTypes; set => Advanced.LightIncomingNpcTypes = value; }
 		[JsonIgnore] public List<int> NormalIncomingNpcTypes { get => Advanced.NormalIncomingNpcTypes; set => Advanced.NormalIncomingNpcTypes = value; }
 		[JsonIgnore] public bool LogHits { get => Advanced.LogHits; set => Advanced.LogHits = value; }
+		[JsonIgnore] public float ExpertOutgoingDamageScale { get => Advanced.ExpertOutgoingDamageScale; set => Advanced.ExpertOutgoingDamageScale = value; }
+		[JsonIgnore] public float MasterOutgoingDamageScale { get => Advanced.MasterOutgoingDamageScale; set => Advanced.MasterOutgoingDamageScale = value; }
+		[JsonIgnore] public float ExpertIncomingDamageScale { get => Advanced.ExpertIncomingDamageScale; set => Advanced.ExpertIncomingDamageScale = value; }
+		[JsonIgnore] public float MasterIncomingDamageScale { get => Advanced.MasterIncomingDamageScale; set => Advanced.MasterIncomingDamageScale = value; }
+		[JsonIgnore] public bool EnableProjectileFlinchless { get => Advanced.EnableProjectileFlinchless; set => Advanced.EnableProjectileFlinchless = value; }
+		[JsonIgnore] public IncomingKnockbackChoice NormalEnemyKnockback { get => Advanced.NormalEnemyKnockback; set => Advanced.NormalEnemyKnockback = value; }
+		[JsonIgnore] public IncomingKnockbackChoice BossKnockbackReaction { get => Advanced.BossKnockbackReaction; set => Advanced.BossKnockbackReaction = value; }
+		[JsonIgnore] public IncomingKnockbackChoice MinibossKnockback { get => Advanced.MinibossKnockback; set => Advanced.MinibossKnockback = value; }
+		[JsonIgnore] public IncomingKnockbackChoice ProjectileKnockback { get => Advanced.ProjectileKnockback; set => Advanced.ProjectileKnockback = value; }
+		[JsonIgnore] public bool FastEnemiesHurtOnContact { get => Advanced.FastEnemiesHurtOnContact; set => Advanced.FastEnemiesHurtOnContact = value; }
 	}
 }

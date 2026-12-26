@@ -39,6 +39,27 @@ static class Program
   Check(Step(3,2), "fresh focused press after disconnect opens");
   g.Reset(); Step(0,0); Check(Step(4,4), "keyboard-only world first hotplug Start opens");
   g.Reset(); Step(1,0); Step(3,2,false,false); Check(!Step(3,2), "blocked UI cannot leak held Start"); Step(3,0); Check(Step(3,2), "blocked arrival can retry fresh Start");
+  JoinSeats();
+ }
+ // fix-1225-t (O16-H2): the same gate told who plays (each port's controller, and the controllers known to be a player's).
+ static void JoinSeats() {
+  bool Run(int[] before, int[] after, int players, bool startHeld, bool other=false) {
+   var g = new ControllerJoinGate();
+   bool S(int mask, int start, int[] seats, int who=0) => g.Step(mask, start, false, !control, true, seats, who);
+   S(before[1] >= 0 ? 3 : 1, 0, before); S(before[1] >= 0 ? 3 : 1, 0, before);
+   S(1, 0, new[] { 0, -1, -1, -1 });                         // the second controller is gone (or never was)
+   bool opened = S(3, startHeld ? 2 : 0, new[] { 0, -1, -1, -1 }, players);   // back: the ports see it one tick later
+   opened |= S(3, startHeld ? 2 : 0, after, players); opened |= S(3, 0, after, players);
+   return opened | S(3, other ? 3 : 2, after, players);
+  }
+  int[] none = { 0, -1, -1, -1 }, p2 = { 0, 1, -1, -1 };
+  Check(!Run(p2, p2, 0, false), "P2's controller back on its port: its Start pauses");
+  Check(!Run(p2, p2, 0, true), "P2's controller back with Start down: no select screen");
+  Check(!Run(p2, none, 2, false), "a controller whose slot waits for it is no new one, whatever the ports say");
+  Check(Run(none, p2, 0, false) || control, "a new controller that got a port by itself still opens CSS with Start");
+  Check(Run(none, none, 0, false) || control, "a new controller without a port opens CSS with Start");
+  Check(Run(p2, none, 0, false) || control, "another controller, not on the missing player's port, is a new one");
+  Check(!Run(none, p2, 0, false, true), "a player's Start in the same tick wins: the pause");
  }
  // ---- Round 2 (row 8): the two findings of the independent review. -------------------------------------------------------------
  // The gate as it was in f73ff0c, kept only as the negative control: with "control" the same sequences run on it and must fail.
@@ -55,7 +76,7 @@ static class Program
  }
  static (Func<int,int,bool,bool,bool,bool> Step, Action Reset) NewGate() {
   if (control) { var o = new LegacyGate(); return (o.Step, o.Reset); }
-  var n = new ControllerJoinGate(); return (n.Step, n.Reset);
+  var n = new ControllerJoinGate(); return ((connected, start, screenOpen, allowed, focused) => n.Step(connected, start, screenOpen, allowed, focused), n.Reset);
  }
  static readonly string[] Names = { "direct", "engineOn", "optionsOpen", "fancyUi", "screenOpen", "inputLocked", "hudVisible", "resultsActive", "flowBusy", "singlePlayer", "dead", "chatOpen", "editingSign", "editingChest", "inputBlocked", "inventoryOpen", "talkingToNpc", "npcChatShown" };
  static readonly string[] Typing = { "chatOpen", "editingSign", "editingChest", "inputBlocked" };

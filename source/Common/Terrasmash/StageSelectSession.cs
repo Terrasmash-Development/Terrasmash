@@ -5,6 +5,7 @@ using System.Text.Json;
 using MeleeTerraria.Common.Configs;
 using MeleeTerraria.Common.Input;
 using MeleeTerraria.Common.Modes;
+using MeleeTerraria.Common.UI.Prompts;
 
 namespace MeleeTerraria.Common.Terrasmash
 {
@@ -342,7 +343,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			{
 				string line = ControlsLine(Buttons, Stages.Length > 1, StageTimeOfDay.Offers(Mode));
 				const string unchanged = "B: BACK";
-				if (BackHint == unchanged)
+				if (BackHint == unchanged || PromptStyle.Device == PromptDevice.Keyboard)   // the spare back is a controller button
 					return line;
 				string clause = MenuButtonHints.Back(Buttons) + ": BACK";
 				int at = line.LastIndexOf(clause, StringComparison.Ordinal);
@@ -355,14 +356,16 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary><see cref="MenuButtonHints.Stage(in ButtonMap, bool, bool)"/> plus the time-of-day fragment (when offered) and <see cref="ZoomHint"/>.</summary>
 		private static string ControlsLine(ButtonMap map, bool several, bool time)
 		{
+			PromptDevice device = PromptStyle.Device;
 			string core = MenuButtonHints.Stage(map, several, time);
-			const string zoom = "LT / RT: ZOOM";
+			string zoom = MenuButtonHints.ZoomClause(device);
 			int at = core.IndexOf(zoom, StringComparison.Ordinal);
 			if (at < 0)
 				return core;
-			string timePart = time ? StageTimeOfDay.TimeHint + "   " : "";
+			string timePart = time ? StageTimeOfDay.TimeHintFor(device) + "   " : "";
 			string withTime = core.Insert(at, timePart);
-			return withTime.Insert(at + timePart.Length + zoom.Length, "   " + ZoomHint);
+			// the right stick and the D-pad are the controller's; the keyboard's zoom is the wheel, already in the clause
+			return device == PromptDevice.Keyboard ? withTime : withTime.Insert(at + timePart.Length + zoom.Length, "   " + ZoomHint);
 		}
 
 		/// <summary>The stage's name the screen writes: the chosen stage's, or "TERRAIN".</summary>
@@ -423,10 +426,14 @@ namespace MeleeTerraria.Common.Terrasmash
 		public const string NightLabel = "TIME OF DAY: NIGHT";
 		/// <summary>The hint fragment. "XBOX X" is the physical button in every layout. On the Xbox layout the stage cycle is another face.</summary>
 		public const string TimeHint = "XBOX X / V: DAY / NIGHT";
+
+		/// <summary>menu-ab: the same fragment for one device: the controller's button, or the key.</summary>
+		public static string TimeHintFor(PromptDevice device)
+			=> device == PromptDevice.Keyboard ? "V: DAY / NIGHT" : device == PromptDevice.Pad ? "XBOX X: DAY / NIGHT" : TimeHint;
 		/// <summary>The keyboard key (XNA name). Free of Terraria's desktop defaults, of the mod's keybinds and of the stage select's other keys.</summary>
 		public const string KeyName = "V";
 
-		/// <summary>Stock, Time and Stamina. Not TERRASMASH! (no stage select) and not Boss Rush (midnight is forced).</summary>
+		/// <summary>Stock, Time and Stamina. Not Terrasmash (no stage select) and not Boss Rush (midnight is forced).</summary>
 		public static bool Offers(TerrasmashMode mode)
 			=> TerrasmashModes.Arena(mode) == ArenaKind.MapAnchor && mode != TerrasmashMode.BossRush;
 
@@ -906,7 +913,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			{
 				var (hx, hy) = v.ToScreen(0f, -26.9f);
 				float hintSize = Math.Max(10f, v.Scale * 0.9f);
-				c.Text(s.ControlsHint, hx, hy, FitSize(c, s.ControlsHint, hintSize, v.Width - v.Scale * 1.2f), new UI.Css.CssColor(190, 196, 220, hintAlpha), 0.5f, true);
+				UI.Css.CssPrompt.Text(c, s.ControlsHint, hx, hy, FitHint(c, s.ControlsHint, hintSize, v.Width - v.Scale * 1.2f), new UI.Css.CssColor(190, 196, 220, hintAlpha), 0.5f, true);
 			}
 			c.Unclip();
 		}
@@ -915,6 +922,13 @@ namespace MeleeTerraria.Common.Terrasmash
 		private static float FitSize(IStageCanvas c, string text, float size, float maxWidth)
 		{
 			float w = c.TextWidth(text, size);
+			return w > maxWidth && maxWidth > 0f ? Math.Max(8f, size * maxWidth / w) : size;
+		}
+
+		/// <summary>button-icons: the controls line fits with its pictures counted (they are a little wider than the letters they replace).</summary>
+		private static float FitHint(IStageCanvas c, string text, float size, float maxWidth)
+		{
+			float w = UI.Css.CssPrompt.Width(c, text, size);
 			return w > maxWidth && maxWidth > 0f ? Math.Max(8f, size * maxWidth / w) : size;
 		}
 

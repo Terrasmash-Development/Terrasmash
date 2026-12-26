@@ -361,7 +361,14 @@ namespace CssConvert
 			}
 			else
 				Log("hand joint 2 had no opaque pixels; hand pictures omitted");
-			if (TryOpaque(hand, new RenderSpec { Frame = 0f, Joint = i => i == 3 }, out float bl, out float br, out float bt, out float bb))
+			// One box for the four ports' badges: P2 to P4 are wider than P1, and P1's box cut their right edge.
+			float bl = float.MaxValue, br = float.MinValue, bt = float.MinValue, bb = float.MaxValue;
+			for (int p = 0; p < 4; p++)
+				if (TryOpaque(hand, new RenderSpec { Frame = 4 * p, Joint = i => i == 3 }, out float pl, out float pr, out float pt, out float pb))
+				{
+					bl = Math.Min(bl, pl); br = Math.Max(br, pr); bt = Math.Max(bt, pt); bb = Math.Min(bb, pb);
+				}
+			if (br > bl && bt > bb)
 			{
 				var badgeBox = BoxView(bl, br, bt, bb);
 				Geo["hand.badge_dx"] = bl;
@@ -436,6 +443,9 @@ namespace CssConvert
 
 		// ------------------------------------------------------------------------------------------- the main menu's art (agent:melee-ui)
 
+		// This mod's menu layout (units of the main menu scene).
+		const float MenuBarLeft = -7.6f, MenuBarRight = 8.6f, MenuBarTop = 2.2f;
+
 		/// <summary>
 		/// Melee's menu item from the user's MnMaAll (the main menu scene, mnmain.c): MenMainCursor_Top is one option of any
 		/// menu (the slanted bar, its round button, the glow when hovered; joint 3 is the label texture, left out here). The
@@ -480,7 +490,9 @@ namespace CssConvert
 				Log("MnMaAll camera half height is not usable; menu pictures omitted");
 				return;
 			}
-			float ppu = Height / (2f * halfH);
+			// The bars and labels are drawn enlarged: their resolution is this mod's choice (56 px per menu unit at 1080
+			// lines), not the menu camera's, which would give half of that and blurry text.
+			float ppu = 56f * Height / 1080f;
 			var item = new HsdModel(As<HSD_JOBJ>(cursorRoot.Data), As<HSD_AnimJoint>(Root("MenMainCursor_Top_animjoint")?.Data),
 			                        As<HSD_MatAnimJoint>(Root("MenMainCursor_Top_matanim_joint")?.Data));
 			Cam Box(float l, float r, float t, float b) => new(l, r, t, b, Math.Max(1, (int)MathF.Round((r - l) * ppu)), Math.Max(1, (int)MathF.Round((t - b) * ppu)), d);
@@ -507,6 +519,9 @@ namespace CssConvert
 				Log("menu bar had no opaque pixels; menu pictures omitted");
 				return;
 			}
+			// The bar's picture box is this mod's layout, around the joint's origin: the room in it is the gap between the menu's
+			// rows, and it holds the hovered bar's glow. Cropped to the resting bar's pixels, the rows sat on each other.
+			bl = MenuBarLeft; br = MenuBarRight; bt = MenuBarTop; bb = -MenuBarTop;
 			Cam barBox = Box(bl, br, bt, bb);
 			Save(Render(item, barBox, new RenderSpec { Frame = 30f, Joint = BarJoint }), "menu/bar/off");
 			Save(Render(item, barBox, new RenderSpec { Frame = 50f, Joint = BarJoint }), "menu/bar/on");
@@ -680,19 +695,19 @@ namespace CssConvert
 			}
 
 			/// <summary>The rows of a picture (runs of lines with any alpha), top to bottom.</summary>
-			static List<(int Y0, int Y1)> Rows(Img img)
+			static List<(int Y0, int Y1)> Rows(Img img, float minAlpha = 0.08f)
 			{
 				var rows = new List<(int, int)>();
 				for (int y = 0; y < img.H; y++)
 				{
 					bool ink = false;
-					for (int x = 0; x < img.W && !ink; x++) ink = Alpha(img, x, y) > 0.08f;
+					for (int x = 0; x < img.W && !ink; x++) ink = Alpha(img, x, y) > minAlpha;
 					if (!ink) continue;
 					int y0 = y;
 					while (y < img.H)
 					{
 						bool any = false;
-						for (int x = 0; x < img.W && !any; x++) any = Alpha(img, x, y) > 0.08f;
+						for (int x = 0; x < img.W && !any; x++) any = Alpha(img, x, y) > minAlpha;
 						if (!any) break;
 						y++;
 					}
@@ -728,6 +743,10 @@ namespace CssConvert
 			{
 				string[] rowTexts = text.Split('|');
 				List<(int Y0, int Y1)> rows = Rows(word);
+				// The faint edges of two rows can touch (SUPER over SUDDEN DEATH, the only source of the H): count only
+				// stronger ink until the rows come apart.
+				for (float min = 0.2f; rows.Count < rowTexts.Length && min < 0.9f; min += 0.15f)
+					rows = Rows(word, min);
 				if (rows.Count != rowTexts.Length)
 				{
 					log($"letters of \"{text}\": {rows.Count} rows for {rowTexts.Length}, skipped");
@@ -981,23 +1000,33 @@ namespace CssConvert
 				Geo["kind_tab_draw.top"] = drawT;
 				Geo["kind_tab_draw.bottom"] = drawB;
 			}
-			int nameJoint = doors[0].NameJoint;
-            if (anyPanelLeft(out float pl) && menu.Bounds(new RenderSpec { Frame = 0f, Joint = i => menu.Under(i, nameJoint) }, D, out float nl, out float nr, out float nt, out float nb))
-            {
-                Geo["name_plate.dx0"] = nl-pl; Geo["name_plate.dx1"] = nr-pl;
-                Geo["name_plate.top"] = nt; Geo["name_plate.bottom"] = nb;
-            }
-            int cpu = doors[0].CpuJoint;
-			if (anyPanelLeft(out float panelL) && menu.Bounds(new RenderSpec { Frame = 0f, Joint = i => menu.Under(i, cpu) }, D, out float cl, out float cr, out float ct, out float cb))
-			{
-				Geo["cpu_box.inset_l"] = cl - panelL;
-				Geo["cpu_box.width"] = cr - cl + DolLayout.ReadFloat(Dol, 0x804DC3A4); // knob width plus its measured travel
-				Geo["cpu_box.top"] = ct;
-				Geo["cpu_box.bottom"] = cb;
-			}
-			else
-				Log("CPU slider joint was not measured; cpu_box omitted");
+			WritePortLayout();
 		}
+
+		// This mod's layout inside a panel, as fractions of the measured panel: the box of the name it writes and of the CPU
+		// level slider it draws. (The joints under those ids reach far past what is seen: the name came out over the slider.)
+		const float NameWidth = 0.944f, NameTop = 0.905f, NameBottom = 1.027f;
+		const float CpuWidth = 0.821f, CpuTop = 0.707f, CpuBottom = 0.86f;
+
+		static void WritePortLayout()
+		{
+			if (!(Geo.TryGetValue("panel.width", out object ow) && Geo.TryGetValue("panel.top", out object ot) && Geo.TryGetValue("panel.bottom", out object ob)))
+			{
+				Log("panel not measured; name_plate and cpu_box omitted");
+				return;
+			}
+			float w = (float)ow, top = (float)ot, h = top - (float)ob;
+			Geo["name_plate.dx0"] = w * (1f - NameWidth) * 0.5f;
+			Geo["name_plate.dx1"] = w * (1f + NameWidth) * 0.5f;
+			Geo["name_plate.top"] = top - h * NameTop;
+			Geo["name_plate.bottom"] = top - h * NameBottom;
+			Geo["cpu_box.inset_l"] = w * (1f - CpuWidth) * 0.5f;
+			Geo["cpu_box.width"] = w * CpuWidth;
+			Geo["cpu_box.top"] = top - h * CpuTop;
+			Geo["cpu_box.bottom"] = top - h * CpuBottom;
+		}
+
+        const float RulesCenterDx = 14.4f, RulesCenterDy = -1.2f;
 
         static void MeasureExtra(HsdModel menu)
         {
@@ -1007,22 +1036,11 @@ namespace CssConvert
             if (world.Length > 38)
             {
                 Geo["rules.x"] = world[37].D; Geo["rules.y"] = world[37].H;
-                Geo["rules.cx"] = world[37].D; Geo["rules.cy"] = world[37].H;
-                if (menu.Bounds(new RenderSpec { Frame = 20f, Joint = i => i == 37 || i == 38 }, D, out l, out r, out t, out b))
-                { Geo["rules.cx"] = (l+r)*0.5f; Geo["rules.cy"] = (t+b)*0.5f; }
+                // The line is centred in the top bar's dark box, to the right of the anchor joint: this mod's placement.
+                // (Centred on the anchor it ran over the mode name.)
+                Geo["rules.cx"] = world[37].D + RulesCenterDx; Geo["rules.cy"] = world[37].H + RulesCenterDy;
             }
         }
-
-		static bool anyPanelLeft(out float left)
-		{
-			left = 0f;
-			if (Geo.TryGetValue("panel.left", out object o) && o is float[] a && a.Length > 0)
-			{
-				left = a[0];
-				return true;
-			}
-			return false;
-		}
 
 		static void WriteIcons(HsdModel menu)
 		{

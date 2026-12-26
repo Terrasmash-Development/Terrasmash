@@ -30,32 +30,50 @@ namespace MeleeTerraria.Common.Combat
         public ulong TargetGeneration { get; private set; }
         /// <summary>Acquisition provenance only; never grants assisted emission permission.</summary>
         public bool TargetFrontal { get; private set; }
-        /// <summary>R21 Auto Aim Assist Mode, this port's saved preference (set by the host). The marker stays armed: with no lock,
-        /// or with a lock that left the screen, it takes the best on-screen enemy as soon as there is one; an on-screen lock is
-        /// kept until it dies, leaves, becomes unchaseable or is suppressed (swallowed). Down still switches the marker off (no searching until the next Down) and on.</summary>
+        /// <summary>R21 Auto Aim Assist Mode, this port's saved preference (set by the host). While the player's switch is ON
+        /// (<see cref="Wanted"/>) the marker stays armed: with no lock, or with a lock that left the screen, it takes the best
+        /// on-screen enemy as soon as there is one; an on-screen lock is kept until it dies, leaves, becomes unchaseable or is
+        /// suppressed (swallowed). Down switches the marker off (no searching until the next Down) and on.</summary>
         public bool Assist { get; private set; }
+        /// <summary>
+        /// autoaim-self: the player's own switch for this port's Auto Aim. Only the player turns it ON: a Down tap that marks or
+        /// arms, or the one-second hold that enters the mode. It goes OFF with a Down tap that releases, and outside the mode
+        /// whenever the aim switches itself off (no enemy left, a lock reset). A lock reset (a KO, a respawn or resync, a new
+        /// fighter, session or match, a closed world) never turns it ON: in the mode an ON marker re-arms and an OFF one stays OFF.
+        /// A new world (<see cref="Forget"/>) starts OFF. The saved mode restored at world entry does not arm anything.
+        /// </summary>
+        public bool Wanted => _wanted;
         /// <summary>R21: the toggle binding's tap/hold classifier. Update's bit 1 is its tap; it is suspended with the other inputs.</summary>
         public readonly AutoAimHold Down = new();
         private int _held;
         private int _blocked;
-        private bool _paused;
+        private bool _wanted;
 
+        /// <summary>A lock reset. preserveInput false is a fresh port (tests): also out of the mode with the switch OFF.</summary>
         public void Reset(bool preserveInput = false)
         {
-            Enabled = false; Target = -1; TargetGeneration = 0; TargetFrontal = false; _paused = false;
-            if (!preserveInput) { _held = 0; _blocked = 0; Down.Reset(); }
+            Enabled = false; Target = -1; TargetGeneration = 0; TargetFrontal = false;
+            // autoaim-self: the lock is gone, but only outside the mode is the aim itself gone with it. In the mode the switch stays.
+            if (!Assist) _wanted = false;
+            if (!preserveInput) { _held = 0; _blocked = 0; Down.Reset(); Assist = false; _wanted = false; }
         }
+
+        /// <summary>autoaim-self: a new world. The lock is reset and the player's switch is OFF until the next Down tap.</summary>
+        public void Forget() { Reset(preserveInput: true); _wanted = false; }
 
         // Gated/neutralized samples cannot prove a physical release.
         public void SuspendInput() { _blocked = 7; Down.Suspend(); }
 
-        /// <summary>R21: entering the mode arms the marker (Update searches); leaving it keeps a real lock as a normal one and
-        /// switches an empty, searching marker off.</summary>
-        public void SetAssist(bool on)
+        /// <summary>R21: the host applies the port's saved mode every update. Only <paramref name="byHold"/> (the player's own
+        /// one-second Down entering the mode) arms the marker; a mode that is merely restored or re-applied (world entry, a load,
+        /// the per-update sync) changes nothing about the aim (autoaim-self). Leaving the mode keeps a real lock as a normal one
+        /// and switches an empty, searching (or idle) marker off.</summary>
+        public void SetAssist(bool on, bool byHold = false)
         {
             if (Assist == on) return;
-            Assist = on; _paused = false;
-            if (!on && Enabled && Target < 0) SetOff();
+            Assist = on;
+            if (on) { if (byHold) _wanted = true; }
+            else if (!Enabled || Target < 0) SetOff();
         }
 
         /// <summary>Side-independent viability: not suppressed, alive, chaseable-flagged, finite and inside the range circle.</summary>
@@ -90,19 +108,27 @@ namespace MeleeTerraria.Common.Combat
             if (acceptInput) { _held = buttons; _blocked &= buttons; }
             else SuspendInput();
             count = Math.Clamp(count, 0, npcs?.Length ?? 0);
-            // R21: in the mode the marker is armed (searching while it has no lock) unless Down switched it off.
-            if (Assist && !_paused && !Enabled) Seek();
+            // R21: in the mode the marker is armed (searching while it has no lock) while the player's switch is ON (autoaim-self:
+            // never by itself: a reset, a restored mode or a new world leave an OFF switch OFF).
+            if (Assist && _wanted && !Enabled) Seek();
             // A fresh Down owns the whole frame: VISIBLE LOCK -> release, OFF or unseen lock -> acquire by policy.
             if ((pressed & 1) != 0)
             {
                 if (Enabled && markVisible) { Release(); return; }
                 int acquired = Select(npcs, count, x, y, float.IsFinite(footY) ? footY : y);
                 // U11: nothing on screen to mark. A live unseen lock stays remembered (its ring returns with it); else OFF.
-                // R21: in the mode it is armed instead: the next enemy that comes on screen is marked.
-                if (acquired < 0) { if (Find(npcs, count) < 0) { if (Assist) { _paused = false; Seek(); } else SetOff(); } return; }
+                // R21: in the mode an OFF marker is armed instead: the next enemy that comes on screen is marked.
+                // autoaim-self: and an ON one (searching, or remembering a lock that left) is switched OFF, so a tap always turns
+                // the mode's aim off; the notice shows it, so this OFF is never an invisible one.
+                if (acquired < 0)
+                {
+                    if (Assist) { if (Enabled) Release(); else { _wanted = true; Seek(); } }
+                    else if (Find(npcs, count) < 0) SetOff();
+                    return;
+                }
                 // Re-selecting the same unseen lock releases it, so Down can always switch aim off.
                 if (Enabled && npcs[acquired].Id == Target && npcs[acquired].Generation == TargetGeneration) { Release(); return; }
-                Enabled = true; _paused = false;
+                Enabled = true; _wanted = true;
                 Lock(npcs[acquired], x, facing);
                 return;
             }
@@ -155,14 +181,15 @@ namespace MeleeTerraria.Common.Combat
             return -1;
         }
 
+        // The aim switching off outside the mode (or leaving the mode empty): the player's switch goes OFF with it.
         private void SetOff()
         {
-            Enabled = false; Target = -1; TargetGeneration = 0; TargetFrontal = false;
+            Enabled = false; Target = -1; TargetGeneration = 0; TargetFrontal = false; _wanted = false;
         }
 
-        // Down switching the marker off: in the mode it then stays off, without searching, until the next Down, a mode toggle
-        // or a lock reset (a new fighter, session or match re-arms it).
-        private void Release() { SetOff(); _paused = Assist; }
+        // Down switching the marker off: it then stays off, without searching, until the next Down or the hold that enters the
+        // mode. autoaim-self: a lock reset (a KO, a respawn, a new fighter, session or match) no longer re-arms it.
+        private void Release() => SetOff();
 
         // R21: armed with no lock; Update takes the next on-screen enemy.
         private void Seek() { Enabled = true; Target = -1; TargetGeneration = 0; TargetFrontal = false; }
@@ -179,7 +206,7 @@ namespace MeleeTerraria.Common.Combat
         {
             if (acceptInput && (buttons & ~_held & ~_blocked & 1) != 0) return !Enabled || !markVisible;
             // R21: an armed marker with no lock (or about to be armed), or with a lock off screen/unchaseable, selects in Update.
-            if (!Enabled && !(Assist && !_paused)) return false;
+            if (!Enabled && !(Assist && _wanted)) return false;
             int found = Find(npcs, count);
             return found < 0 || Assist && (!npcs[found].OnScreen || !npcs[found].Valid);
         }

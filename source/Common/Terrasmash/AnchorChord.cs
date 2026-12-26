@@ -8,11 +8,14 @@ namespace MeleeTerraria.Common.Terrasmash
 	{
 		public readonly bool Fast;
 		public readonly bool Menu;
+		/// <summary>Pause menu (the default option): G or a Select tap opens the Terrasmash pause menu.</summary>
+		public readonly bool Pause;
 
-		public AnchorDecision(bool fast, bool menu)
+		public AnchorDecision(bool fast, bool menu, bool pause = false)
 		{
 			Fast = fast;
 			Menu = menu;
+			Pause = pause;
 		}
 	}
 
@@ -63,9 +66,9 @@ namespace MeleeTerraria.Common.Terrasmash
 	}
 
 	/// <summary>
-	/// One frame of the anchor buttons (Terraria-free). G and a Select tap follow <paramref name="option"/>.
-	/// The dedicated key and a Select hold always place or remove. Two of those that want the same toggle
-	/// still count as one <see cref="AnchorDecision.Fast"/>.
+	/// One frame of the anchor buttons (Terraria-free). G and a Select tap follow <paramref name="option"/>: Fast anchor
+	/// toggles, Main menu asks, Pause menu opens the Terrasmash pause menu. The dedicated key and a Select hold always place
+	/// or remove. Two of those that want the same toggle still count as one <see cref="AnchorDecision.Fast"/>.
 	/// </summary>
 	public static class AnchorChord
 	{
@@ -77,16 +80,20 @@ namespace MeleeTerraria.Common.Terrasmash
 			bool follows = gEdge || select == SelectEdge.Tap;
 			bool always = dedicatedEdge || select == SelectEdge.Hold;
 			bool optionFast = option == MainMenuButtonBehavior.FastAnchor;
-			return new AnchorDecision(always || (follows && optionFast), follows && !optionFast);
+			bool optionPause = option == MainMenuButtonBehavior.PauseMenu;
+			// Any other saved number (an unknown value) keeps the old meaning of "not Fast anchor": the question.
+			return new AnchorDecision(always || (follows && optionFast), follows && !optionFast && !optionPause, follows && optionPause);
 		}
 
-		/// <summary>Runs the frame's fast toggle once, then the menu question if this frame also asked.</summary>
-		public static void Apply(AnchorDecision d, Action fast, Action menu)
+		/// <summary>Runs the frame's fast toggle once, then the menu question or the pause menu if this frame also asked.</summary>
+		public static void Apply(AnchorDecision d, Action fast, Action menu, Action pause = null)
 		{
 			if (d.Fast)
 				fast(); // g77-once
 			if (d.Menu)
 				menu();
+			if (d.Pause)
+				pause?.Invoke();
 		}
 	}
 }

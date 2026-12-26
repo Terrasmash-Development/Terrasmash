@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.Serialization;
 using MeleeTerraria.Common.Input;
 using MeleeTerraria.Common.Terrasmash;
+using MeleeTerraria.Common.UI.Prompts;
 using Newtonsoft.Json;
 using Terraria.ModLoader;
 using Terraria.ModLoader.Config;
@@ -15,8 +16,9 @@ namespace MeleeTerraria.Common.Configs
 	/// <see cref="EngineConfig.GetButtonMap"/>, which asks <see cref="ButtonMap.For"/> for this preset. Saving the page
 	/// applies the layout on the next frame: nothing caches the map. The layout does not change the keyboard.
 	/// <see cref="KeyboardMeleeFighter"/> (off by default) is the only keyboard switch on this page. The Custom
-	/// button list stays on EngineConfig. G and a Select tap read <see cref="MainMenuButton"/> (AnchorFlowSystem).
-	/// The Fast anchor key and holding Select do not.
+	/// button list stays on EngineConfig. G and a Select tap read <see cref="MainMenuButton"/> (ModesPlayer: PauseMenuSystem or
+	/// AnchorFlowSystem). The Fast anchor key and holding Select do not. The Terrasmash pause menu's "Melee settings" page edits
+	/// this page in place (PauseConfigRows, saved through ModConfig.SaveChanges).
 	/// </summary>
 	public class ControlsConfig : ModConfig
 	{
@@ -30,8 +32,9 @@ namespace MeleeTerraria.Common.Configs
 		public ControllerPreset ControllerLayout = ControllerPreset.NintendoSwitch;
 
 		/// <summary>
-		/// Main menu button behavior. Main menu (the default) asks, and Yes opens the Terrasmash Main Menu and ends the fight.
-		/// Fast anchor places or removes the arena anchor at once. The save is the number: 0 place, 1 menu.
+		/// Main menu button behavior. Pause menu (the default since the pause-menu task) pauses the match and opens the Terrasmash
+		/// pause menu. Main menu asks, and Yes opens the Terrasmash Main Menu and ends the fight. Fast anchor places or removes the
+		/// arena anchor at once. The save is the number: 0 place, 1 menu, 2 pause menu; a saved 0 or 1 keeps winning.
 		/// G and a Select tap follow this. The Fast anchor key and holding Select always place or remove.
 		/// A value saved on Character Select Screen is taken once. A saved FastMeleeAnchor bool is not this: On was its old default.
 		/// </summary>
@@ -45,6 +48,38 @@ namespace MeleeTerraria.Common.Configs
 		/// </summary>
 		[DefaultValue(false)]
 		public bool KeyboardMeleeFighter = false;
+
+		/// <summary>
+		/// Button icons (the pictures of Kenney's Input Prompts Pixel, CC0, inside the mod): on-screen hints show a picture where they name a button or a key
+		/// (A / B / X / Y, LB / RB, LT / RT, Start, the D-pad, Enter, Esc, G...). Auto draws the controller in use (Xbox when XInput or no controller; a
+		/// PlayStation, Switch or GameCube pad by its name on the FNA route); Xbox, PlayStation, Switch and GameCube pick one by hand; Off keeps the words.
+		/// A control a family has no picture for keeps its word.
+		/// </summary>
+		[DefaultValue(ButtonIconChoice.Auto)]
+		public ButtonIconChoice ButtonIcons = ButtonIconChoice.Auto;
+
+		/// <summary>
+		/// The user's rule (2026-10-23): a controller the system names as Nintendo (Switch Pro, Joy-Con, NSO pads, licensed Switch pads, an
+		/// 8BitDo in Switch mode) keeps the Nintendo layout, and a GameCube controller or adapter the GameCube layout, whether Controller
+		/// layout is Nintendo or Xbox, through Steam Input too (PadFaces). Off: one layout for every controller, as before.
+		/// </summary>
+		[DefaultValue(true)]
+		public bool NintendoControllersOwnLetters = true;
+
+		/// <summary>
+		/// Steam Input's own "Use Nintendo Button Layout" (on in Steam by default), which the game cannot read: on, a Nintendo controller
+		/// through Steam arrives by its letters. Only Nintendo and GameCube controllers through Steam Input depend on it.
+		/// </summary>
+		[DefaultValue(true)]
+		public bool SteamNintendoButtonLayout = true;
+
+		/// <summary>
+		/// traps-switches: the left face button (Xbox X, PlayStation Square, Switch Y; Y on a GameCube pad; the keyboard's jump key) toggles a
+		/// lever, switch, timer or detonator within reach of the fighter, instead of jumping (Common/Mechanisms/MechanismSystem.cs). Off: the
+		/// button always does what the layout says, for competitive matches. Pressure plates and trap damage do not read this switch.
+		/// </summary>
+		[DefaultValue(true)]
+		public bool FighterSwitches = true;
 
 		public static readonly (string From, string[] Keys)[] MovedKeys =
 		{
@@ -78,8 +113,14 @@ namespace MeleeTerraria.Common.Configs
 				_layout = ButtonLayout;
 		}
 
-		public override void OnLoaded() => KeyboardFighter.Publish(KeyboardMeleeFighter);
+		public override void OnLoaded() => Publish();
 
-		public override void OnChanged() => KeyboardFighter.Publish(KeyboardMeleeFighter);
+		public override void OnChanged() => Publish();
+
+		private void Publish()
+		{
+			KeyboardFighter.Publish(KeyboardMeleeFighter);
+			PadFacesOptions.Publish(NintendoControllersOwnLetters, SteamNintendoButtonLayout);
+		}
 	}
 }

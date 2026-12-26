@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs"/>
+    <Compile Include="../../Common/Configs/DiscData.cs"/>
+    <Compile Include="../../Common/Configs/StageDiscArchive.cs"/>
+    <Compile Include="DiscDataTestHost.cs"/>
+    <Compile Include="AnchorFightTests.cs"/>
+    <Compile Include="../../Common/Terrasmash/AnchorFightRules.cs"/>
+    <Compile Include="../../Common/Engine/CpuDummyRules.cs"/>
+    <Compile Include="../../Common/Engine/Native.Modes.cs"/>
+    <Compile Include="../../Common/Engine/MeleeCore.cs"/>
+    <Compile Include="../../Common/Engine/TileCollision.cs"/>
+    <Compile Include="../../Common/Engine/Native.Collision.cs"/>
+    <Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+    <Compile Include="../../Common/Modes/MatchLife.cs"/>
+    <Compile Include="../../Common/Modes/MatchEnvironment.cs"/>
+  </ItemGroup>
+</Project>

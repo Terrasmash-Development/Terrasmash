@@ -37,7 +37,7 @@ namespace MeleeTerraria.Common.UI.Results
 	///     every human (CPUs are ready), then 10 frames: the end. Sounds through CssMatchStart.Sound, the winner's fanfare
 	///     (ff_*.hps of the user's disc) through CssMusic.
 	///  4. TerrasmashSystem.FinishMatch: the player back at the spawn point, Final Destination and the anchor gone, the world's
-	///     match environment restored (MatchEnvironmentSystem, on its next world tick), TERRASMASH! again; then Melee's character
+	///     match environment restored (MatchEnvironmentSystem, on its next world tick), Terrasmash again; then Melee's character
 	///     screen opens with the same picks (CssSystem.Open with the match's plan), as Melee returns to its CSS.
 	/// </summary>
 	public sealed class ResultsSystem : ModSystem
@@ -53,6 +53,7 @@ namespace MeleeTerraria.Common.UI.Results
 		private static int _localPort;
 		private static int _endingUiTicks;
 		private static readonly int[] PortOfSlot = { -1, -1, -1, -1 };
+		private static readonly int[] LastForms = new int[ResultPlayer.Slots];
 		private static readonly SlotObservation[] Obs = new SlotObservation[ResultPlayer.Slots];
 		private static readonly EngineSlotStats[] Stats = new EngineSlotStats[ResultPlayer.Slots];
 		private static readonly HashSet<int> LoggedSounds = new();
@@ -118,8 +119,20 @@ namespace MeleeTerraria.Common.UI.Results
 			SuddenDeathCreationPending = false;
 		}
 
+		/// <summary>A new match begins (TerrasmashSystem.Begin): a Sudden Death of the match before must not reach it.</summary>
+		internal static void NewMatch()
+		{
+			SuddenDeath.Reset();
+			SuddenDeathCreationPending = _suddenDeathSettled = _suddenDeathStarted = false;
+			SuddenDeathTracker.Reset();
+		}
+
+		/// <summary>The Melee engine was turned off: whatever end screen or Sudden Death was running goes.</summary>
+		internal static void EngineOff() => ResetAll(dispose: false);
+
 		private static bool StartSuddenDeath()
 		{
+			if (TerrarianStock.Active) return false;
 			if (_suddenDeathStarted || _matchEndFailed || _suddenDeathSettled || !Flow.Draw || Flow.BossRush != null) return false;   // br-rounds-results: a lost Boss Rush is no tie
 			// A give-up still has a session to rebuild. RequestRecreate arms the re-entry; the new creation applies the 300% carry.
 			if (!EngineDriver.GaveUp && (EngineDriver.Session == null || !EngineDriver.Session.Ready || !EngineDriver.Session.HasFighter))
@@ -280,6 +293,7 @@ namespace MeleeTerraria.Common.UI.Results
 			if (!ReferenceEquals(plan, _trackedPlan))
 			{
 				_trackedPlan = plan;
+				Array.Clear(LastForms);
 				_suddenDeathStarted = _matchEndFailed = false;
 				Tracker.Reset();
 				Pacer.Reset();
@@ -307,6 +321,9 @@ namespace MeleeTerraria.Common.UI.Results
 					Standings.Compute(round, Standings.Rules.Stock, SuddenDeathTracker.FrameCount, teams: plan.Teams);
 					if (plan.Teams) TeamStandings.Compute(round, Standings.Rules.Stock);
 					var players = SuddenDeath.Resolve(survivor, round);
+					foreach (var r in players)
+						if (r.Present && SuddenDeath.Participants[r.Port])
+							r.CharKind = ResultForm(r.CharKind, s, Array.IndexOf(PortOfSlot, r.Port), LastForms[r.Port]);
 					_suddenDeathSettled = true;
 					Flow.BeginSign(MatchEndSign.Game, players, Standings.Rules.Stock, Tracker.FrameCount,
 						"Sudden Death resolved", () => Rng.Next(3), plan.Teams, settled: true);
@@ -352,7 +369,7 @@ namespace MeleeTerraria.Common.UI.Results
 			bool[] cpu = new bool[ResultPlayer.Slots];
 			for (int i = 0; i < ResultPlayer.Slots; i++)
 				cpu[i] = plan.Kinds[i] == PortKind.Cpu;
-			_localPort = Math.Max(0, CpuDummyRules.LocalPort(cpu, plan.CharKinds));
+			_localPort = Math.Max(0, CpuDummyRules.LocalPort(cpu, plan.CharKinds, plan.Port0IsTerrarian));
 			Array.Fill(PortOfSlot, -1);
 			PortOfSlot[0] = _localPort;
 			for (int slot = 1; slot < ResultPlayer.Slots; slot++)
@@ -365,6 +382,9 @@ namespace MeleeTerraria.Common.UI.Results
 				int port = PortOfSlot[slot];
 				if (port < 0 || port >= ResultPlayer.Slots)
 					continue;
+				int form = ReadForm(s, slot);
+				if (plan.CharKinds[port] is 18 or 19 && form != 0)
+					LastForms[port] = form; // results-remember-form
 				if (!modes || MeleeModesNative.ReadSlotMatch(slot, out var m) < 0)
 					continue;
 				Obs[port] = new SlotObservation
@@ -451,6 +471,7 @@ namespace MeleeTerraria.Common.UI.Results
 			if (TerrasmashSystem.Mode != TerrasmashMode.BossRush || plan == null || EngineDriver.GaveUp || EngineDriver.Session?.Ready != true)
 				return false;
 			ResultPlayer[] players = BuildPlayers(plan);
+			TerrarianStock.FillResults(players, Tracker.FrameCount);
 			int present = 0;
 			foreach (ResultPlayer r in players)
 			{
@@ -485,6 +506,7 @@ namespace MeleeTerraria.Common.UI.Results
 			}
 			TerrasmashMatchPlan plan = TerrasmashSystem.Plan;
 			ResultPlayer[] players = BuildPlayers(plan);
+			TerrarianStock.FillResults(players, Tracker.FrameCount);
 			Standings.Rules rules = TerrasmashSystem.Mode switch
 			{
 				TerrasmashMode.Time => Standings.Rules.Time,
@@ -518,19 +540,29 @@ namespace MeleeTerraria.Common.UI.Results
 					continue;
 				r.Present = true;
 				r.Human = plan.Kinds[port] == PortKind.Human;
-				r.CharKind = plan.CharKinds[port];
+				int lastForm = ReferenceEquals(plan, _trackedPlan) ? LastForms[port] : 0;
+				r.CharKind = ResultForm(plan.CharKinds[port], EngineDriver.Session, r.Slot, lastForm);
 				r.Costume = Math.Max(0, plan.Costumes[port]);
 				r.Team = plan.TeamOf[port];
-				if (local && EngineDriver.Session?.HasFighter == true)
-				{
-					// Zelda / Sheik: the form the match ended in (gm_1798.c fn_8017A67C reads ftkind)
-					int fk = EngineDriver.Session.State.FighterKind;
-					if (r.CharKind == 18 && fk == 7) r.CharKind = 19;
-					else if (r.CharKind == 19 && fk == 19) r.CharKind = 18;
-				}
 				Tracker.Fill(r, port);
 			}
 			return list;
+		}
+
+		private static int ResultForm(int selected, EngineSession s, int slot, int lastForm)
+		{
+			if (selected is not (18 or 19)) return selected;
+			int form = ReadForm(s, slot);
+			return form != 0 ? form : lastForm != 0 ? lastForm : selected;
+		}
+
+		private static int ReadForm(EngineSession s, int slot)
+		{
+			if (s == null || slot < 0 || (slot == 0 ? !s.HasFighter || s.LocalDetached : !s.HasOther(slot)))
+				return 0;
+			MtbFighterState st = slot == 0 ? s.State : s.OtherStates[slot]; // results-read-form-slot
+			// Results use the current fighter kind, including for Zelda and Sheik.
+			return st.Exists == 0 ? 0 : st.FighterKind switch { 19 => 18, 7 => 19, _ => 0 };
 		}
 
 		// ---------------------------------------------------------------- every tick (the UI update runs while the world is paused)
@@ -617,7 +649,7 @@ namespace MeleeTerraria.Common.UI.Results
 				Sound(MatchEndTiming.ResultsJingle2);
 			}
 			if ((cue & ResultsCue.WinnerName) != 0 && !Flow.Draw && Flow.Winner >= 0 && Flow.Winner < Flow.Players.Length)
-				Sound(MatchEndTiming.NameVoice(Flow.Players[Flow.Winner].CharKind));
+				if (Flow.Players[Flow.Winner].CharKind >= 0) Sound(MatchEndTiming.NameVoice(Flow.Players[Flow.Winner].CharKind));
 			if ((cue & ResultsCue.PanelSfx) != 0)
 				Sound(MatchEndTiming.PanelSfx);
 			if ((cue & ResultsCue.PanelMove) != 0)
@@ -676,7 +708,6 @@ namespace MeleeTerraria.Common.UI.Results
 		private static void ReadPads()
 		{
 			MeleeGamepads.PollFresh();
-			ButtonMap map = ModContent.GetInstance<EngineConfig>()?.GetButtonMap() ?? ButtonMap.Default;
 			PortBinding[] ports = MeleeMatchSetup.Current?.Ports;
 			KeyboardState k = Keyboard.GetState();
 			bool focus = Main.hasFocus;
@@ -686,7 +717,7 @@ namespace MeleeTerraria.Common.UI.Results
 				if (port == _localPort && index < 0)
 					index = MeleeMatchSetup.ResolveLocalPad(MeleeMatchSetup.Current, MeleeControls.PreferredControllerIndex);
 				GamepadSample g = index >= 0 ? MeleeGamepads.Get(index) : default;
-				MeleePad pad = g.Connected ? GamepadMapping.ToMeleePad(g, map) : default;
+				MeleePad pad = g.Connected ? GamepadMapping.ToMeleePad(g, global::MeleeTerraria.Common.UI.Prompts.MenuPad.MapForPad(index)) : default;   // menu-ab: that controller's printed letters
 				PadButton b = pad.Buttons;
 				bool kb = port == _localPort && focus;
 				if (kb)
@@ -764,6 +795,9 @@ namespace MeleeTerraria.Common.UI.Results
 		}
 
 		public static bool MixingResultAudio => Flow.Phase == ResultsPhase.Results;
+
+		/// <summary>controllers-screen: the results screen is up (the menus' mouse hand is its cursor).</summary>
+		public static bool ResultsScreenUp => Flow.Phase == ResultsPhase.Results;
 		private static float FanfareGain => ResultsAudioMix.Music(Main.musicVolume,
 			ResultsConfig.Get?.FanfareVolume ?? 1f,
 			Main.soundVolume * (ModContent.GetInstance<Audio.MeleeAudioConfig>()?.Volume ?? 1f));
@@ -773,6 +807,7 @@ namespace MeleeTerraria.Common.UI.Results
 			StopFanfare(now: true);
 			if (Flow.Draw || ResultsConfig.Get?.VictoryFanfare == false || Flow.Winner < 0 || Flow.Winner >= Flow.Players.Length)
 				return;
+			if (Flow.Players[Flow.Winner].CharKind < 0) return;
 			string file = MatchEndTiming.VictoryTheme(Flow.Players[Flow.Winner].CharKind);
 			if (file == null)
 				return;
@@ -826,6 +861,9 @@ namespace MeleeTerraria.Common.UI.Results
 			else
 				_fanfare.FadeOut(30);
 		}
+
+		/// <summary>Save and exit: the victory fanfare stops on this thread.</summary>
+		internal static void StopForQuit() => StopFanfare(now: true);
 
 		// ---------------------------------------------------------------- detours
 
@@ -930,8 +968,9 @@ namespace MeleeTerraria.Common.UI.Results
 			try
 			{
 				PresentationParameters pp = Main.graphics.GraphicsDevice.PresentationParameters;
-				ButtonMap map = ModContent.GetInstance<EngineConfig>()?.GetButtonMap() ?? ButtonMap.Default;
+				ButtonMap map = global::MeleeTerraria.Common.UI.Prompts.MenuPad.Map();
 				ResultsPainter.DrawResults(Canvas(), Flow, View(), pp.BackBufferWidth, pp.BackBufferHeight, Pictures, MenuButtonHints.Results(map));
+				global::MeleeTerraria.Common.UI.Prompts.MenuHandSystem.DrawOver();   // controllers-screen: the mouse hand, last
 			}
 			catch (Exception e)
 			{

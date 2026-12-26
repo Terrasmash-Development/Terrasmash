@@ -18,9 +18,10 @@ namespace MeleeTerraria.Common.Rendering
 	/// <summary>One effects render target drawn this frame: a layer (0 behind the fighters, 1 in front).</summary>
 	public sealed class EffectsView
 	{
-		public RenderTarget2D Rt;
+		public RenderTarget2D Rt => Target.Rt;
+		internal readonly EffectsTarget<RenderTarget2D> Target = new(rt => rt.IsDisposed);
 		public float CxU, CyU;       // centre in Melee units
-		public float DrawScale = 1f; // 1 / zoom: one RT texel = one screen pixel
+		public float DrawScale = 1f; // 1 / zoom: one RT texel = one screen pixel (bigger when the box did not fit: EffectsTargetSize)
 		public Vector2 World;        // the centre in world pixels
 		public long Frame = -1;
 		public EffectsPainter.Stats Stats;
@@ -42,12 +43,13 @@ namespace MeleeTerraria.Common.Rendering
 	public class EffectsRenderer : ModSystem
 	{
 		private const float MarginUnits = 2f;
-		private const int MaxRt = 2048;
 		private static readonly EffectsView[] Views = { new(), new() };
 		private static readonly EffectsFrame Frame = new();
 		private static readonly MtbFxBank[] Banks = new MtbFxBank[64];
 		private static MtbEffect[] _effects = new MtbEffect[64];
+		private static readonly FxBankNames BankNames = new(Banks.Length);
 		private static EffectsAssets _assets;
+		private static string _modelsDir;
 		private static Effect _fx;
 		private static bool _hooked, _failed, _loggedFirst, _loggedOff, _npcSleepReady;
 		private static long _frame;
@@ -67,6 +69,8 @@ namespace MeleeTerraria.Common.Rendering
 			if (Main.dedServ)
 				return;
 			Main.OnPreDraw += OnPreDraw;
+			Main.OnTickForThirdPartySoftwareOnly += ReleaseIdleTargets;   // every update tick: in a world, in the menu, minimized
+			Main.OnResolutionChanged += ReleaseTargets;
 			_hooked = true;
 		}
 
@@ -75,6 +79,8 @@ namespace MeleeTerraria.Common.Rendering
 			if (_hooked)
 			{
 				Main.OnPreDraw -= OnPreDraw;
+				Main.OnTickForThirdPartySoftwareOnly -= ReleaseIdleTargets;
+				Main.OnResolutionChanged -= ReleaseTargets;
 				_hooked = false;
 			}
 			Main.QueueMainThreadAction(DisposeAll);
@@ -85,11 +91,56 @@ namespace MeleeTerraria.Common.Rendering
 			_loggedOff = false;
 			_offWhy = null;
 			KoBlasts.Reset();
+			if (_hooked) Main.QueueMainThreadAction(WarmCommon);
 		}
+
+		private static void WarmCommon()
+		{
+			if (!_hooked || _failed || LabNo3D || !EngineConfig.Enabled) return;
+			try
+			{
+				EnsureAssets(Main.instance.GraphicsDevice, ModContent.GetInstance<EngineConfig>());
+				if (_assets.RootExists) Preload("EfCoData");
+			}
+			catch (Exception e) { Log($"common bank preload deferred: {e.Message}"); }
+		}
+
+		private static string EnsureAssets(GraphicsDevice gd, EngineConfig cfg)
+		{
+			string dir = global::MeleeTerraria.Common.Configs.TerrasmashLocations.Models(cfg.ModelsDir);
+			if (_assets == null || _assets.Gd != gd || !string.Equals(_modelsDir, dir, StringComparison.OrdinalIgnoreCase))
+			{
+				KirbyPreloadHooks.ReplaceAssets(KirbyPreload.Active, _assets, FighterRenderer.EvictKirbyCopyModels, FighterRenderer.ClearKirbyCopyShapes);
+				_assets?.Dispose();
+				_modelsDir = dir;
+				_assets = new EffectsAssets(gd, Path.Combine(dir, "effects")) { Log = m => ModContent.GetInstance<MeleeTerraria>()?.Logger.Warn("[fx] " + m) };
+			}
+			return dir;
+		}
+
+		/// <summary>The render targets of a layer nothing has been drawn in for a while are given back (EffectsTarget).</summary>
+		private static void ReleaseIdleTargets()
+		{
+			long now = Environment.TickCount64;
+			foreach (var v in Views)
+				v.Target.ReleaseIdle(now);
+		}
+
+		/// <summary>The screen has another size: the next draw asks for what it needs now.</summary>
+		private static void ReleaseTargets(Vector2 screen)
+		{
+			foreach (var v in Views)
+				v.Target.Release();
+		}
+
+		private static RenderTarget2D NewTarget(GraphicsDevice gd, int w, int h)
+			=> new(gd, w, h, false, SurfaceFormat.Color, DepthFormat.Depth24, 0, RenderTargetUsage.PreserveContents);
 
 		private static void DisposeAll()
 		{
-			foreach (var v in Views) { v.Rt?.Dispose(); v.Rt = null; v.Frame = -1; }
+			foreach (var v in Views) { v.Target.Release(); v.Frame = -1; }
+			KirbyPreload.Active.Reset();
+			KirbyPreloadHost.Forget();
 			_assets?.Dispose(); _assets = null;
 			_fx?.Dispose(); _fx = null;
 			EffectsPainter.DisposeStatics();
@@ -159,14 +210,10 @@ namespace MeleeTerraria.Common.Rendering
 			long t0 = Stopwatch.GetTimestamp();
 			try
 			{
-				string dir = global::MeleeTerraria.Common.Configs.TerrasmashLocations.Models(cfg.ModelsDir);
-				string root = Path.Combine(dir, "effects");
-				if (_assets == null || !string.Equals(_assets.Root, root, StringComparison.OrdinalIgnoreCase))
-				{
-					_assets?.Dispose();
-					_assets = new EffectsAssets(gd, root) { Log = m => ModContent.GetInstance<MeleeTerraria>()?.Logger.Warn("[fx] " + m) };
-				}
-				if (!_assets.RootExists) { Off($"no converted effect banks in {root} (run tools/model_convert --effects <files_dir> <ModelsDir>\\effects)"); return; }
+				string dir = EnsureAssets(gd, cfg);
+				KirbyPreloadHost.Arm(gd, dir);
+				if (!_assets.RootExists) { Off($"no converted effect banks in {_assets.Root} (run tools/model_convert --effects <files_dir> <ModelsDir>\\effects)"); return; }
+				_assets.UploadReady();
 				_fx ??= EffectsShader.Create(gd);
 				if (!ReadFrame()) return;
 				DrawsMeleeShields = _assets.Bank("EfCoData")?.Exists == true;
@@ -176,7 +223,8 @@ namespace MeleeTerraria.Common.Rendering
 				float zoom = (float)fxCamZoom;
 				if (!(zoom > 0.1f) || !float.IsFinite(zoom)) zoom = 1f;
 				for (int layer = 0; layer < 2; layer++)
-					RenderLayer(gd, layer, MeleeUnits.ToPixels * zoom, zoom);
+					if (!RenderLayer(gd, layer, MeleeUnits.ToPixels * zoom, zoom))
+						DrawsMeleeShields = false;   // no memory for this layer now: FighterDrawLayer.DrawStandInShields draws its plain disc instead
 				NpcSleepFx.Drawn = _npcSleepReady;
 			}
 			catch (Exception e)
@@ -213,13 +261,21 @@ namespace MeleeTerraria.Common.Rendering
 		{
 			int nb = NativeEffects.ReadBanks(Banks);
 			if (nb < 0) { Off("mtb_read_fx_banks returned " + MeleeCore.Describe(nb)); return false; }
-			Frame.BankStems.Clear();
-			for (int i = 0; i < Math.Min(nb, Banks.Length); i++) Frame.BankStems[Banks[i].Index] = Banks[i].Stem;
-			// Integration (wave 1, docs/VERIFY_effects_impl.md H3): the common bank and every bank the game has loaded (the
-			// match's fighters, at their creation) are read in full the first frame they are seen, not effect by effect in play.
+			BankNames.Update(Banks, Math.Min(nb, Banks.Length), Frame.BankStems);
+			// Queue each loaded bank once. First use can still load individual files immediately.
+			// kirby-preload: the copy banks are not in that list until the first inhale (the DLL loads them in
+			// ftKb_SpecialN_800EED50). One transition warms them with EfKbData, once per _assets, including when Kirby was
+			// created before this cache existed. Later frames hit the gate and load nothing.
 			Preload("EfCoData");
+			bool kirbyBase = false;
 			for (int i = 0; i < Math.Min(nb, Banks.Length); i++)
-				if ((Banks[i].Flags & NativeEffects.BLoaded) != 0) Preload(Banks[i].Stem);
+				if ((Banks[i].Flags & NativeEffects.BLoaded) != 0)
+				{
+					string stem = BankNames[i];
+					Preload(stem);
+					if (stem == KirbyPreload.BaseBank) kirbyBase = true;
+				}
+			KirbyPreloadHooks.Draw(KirbyPreload.Active, _assets, kirbyBase, kirbyBase, false, false, KirbyPreloadHost.Instance);
 
 			int np = NativeEffects.ReadParticles(Frame.Particles);
 			if (np < 0) { Off("mtb_read_particles returned " + MeleeCore.Describe(np)); return false; }
@@ -352,10 +408,8 @@ namespace MeleeTerraria.Common.Rendering
 			foreach (var kv in Frame.BankStems)
 				if (kv.Value == "EfCoData") { bank = kv.Key; break; }
 			EngineSession s = EngineDriver.Session;
-			if (bank < 0 || co == null || !co.Exists || s?.Mesh == null
-			    || co.Particle(NpcSleepFx.TexGroup, NpcSleepFx.TexPose, NpcSleepFx.TexPalette) == null)
+			if (bank < 0 || co == null || !co.Exists || s?.Mesh == null)
 				return;
-			_npcSleepReady = true;
 			float ox = s.Mesh.OriginPxX, oy = s.Mesh.OriginPxY;
 			int n = Frame.ParticleCount;
 			for (int i = 0; i < Main.maxNPCs; i++)
@@ -363,6 +417,12 @@ namespace MeleeTerraria.Common.Rendering
 				NPC npc = Main.npc[i];
 				if (!npc.active || !npc.TryGetGlobalNPC(out NpcStunned st) || st.SleepFx is not { Alive: true } fx)
 					continue;
+				// Do not force a synchronous texture load when no NPC needs the effect.
+				if (!_npcSleepReady)
+				{
+					if (co.Particle(NpcSleepFx.TexGroup, NpcSleepFx.TexPose, NpcSleepFx.TexPalette) == null) return;
+					_npcSleepReady = true;
+				}
 				if (n + fx.Count > Frame.Particles.Length)
 					Array.Resize(ref Frame.Particles, n + fx.Count + 256);
 				for (int k = 0; k < fx.Count; k++)
@@ -371,24 +431,22 @@ namespace MeleeTerraria.Common.Rendering
 			Frame.ParticleCount = n;
 		}
 
-		private static void Preload(string stem)
-		{
-			FxBankAssets b = _assets?.Bank(stem);
-			if (b == null || !b.Exists) return;
-			long t0 = Stopwatch.GetTimestamp();
-			int n = b.Preload();
-			if (n > 0)
-				Log($"preloaded effect bank {stem}: {n} files in {(Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency:F1} ms");
-		}
+		/// <summary>The effects cache KirbyPreload remembers. A new instance (the folder changed, or this was disposed) is not that one.</summary>
+		internal static object AssetsIdentity => _assets;
+
+		/// <summary>kirby-preload: one copy bank through the same Preload the loaded-bank pass uses (shared cache).</summary>
+		internal static void WarmCopyBank(string stem) => Preload(stem);
+
+		private static void Preload(string stem) => _assets?.Bank(stem)?.Preload();
 
 		private static readonly System.Collections.Generic.Comparer<FxModelInstance> OrderComparer =
 			System.Collections.Generic.Comparer<FxModelInstance>.Create((a, b) => a.Effect.Order.CompareTo(b.Effect.Order));
 
-		/// <summary>Draws one layer into its view's render target, sized to what it holds (clipped to the visible screen).</summary>
-		private static void RenderLayer(GraphicsDevice gd, int layer, float density, float zoom)
+		/// <summary>Draws one layer into its view's render target, sized to what it holds (clipped to the visible screen). False: the video memory did not give one.</summary>
+		private static bool RenderLayer(GraphicsDevice gd, int layer, float density, float zoom)
 		{
 			EffectsView v = Views[layer];
-			if (!EffectsPainter.Bounds(Frame, _assets, layer, out Vector4 box)) return;
+			if (!EffectsPainter.Bounds(Frame, _assets, layer, out Vector4 box)) return true;
 			// Clip to the visible world (plus a quarter screen): a fireball far away does not make a huge target.
 			EngineSession s = EngineDriver.Session;
 			float ox = s.Mesh.OriginPxX, oy = s.Mesh.OriginPxY;
@@ -397,29 +455,29 @@ namespace MeleeTerraria.Common.Rendering
 			float vcy = TileCollision.PxToUnitsY(Main.screenPosition.Y + Main.screenHeight * 0.5f, (int)oy);
 			box.X = Math.Max(box.X, vcx - vwU * 0.75f); box.Z = Math.Min(box.Z, vcx + vwU * 0.75f);
 			box.Y = Math.Max(box.Y, vcy - vhU * 0.75f); box.W = Math.Min(box.W, vcy + vhU * 0.75f);
-			if (box.X >= box.Z || box.Y >= box.W) return;
+			if (box.X >= box.Z || box.Y >= box.W) return true;
 			float hw = (box.Z - box.X) * 0.5f + MarginUnits, hh = (box.W - box.Y) * 0.5f + MarginUnits;
-			int needW = Math.Clamp((int)MathF.Ceiling(hw * 2f * density) + 2, 8, MaxRt), needH = Math.Clamp((int)MathF.Ceiling(hh * 2f * density) + 2, 8, MaxRt);
-			if (v.Rt == null || v.Rt.IsDisposed || v.Rt.Width < needW || v.Rt.Height < needH || v.Rt.Width > needW * 2 + 64 || v.Rt.Height > needH * 2 + 64)
-			{
-				v.Rt?.Dispose();
-				int rw = Math.Min(MaxRt, (needW + needW / 4 + 31) & ~31), rh = Math.Min(MaxRt, (needH + needH / 4 + 31) & ~31);
-				v.Rt = new RenderTarget2D(gd, rw, rh, false, SurfaceFormat.Color, DepthFormat.Depth24, 0, RenderTargetUsage.PreserveContents);
-			}
+			int max = EffectsTargetSize.Max(gd.GraphicsProfile == GraphicsProfile.HiDef);
+			bool ready = v.Target.Prepare(gd, hw, hh, density, max, Environment.TickCount64, NewTarget, out float scale);
+			if (v.Target.TakeRefusal() is { } refusal)
+				Log($"no video memory for an effects target of {refusal}; " + (ready ? $"drawn at {v.Rt.Width}x{v.Rt.Height}, scale {scale}" : "this layer is not drawn") + $", the full size is tried again in {EffectsTarget<RenderTarget2D>.RetryMs / 1000} s");
+			if (!ready) return false;
+			density *= scale;
 			v.CxU = MathF.Round((box.X + box.Z) * 0.5f * density) / density;
 			v.CyU = MathF.Round((box.Y + box.W) * 0.5f * density) / density;
-			v.DrawScale = 1f / zoom;
+			v.DrawScale = 1f / (zoom * scale);
 			v.World = EngineDriver.UnitsToWorld(v.CxU, v.CyU);
 			gd.SetRenderTarget(v.Rt);
 			gd.Viewport = new Viewport(0, 0, v.Rt.Width, v.Rt.Height);
 			gd.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.Transparent, 1f, 0);
 			v.Stats = EffectsPainter.DrawLayer(gd, _fx, Frame, _assets, layer, v.CxU, v.CyU, v.Rt.Width / density, v.Rt.Height / density);
 			v.Frame = _frame;
+			return true;
 		}
 
 		/// <summary>
 		/// THE HOOK (FighterDrawLayer.Draw): layer 0 before the fighters, layer 1 after them. Paints this frame's effects
-		/// render target centred on its own centre at scale 1/zoom (one texel = one screen pixel), Color.White: Melee's effects
+		/// render target centred on its own centre at scale 1/zoom (one texel = one screen pixel unless EffectsTargetSize had to scale it), Color.White: Melee's effects
 		/// carry their own light. The target holds premultiplied colour, which Terraria's premultiplied alpha blend expects.
 		/// </summary>
 		public static void DrawLayer(ref PlayerDrawSet drawInfo, int layer)

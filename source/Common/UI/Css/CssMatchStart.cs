@@ -45,6 +45,20 @@ namespace MeleeTerraria.Common.UI.Css
 		public static bool InputLocked { get; internal set; }
 
 		/// <summary>
+		/// terrarian-p1: true while the countdown is in its Ready phase, for the Terrarian (MeleePlayer.SetControls / PostUpdateRunSpeeds
+		/// hold him: TerrarianPick.HoldDuringReady). Not <see cref="InputLocked"/>: that one stays false while the engine's start lock is
+		/// armed (the fighters' real pads reach the engine then), and the Terrarian has no engine lock.
+		/// </summary>
+		public static bool TerrarianHeld { get; internal set; }
+
+		/// <summary>Writes both locks from the countdown's Ready phase and whether the engine's start lock is armed.</summary>
+		internal static void SetPadLock(bool countdownReady, bool nativeLockArmed)
+		{
+			TerrarianHeld = countdownReady; // tp1-ready-flag
+			InputLocked = countdownReady && !nativeLockArmed;
+		}
+
+		/// <summary>
 		/// During "Ready": the engine steps left until the countdown's "GO" tick (the frame of this tick included), else 0.
 		/// EngineDriver asks the match start's creation for this start lock (mtb_set_start_lock, docs/ENGINE_READY_INPUT.md),
 		/// so the engine turns the input on at the same tick <see cref="InputLocked"/> would end; while that lock is armed
@@ -56,7 +70,7 @@ namespace MeleeTerraria.Common.UI.Css
 		/// nothing while this is false.</summary>
 		public static bool HudVisible { get; internal set; } = true;
 
-		/// <summary>The mode picked on the screen at the last Start (TERRASMASH! by default).</summary>
+		/// <summary>The mode picked on the screen at the last Start (Terrasmash by default).</summary>
 		public static TerrasmashMode Rules { get; internal set; } = TerrasmashModes.Default;
 
 		/// <summary>Who plays, as the last Start handed it over (port order).</summary>

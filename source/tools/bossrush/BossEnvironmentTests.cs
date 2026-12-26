@@ -8,6 +8,9 @@ using EnvWorld = MeleeTerraria.Common.BossRush.BossEnvironment.EnvWorld;
 // Round 2 of br-worms-loot (G15): the environment lies of the bosses (BossEnvironment). Pure: the table's models are the decompiled conditions
 // (ans-grab out_NPC_all.txt, and Calamity 2.2.2's classes read from the user's .tmod copy) as arithmetic over a model world; the scope is the
 // very Enter / Exit / Run the host calls from BossRushSystem.AiInOwnedContext's try/finally, over a model world. Evidence level: synthetic test.
+// Sol review of round 2 (integration 1022): the decisions about the hour (the Eye, the Twins, the Destroyer, Skeletron, Prime and the Empress are
+// judged on a world by day, and their day AI is run inside the lie), the strict call (no AI in the real world while a save holds the statics) and
+// the list of the bosses the lie covers.
 static class BossEnvironmentTests
 {
 	static Action<string, bool, string> _c;
@@ -24,6 +27,10 @@ static class BossEnvironmentTests
 		Hold();
 		FinallyOrder();
 		Pure();
+		DayAi();
+		TimeAskScope();
+		Strict();
+		Coverage();
 	}
 
 	/// <summary>The sky arena the user fights in: night, nothing around, the player at px (49496, 5072) in a 6400 x 1800 world with the surface at row 493.</summary>
@@ -35,7 +42,7 @@ static class BossEnvironmentTests
 	static string Id(BossEnvironment.Row r) => r.ModName != null ? r.ClassName : r.BossId;
 
 	static EnvironmentLie With(EnvironmentLie l, string without)
-		=> new(without == "zones" ? ArenaZones.None : l.Zones, without == "surface" ? SurfaceLie.None : l.Surface, without == "narrow" ? 0 : l.NarrowBandPx, without != "day" && l.ClearDayMode, without != "empress" && l.EmpressNight);
+		=> new(without == "zones" ? ArenaZones.None : l.Zones, without == "surface" ? SurfaceLie.None : l.Surface, without == "narrow" ? 0 : l.NarrowBandPx, without != "day" && l.ClearDayMode, without != "empress" && l.EmpressNight, without != "decisions" && l.NightDecisions);
 
 	static IEnumerable<string> Components(EnvironmentLie l)
 	{
@@ -44,6 +51,7 @@ static class BossEnvironmentTests
 		if (l.NarrowBandPx > 0) yield return "narrow";
 		if (l.ClearDayMode) yield return "day";
 		if (l.EmpressNight) yield return "empress";
+		if (l.NightDecisions) yield return "decisions";
 	}
 
 	static void PerBoss()
@@ -57,6 +65,12 @@ static class BossEnvironmentTests
 				table.AppendLine($"  {r.Name,-40} NOT DONE: {r.Note}");
 				continue;
 			}
+			var pieces = Components(r.Lie).ToList();
+			if (pieces.Count == 1 && pieces[0] == "decisions")
+			{
+				DayCase(r, table);   // the lie of the Eye, the Twins and the Destroyer is only the decisions about the hour: nothing to judge on a night arena
+				continue;
+			}
 			bool deep = r.Lie.Surface == SurfaceLie.Deep;
 			EnvWorld w0 = deep ? Under() : Sky();
 			if (r.BossId is "skeletron" or "skeletron-prime") w0.Ai1 = 2f;      // a day tick before the night was written left it in the dawn mode
@@ -66,14 +80,16 @@ static class BossEnvironmentTests
 			bool after = r.Enraged(w1);
 			table.AppendLine($"  {r.Name,-40} {(r.Leaves ? "leaves / does not fight" : "enraged")}: {before} -> {after}   [{r.Lie}]{(r.Note != null ? "   note: " + r.Note : "")}");
 			var controls = new List<string>();
-			foreach (string comp in Components(r.Lie).Where(c => c != r.Unread))
+			foreach (string comp in Components(r.Lie).Where(c => c != r.Unread && c != "decisions"))
 			{
 				// the Eater under Calamity needs BOTH zones; a lie without one component must bring the condition back (the negative control of each piece)
 				EnvWorld wc = w0.Lied(With(r.Lie, comp));
 				if (!r.Enraged(wc)) controls.Add(comp);
 			}
-			Check($"{r.Name}: the sky arena at night {(r.Leaves ? "makes it leave or not fight" : "enrages it")} ({before}), the lie takes that away ({after}), and each piece it reads is needed (without: {string.Join(", ", Components(r.Lie).Where(c => c != r.Unread))} -> condition back)",
+			Check($"{r.Name}: the sky arena at night {(r.Leaves ? "makes it leave or not fight" : "enrages it")} ({before}), the lie takes that away ({after}), and each piece it reads is needed (without: {string.Join(", ", Components(r.Lie).Where(c => c != r.Unread && c != "decisions"))} -> condition back)",
 				before && !after && controls.Count == 0, controls.Count == 0 ? "" : "not needed or not working: " + string.Join(",", controls));
+			if (r.Lie.NightDecisions)
+				DayCase(r, table);
 		}
 		Console.Write(table.ToString());
 
@@ -114,7 +130,23 @@ static class BossEnvironmentTests
 		Check("after her AI call the Remix statics are the real ones again (worldSurface 493, empressRageMode as it was)", restoreW.WorldSurface == 493.0 && restoreW.EmpressRageMode && restoreW.Held == 0);
 	}
 
-	static bool Same(EnvironmentLie a, EnvironmentLie b) => a.Zones == b.Zones && a.Surface == b.Surface && a.NarrowBandPx == b.NarrowBandPx && a.ClearDayMode == b.ClearDayMode && a.EmpressNight == b.EmpressNight;
+	static bool Same(EnvironmentLie a, EnvironmentLie b) => a.Zones == b.Zones && a.Surface == b.Surface && a.NarrowBandPx == b.NarrowBandPx && a.ClearDayMode == b.ClearDayMode && a.EmpressNight == b.EmpressNight && a.NightDecisions == b.NightDecisions;
+
+	/// <summary>
+	/// Sol review of round 2, finding 1: a boss that reads the HOUR is judged on a world by day, fresh (nothing cleared beforehand): the day
+	/// enrages it or sends it away, the lie makes its AI be told it is night, and without that half of the lie the day is read again.
+	/// </summary>
+	static void DayCase(BossEnvironment.Row r, System.Text.StringBuilder table)
+	{
+		var d0 = new EnvWorld { Night = false };
+		bool before = r.Enraged(d0);
+		EnvWorld d1 = d0.Lied(r.Lie);
+		bool after = r.Enraged(d1);
+		EnvWorld back = d0.Lied(With(r.Lie, "decisions"));
+		table.AppendLine($"  {r.Name,-40} by day {(r.Leaves ? "leaves / does not fight" : "enraged")}: {before} -> {after}   (without the decisions: {r.Enraged(back)})");
+		Check($"{r.Name}: by day it {(r.Leaves ? "leaves or does not fight" : "is enraged")} ({before}), with the lie its AI is told it is night ({after}), and without the decisions half of the lie the day is read again ({r.Enraged(back)})",
+			before && !after && r.Enraged(back));
+	}
 
 	static void Lookup()
 	{
@@ -127,7 +159,9 @@ static class BossEnvironmentTests
 		Check("every vanilla type and Calamity class of the table gets exactly its lie", bad.Count == 0, string.Join(",", bad));
 		var inTable = BossEnvironment.Rows.Where(r => r.Done && r.ModName == null).SelectMany(r => r.Types).ToHashSet();
 		var others = BossRushRoster.Default.SelectMany(s => s.Cores.Concat(s.Parts).Concat(s.Minions)).Distinct().Where(t => !inTable.Contains(t)).ToList();
-		Check($"the other {others.Count} NPC types of the roster (King Slime, the Eye, the Twins, the Destroyer, Deerclops, Queen Slime, the Cultist, Moon Lord, Skeletron's hands, Prime's limbs, every minion) get no lie at all", others.All(t => BossEnvironment.ForVanilla(t).IsNone));
+		Check($"the other {others.Count} NPC types of the roster (King Slime, Deerclops, Queen Slime, the Cultist, Moon Lord, Skeletron's hands, Prime's limbs, the probes, every other minion) get no lie at all", others.All(t => BossEnvironment.ForVanilla(t).IsNone));
+		Check("the hour's lie covers the Eye and its servants, both Twins, every segment of the Destroyer, Skeletron, Prime and the Empress",
+			new[] { 4, 5, 125, 126, 134, 135, 136, 35, 127, 636 }.All(t => BossEnvironment.ForVanilla(t).NightDecisions) && new[] { 36, 128, 139, 50 }.All(t => !BossEnvironment.ForVanilla(t).NightDecisions));
 		Check("a class of another mod with the same name, the unfixed Calamity classes (Crabulon, the not-done rows) and nulls get no lie",
 			BossEnvironment.ForMod("OtherMod", "HiveMind").IsNone && BossEnvironment.ForMod("CalamityMod", "Crabulon").IsNone && BossEnvironment.ForMod("CalamityMod", "AquaticScourgeHead").IsNone && BossEnvironment.ForMod("CalamityMod", "Providence").IsNone
 			&& BossEnvironment.ForMod(null, "HiveMind").IsNone && BossEnvironment.ForMod("CalamityMod", null).IsNone);
@@ -146,6 +180,23 @@ static class BossEnvironmentTests
 		public bool Remix => Inner.Remix;
 		public bool EmpressRageMode { get => Inner.EmpressRageMode; set => Inner.EmpressRageMode = value; }
 		public float PlayerX => Inner.PlayerX;
+		public bool NightDecisions { get => Inner.NightDecisions; set => Inner.NightDecisions = value; }
+		public bool TryHoldGlobals() => Inner.TryHoldGlobals();
+		public void ReleaseGlobals() => Inner.ReleaseGlobals();
+	}
+
+	/// <summary>The model world with the host's TimeAsk behind its NightDecisions, as LiveEnvironment has it: what the detours of Main.IsItDay and NPC.ShouldEmpressBeEnraged read.</summary>
+	sealed class TimeWorld : IEnvironmentWorld
+	{
+		public readonly EnvWorld Inner = new();
+		public ArenaZones Zones { get => Inner.Zones; set => Inner.Zones = value; }
+		public double WorldSurface { get => Inner.WorldSurface; set => Inner.WorldSurface = value; }
+		public int TilesX { get => Inner.TilesX; set => Inner.TilesX = value; }
+		public int TilesY => Inner.TilesY;
+		public bool Remix => Inner.Remix;
+		public bool EmpressRageMode { get => Inner.EmpressRageMode; set => Inner.EmpressRageMode = value; }
+		public float PlayerX => Inner.PlayerX;
+		public bool NightDecisions { get => TimeAsk.Shown; set => TimeAsk.Shown = value; }
 		public bool TryHoldGlobals() => Inner.TryHoldGlobals();
 		public void ReleaseGlobals() => Inner.ReleaseGlobals();
 	}
@@ -378,6 +429,150 @@ static class BossEnvironmentTests
 		}
 		catch (InvalidOperationException) { }
 		Check("a throw while restoring the surface still runs the reader context's finally afterwards, and the zones are back by then", readerExitRan && tw.Inner.Zones == ArenaZones.None && tw.Inner.Held == 0);
+	}
+
+	/// <summary>
+	/// Sol review of round 2, finding 1: the DAY AI itself, run inside the lie. Each model is the first branch of the AI that reads the hour, as the
+	/// decompile writes it (the rows give the lines), asking the world through the same question the host's detours answer. Fields cleared before
+	/// the AI are not enough: the AI reads the hour again in the same call and sets the mode back, so every model is also run WITHOUT the lie.
+	/// </summary>
+	static void DayAi()
+	{
+		var models = new Dictionary<string, Action<EnvWorld>>
+		{
+			// :20552-20555 / :26562-26565: if (IsItDay() && ai[1] != 3 && ai[1] != 2) ai[1] = 2
+			["skeletron"] = w => { if (w.AsksDay() && w.Ai1 != 3f && w.Ai1 != 2f) w.Ai1 = 2f; },
+			["skeletron-prime"] = w => { if (w.AsksDay() && w.Ai1 != 3f && w.Ai1 != 2f) w.Ai1 = 2f; },
+			// :46142-46146, :46171-46180: flag4 = ShouldEmpressBeEnraged(); if (life == lifeMax && flag4 && !genuinelyEnraged) ai[3] += 2; if (flag4) every damage = 9999
+			["empress-of-light"] = w => { bool flag4 = w.AsksEmpressEnraged(); if (flag4 && !(w.Ai3 == 2f || w.Ai3 == 3f)) w.Ai3 += 2f; w.Damage = flag4 ? 9999 : 40; },
+			// :18734, :25326, :25971, :51510, :52612: if (IsItDay()) { velocity.Y -= ...; EncourageDespawn(10); return; }
+			["eye-of-cthulhu"] = w => { if (w.AsksDay()) w.Left = true; },
+			["the-twins"] = w => { if (w.AsksDay()) w.Left = true; },
+			["the-destroyer"] = w => { if (w.AsksDay()) w.Left = true; },
+		};
+		int ran = 0;
+		var bad = new List<string>();
+		foreach (BossEnvironment.Row r in BossEnvironment.Rows.Where(x => x.Done && x.Lie.NightDecisions))
+		{
+			if (!models.TryGetValue(r.BossId, out Action<EnvWorld> ai)) { bad.Add(r.BossId + " has no model"); continue; }
+			var inside = new EnvWorld { Night = false };
+			BossEnvironment.Prepare(in r.Lie, ref inside.Ai1, ref inside.Ai3);
+			BossEnvironment.Run(inside, in r.Lie, () => ai(inside));
+			var without = new EnvWorld { Night = false };
+			ai(without);
+			bool calm = inside.Ai1 == 0f && inside.Ai3 == 0f && !inside.Left && inside.Damage != 9999;
+			bool wakes = without.Ai1 == 2f || without.Ai3 == 2f || without.Left || without.Damage == 9999;
+			if (!calm || !wakes) bad.Add($"{r.BossId}: inside calm {calm}, without the lie it wakes {wakes}");
+			ran++;
+		}
+		Check($"the day AI of the {ran} covered bosses that read the hour, run on a world by day: inside the lie nothing wakes (no dawn mode, no rage bit, no 9999, nobody leaves); without it each one does",
+			ran == 6 && bad.Count == 0, string.Join("; ", bad));
+
+		// the Empress in a Remix world (IsItDay is always no there; her rage is a static and her height): the question is answered the same
+		BossEnvironment.Row empress = BossEnvironment.Rows.First(r => r.BossId == "empress-of-light");
+		var remix = new EnvWorld { Night = false, Remix = true, EmpressRageMode = true, BossY = 5000f };
+		var remixControl = remix.Clone();
+		models["empress-of-light"](remixControl);
+		BossEnvironment.Run(remix, in empress.Lie, () => models["empress-of-light"](remix));
+		Check("the Empress in a Remix world (rage static on, above the surface): enraged without the lie, calm inside it, and the rage static is back afterwards",
+			remixControl.Damage == 9999 && remix.Damage == 40 && remix.Ai3 == 0f && remix.EmpressRageMode);
+
+		// the hour is the only thing the decisions touch: the clock and the statics of the world are the real ones inside the call
+		var live = new EnvWorld { Night = false };
+		bool nightFlagIntact = false; double surface = -1;
+		BossEnvironment.Run(live, in BossEnvironment.Rows.First(r => r.BossId == "skeletron").Lie, () => { nightFlagIntact = !live.Night; surface = live.WorldSurface; });
+		Check("the world's clock is never written: inside Skeletron's lie it is still day by the clock and the surface is the real one (only the AI's question is answered)", nightFlagIntact && surface == 493.0 && !live.Night);
+	}
+
+	/// <summary>The host's flag (TimeAsk) follows the scope exactly: set inside the AI call, back after it, back when the AI throws, nested calls restore their own.</summary>
+	static void TimeAskScope()
+	{
+		Check("outside a lie TimeAsk answers the real hour", TimeAsk.IsItDay(true) && !TimeAsk.IsItDay(false) && !TimeAsk.Shown);
+		var skeletron = BossEnvironment.ForVanilla(35);
+		var quiet = BossEnvironment.ForVanilla(BossRushRoster.KingSlime);
+		var w = new TimeWorld();
+		bool insideDay = true, afterShown = true, quietInside = false;
+		BossEnvironment.Run(w, in skeletron, () =>
+		{
+			insideDay = TimeAsk.IsItDay(true);
+			BossEnvironment.Run(w, in quiet, () => quietInside = TimeAsk.Shown);   // a nested AI of a boss with no lie runs inside the outer call: it stays asked for the night (the outer AI is still running)
+		});
+		afterShown = TimeAsk.Shown;
+		Check("inside a covered boss's AI call the hour is asked for the night, and after it the real hour is back", !insideDay && quietInside && !afterShown && TimeAsk.IsItDay(true));
+		bool thrown = false;
+		try { BossEnvironment.Run(w, in skeletron, () => throw new InvalidOperationException("the AI threw")); }
+		catch (InvalidOperationException) { thrown = true; }
+		Check("when the AI throws the real hour is back (the finally)", thrown && !TimeAsk.Shown && TimeAsk.IsItDay(true));
+		var inner = BossEnvironment.ForVanilla(636);
+		bool innerBack = false;
+		BossEnvironment.Run(w, in skeletron, () =>
+		{
+			BossEnvironment.Run(w, in inner, () => { });
+			innerBack = TimeAsk.Shown;   // the inner exit gives back the OUTER lie, not the real hour
+		});
+		Check("nested covered calls: the inner exit gives back the outer lie, the outer exit the real hour", innerBack && !TimeAsk.Shown);
+	}
+
+	/// <summary>
+	/// Sol review of round 2 and the coordinator's decision: the AI of a spawned boss never sees the real world. When the lie needs the statics and a
+	/// save holds them, RunExact does not run the AI that tick (a Boss Rush run keeps Run: its boss is shown the real world for that second).
+	/// </summary>
+	static void Strict()
+	{
+		var plantera = BossEnvironment.ForVanilla(BossRushRoster.Plantera);
+		var saving = new EnvWorld { Saving = true, Zones = ArenaZones.Snow };
+		EnvWorld before = saving.Clone();
+		int ran = 0;
+		bool result = BossEnvironment.RunExact(saving, in plantera, () => ran++);
+		Check("a world save holds the statics: Plantera's AI is NOT run (false), the zones are given back and nothing is left held", !result && ran == 0 && saving.SameState(before) && saving.Held == 0);
+		var free = new EnvWorld { Zones = ArenaZones.Snow };
+		bool zonesInside = false; double surfaceInside = -1;
+		bool result2 = BossEnvironment.RunExact(free, in plantera, () => { ran++; zonesInside = (free.Zones & ArenaZones.Jungle) != 0; surfaceInside = free.WorldSurface; });
+		Check("no save: the AI runs inside the whole lie (the jungle, a surface that is not above her) and everything is put back", result2 && ran == 1 && zonesInside && surfaceInside == 0.0 && free.WorldSurface == 493.0 && free.Zones == ArenaZones.Snow && free.Held == 0);
+		var skeletron = BossEnvironment.ForVanilla(35);
+		var savingToo = new EnvWorld { Saving = true };
+		bool result3 = BossEnvironment.RunExact(savingToo, in skeletron, () => ran++);
+		Check("a lie that needs no static (the hour's decisions) is never held back by a save: Skeletron's AI runs", result3 && ran == 2 && !savingToo.NightDecisions);
+		var empress = BossEnvironment.ForVanilla(636);
+		var remixSaving = new EnvWorld { Saving = true, Remix = true };
+		Check("... except where the lie also writes statics (the Empress in Remix): held back", !BossEnvironment.RunExact(remixSaving, in empress, () => ran++) && ran == 2);
+		var throwing = new EnvWorld();
+		bool thrown = false;
+		try { BossEnvironment.RunExact(throwing, in plantera, () => throw new InvalidOperationException("the AI threw")); }
+		catch (InvalidOperationException) { thrown = true; }
+		Check("an AI that throws inside the strict call still gives everything back", thrown && throwing.SameState(new EnvWorld()));
+		var none = default(EnvironmentLie);
+		Check("the default lie runs the AI and asks for nothing", BossEnvironment.RunExact(new EnvWorld(), in none, () => ran++) && ran == 3);
+
+		// the tripwire the host logs once
+		var skelLie = BossEnvironment.ForVanilla(35);
+		var primeLie = BossEnvironment.ForVanilla(127);
+		var empLie = BossEnvironment.ForVanilla(636);
+		var eyeLie = BossEnvironment.ForVanilla(4);
+		Check("the tripwire: a covered boss that ends its AI call in the dawn mode (Skeletron, Prime: ai[1] == 2) or with the Empress's rage bit (ai[3] 2 or 3) means the decisions did not take",
+			BossEnvironment.HourLeaked(in skelLie, 35, 2f, 0f) && BossEnvironment.HourLeaked(in primeLie, 127, 2f, 0f) && BossEnvironment.HourLeaked(in empLie, 636, 0f, 2f) && BossEnvironment.HourLeaked(in empLie, 636, 0f, 3f));
+		Check("... and says nothing for a calm boss, a boss without the lie, or a field that is not its mode (Skeletron's ai[3], the Empress's ai[1], the Eye)",
+			!BossEnvironment.HourLeaked(in skelLie, 35, 0f, 3f) && !BossEnvironment.HourLeaked(in skelLie, 35, 1f, 0f) && !BossEnvironment.HourLeaked(in empLie, 636, 2f, 1f) && !BossEnvironment.HourLeaked(in empLie, 636, 0f, 1f)
+			&& !BossEnvironment.HourLeaked(in eyeLie, 4, 2f, 2f) && !BossEnvironment.HourLeaked(default(EnvironmentLie), 35, 2f, 0f));
+
+		// what the lie cannot hide is said
+		Check("Plantera in the Underworld (below maxTilesY - 200) and Duke Fishron in the top 800 px are enraged whatever the option says; the summon names them",
+			BossEnvironment.Uncovered(BossRushRoster.Plantera, (1800 - 200) * 16f + 16f, 1800) != null && BossEnvironment.Uncovered(BossRushRoster.DukeFishron, 700f, 1800) != null
+			&& BossEnvironment.Uncovered(BossRushRoster.PlanterasHook, 40000f, 1800) != null);
+		Check("... and nothing is said elsewhere: Plantera above the Underworld, the Duke at 800 px or lower, any other boss",
+			BossEnvironment.Uncovered(BossRushRoster.Plantera, 5000f, 1800) == null && BossEnvironment.Uncovered(BossRushRoster.DukeFishron, 800f, 1800) == null && BossEnvironment.Uncovered(BossRushRoster.Golem, 40000f, 1800) == null
+			&& BossEnvironment.Uncovered(BossRushRoster.SkeletronHead, 100f, 1800) == null);
+	}
+
+	/// <summary>The bosses the lie covers, by id, pinned: the Cheats tooltip names exactly these (PauseMenuTests' glue check reads the tooltip).</summary>
+	static void Coverage()
+	{
+		Check("the vanilla bosses covered, in the table's order: " + string.Join(", ", BossEnvironment.CoveredVanillaIds()),
+			BossEnvironment.CoveredVanillaIds().SequenceEqual(new[] { "plantera", "queen-bee", "golem", "duke-fishron", "empress-of-light", "skeletron", "skeletron-prime", "eye-of-cthulhu", "the-twins", "the-destroyer", "brain-of-cthulhu", "eater-of-worlds" }));
+		Check("the Calamity bosses covered: " + string.Join(", ", BossEnvironment.CoveredModClasses()),
+			BossEnvironment.CoveredModClasses().SequenceEqual(new[] { "DesertScourgeHead", "HiveMind", "PerforatorHive", "PlaguebringerGoliath", "Dragonfolly", "Polterghast", "CeaselessVoid", "OldDuke", "Anahita", "Leviathan" }));
+		Check("the rows NOT done (their enrage stays): " + string.Join(", ", BossEnvironment.NotCoveredIds()),
+			BossEnvironment.NotCoveredIds().SequenceEqual(new[] { "golem", "AquaticScourgeHead", "BrimstoneElemental", "PrimordialWyrmHead", "Providence", "Yharon" }));
 	}
 
 	static void Pure()

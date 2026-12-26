@@ -4,9 +4,9 @@ namespace MeleeTerraria.Common.Input
 	/// <summary>A controller connected after the initial sample may open CSS with a fresh Start.</summary>
 	public sealed class ControllerJoinGate
 	{
-		private int _connected, _pending, _held;
+		private int _connected, _pending, _held, _seats;
 		private bool _sampled;
-		public void Reset() { _connected = _pending = _held = 0; _sampled = false; }
+		public void Reset() { _connected = _pending = _held = _seats = 0; _sampled = false; }
 
 		/// <summary>
 		/// The one condition GamepadCapture evaluates before a new pad's Start may open CSS, kept pure so the UI test runs this very
@@ -35,13 +35,35 @@ namespace MeleeTerraria.Common.Input
 		public static bool PauseStartForwarded(bool chatOpen, bool editingSign, bool editingChest, bool inputBlocked)
 			=> !chatOpen && !editingSign && !editingChest && !inputBlocked;
 
-		public bool Step(int connected, int start, bool screenOpen, bool allowed, bool focused)
+		/// <summary>
+		/// One tick: true when a new controller's fresh Start opens the select screen. fix-1225-t: a player's controller that dropped and is back
+		/// is not a new one, so its Start pauses like before. <paramref name="seatPads"/>: the controller each port reads (MeleeMatchSetup.SeatPads);
+		/// a port that had a controller before the new one came is a player's seat, and the controller it reads now is that player's.
+		/// <paramref name="players"/> (bits): controllers known to be a player's by other facts (ControllerSlots.SeatedMask, a proven Steam copy).
+		/// A port a new controller opened for itself is no seat yet: its Start still opens the screen.
+		/// </summary>
+		public bool Step(int connected, int start, bool screenOpen, bool allowed, bool focused, int[] seatPads = null, int players = 0)
 		{
-			if (_sampled) _pending |= connected & ~_connected;
+			int arrived = _sampled ? connected & ~_connected : 0;
+			_pending |= arrived;
 			_sampled = true;
 			_connected = connected;
 			_pending &= connected;
+			int here = 0;
+			for (int p = 0; seatPads != null && p < seatPads.Length; p++)
+			{
+				int pad = seatPads[p] >= 0 ? 1 << seatPads[p] & connected : 0;
+				if (pad == 0)
+					continue;
+				here |= 1 << p;
+				if ((_pending & pad) == 0) _seats |= 1 << p;
+				else if ((_seats & 1 << p) != 0) _pending &= ~pad; // join-seat
+			}
+			_pending &= ~players; // join-players
+			// a player's seat is empty and a controller comes with Start down: the ports have not said yet whether it is his, so that Start is held
+			if (seatPads != null && (_seats & ~here) != 0) _held |= arrived;
 			int pressed = start & ~_held;
+			if ((pressed & ~_pending) != 0) pressed = 0;   // a player pauses in this very tick (Steam's copy of his controller may be the new one)
 			// Unfocused, the pad reader hands over neutral buttons (MeleeGamepads.Read), so a Start still held proves nothing: until a
 			// focused frame shows it released every Start counts as held, or the first focused frame would take it for a new press.
 			_held = focused ? start : -1;

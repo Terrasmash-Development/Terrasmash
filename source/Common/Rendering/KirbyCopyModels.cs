@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using MeleeTerraria.Common.Engine;
 
@@ -492,6 +493,60 @@ namespace MeleeTerraria.Common.Rendering
 				converted = e != null && Probe(dir, e) != null;
 				return converted ? _load(e.Key, e.Path) : null;
 			}
+
+			/// <summary>
+			/// kirby-preload: probe every hat, parts and metal entry now, so the first copy draw does not open a file.
+			/// <paramref name="cached"/> is the model cache (key "Kb/&lt;name&gt;"): a model already loaded supplies
+			/// <see cref="FromModel"/> and the file is not read again. A miss goes through <see cref="ReadShape"/> once.
+			/// Shared names (Popo/Nana, Bowser/Giga Bowser) share that one read. Returns how many entries gained a shape.
+			/// </summary>
+			public int Warm(string dir, Func<string, MtbmModel> cached)
+			{
+				if (string.IsNullOrEmpty(dir)) return 0;
+				if (!string.Equals(dir, _dir, StringComparison.Ordinal)) { Clear(); _dir = dir; }
+				var seen = new Dictionary<string, Shape>(StringComparer.Ordinal);
+				int n = 0;
+				void One(Entry e)
+				{
+					if (e == null || e.Probed) return;
+					e.Key = "Kb/" + e.Name;
+					e.Path = System.IO.Path.Combine(dir, "Kb", e.Name + ".mtbm");
+					if (seen.TryGetValue(e.Key, out Shape known))
+					{
+						e.Probed = true;
+						e.Shape = known;
+						if (known != null) n++;
+						return;
+					}
+					Shape derived = FromModel(cached?.Invoke(e.Key));
+					if (derived != null)
+					{
+						e.Probed = true;
+						e.Shape = derived;
+					}
+					else
+						Probe(dir, e);
+					seen[e.Key] = e.Shape;
+					if (e.Shape != null) n++;
+				}
+				foreach (Entry e in _parts) One(e);
+				foreach (Entry e in _metal) One(e);
+				foreach (Entry e in _hats) One(e);
+				return n;
+			}
+		}
+
+		/// <summary>The <see cref="Shape"/> Matches reads, taken from a model already in memory (no second open of the file).</summary>
+		public static Shape FromModel(MtbmModel m)
+		{
+			if (m?.Parent == null) return null;
+			int nj = m.Parent.Length;
+			var s = new Shape { Parent = (int[])m.Parent.Clone(), First = new int[nj + 1] };
+			if (m.Meshes != null)
+				foreach (MtbmMesh me in m.Meshes)
+					if (me != null && (uint)me.Joint < (uint)nj) s.First[me.Joint + 1]++;
+			for (int j = 0; j < nj; j++) s.First[j + 1] += s.First[j];
+			return s;
 		}
 
 		/// <summary>S[so..] = W * I, W the 3x4 matrix of the pose entry at o (row-major, as FighterRenderer.BuildSkin).</summary>

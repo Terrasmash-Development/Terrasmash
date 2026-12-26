@@ -39,7 +39,11 @@ for (int slot = 0; slot < 4; slot++) Check(NativeAutoAim.Targets[slot].Enabled &
 Check(Collision.Rays == 12, "rear fallback needs LOS too; out-of-range NPCs do not raycast");
 var layers = new List<GameInterfaceLayer>(); system.ModifyInterfaceLayers(layers);
 ((LegacyGameInterfaceLayer)layers[0]).Draw();
-Check(Utils.Labels.Count == 0, "compact markers draw no name labels");
+// autoaim-self: the only texts are the four taps' notices under the feet ("Pn Auto Aim ON"); the markers themselves draw no name labels.
+Check(Utils.Labels.Count(l => !l.Text.EndsWith(" Auto Aim ON")) == 0, "compact markers draw no name labels");
+Check(Utils.Labels.Select(l => l.Text).OrderBy(t => t).SequenceEqual(new[] { "P1 Auto Aim ON", "P2 Auto Aim ON", "P3 Auto Aim ON", "P4 Auto Aim ON" }),
+    "autoaim-self each port's tap shows its 'Pn Auto Aim ON' notice");
+Utils.Labels.Clear();
 // U20: Terraria's lock-on (3 arrows x fill/outline frames of LockOn_Cursor) per port; 10 frames reach the full vanilla fade-in.
 Main.GlobalTimeWrappedHourly = 0.25f;
 for (int frame = 0; frame < 10; frame++) { Main.spriteBatch.Lines.Clear(); ((LegacyGameInterfaceLayer)layers[0]).Draw(); }

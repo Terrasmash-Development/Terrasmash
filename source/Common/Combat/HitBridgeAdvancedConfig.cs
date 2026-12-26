@@ -21,6 +21,50 @@ namespace MeleeTerraria.Common.Combat
 
 		public static HitBridgeAdvancedConfig Instance => ModContent.GetInstance<HitBridgeAdvancedConfig>();
 
+		// ------------------------------------------------------------ Expert and Master (moved here from General, hitbridge-options)
+
+		// N02 proposal: outgoing HP normalization already compensates scaled enemy life.
+		[Header("ExpertMaster")]
+		[DefaultValue(1f), Range(0f, 5f), Increment(0.05f)]
+		public float ExpertOutgoingDamageScale = 1f;
+
+		[DefaultValue(1f), Range(0f, 5f), Increment(0.05f)]
+		public float MasterOutgoingDamageScale = 1f;
+
+		[DefaultValue(0.75f), Range(0f, 2f), Increment(0.05f)]
+		public float ExpertIncomingDamageScale = 0.75f;
+
+		[DefaultValue(0.6f), Range(0f, 2f), Increment(0.05f)]
+		public float MasterIncomingDamageScale = 0.6f;
+
+		// ------------------------------------------------------------ Terraria -> Melee: the reactions of the fighter (moved here from General)
+
+		/// <summary>Three incoming reactions: small non-explosive projectiles have none, ordinary enemies use Falco laser knockback,
+		/// bosses/minibosses and strong projectiles keep normal knockback. Off restores the pre-T10 reaction.</summary>
+		[Header("ProjectileFlinch")]
+		[DefaultValue(true)]
+		public bool EnableProjectileFlinchless = true;
+
+		[DefaultValue(IncomingKnockbackChoice.Legacy)]
+		public IncomingKnockbackChoice NormalEnemyKnockback = IncomingKnockbackChoice.Legacy;
+
+		[DefaultValue(IncomingKnockbackChoice.Legacy)]
+		public IncomingKnockbackChoice BossKnockbackReaction = IncomingKnockbackChoice.Legacy;
+
+		[DefaultValue(IncomingKnockbackChoice.Legacy)]
+		public IncomingKnockbackChoice MinibossKnockback = IncomingKnockbackChoice.Legacy;
+
+		[DefaultValue(IncomingKnockbackChoice.Legacy)]
+		public IncomingKnockbackChoice ProjectileKnockback = IncomingKnockbackChoice.Legacy;
+
+		/// <summary>
+		/// R20 (g11). On (default): a boss or miniboss too fast for its wind-up to be read (a dashing one) hurts on contact at once, and one
+		/// that crosses the fighter between two ticks still counts as touching it. Ordinary enemies are never affected. Off: every
+		/// enemy runs the full wind-up first.
+		/// </summary>
+		[DefaultValue(true)]
+		public bool FastEnemiesHurtOnContact = true;
+
 		// ------------------------------------------------------------ Melee -> Terraria: how much damage a hit does
 
 		/// <summary>Typical move: median maximum positive hitbox damage per Attack/Special action, 26 fighters (568 actions, subroutines included).</summary>
@@ -96,14 +140,6 @@ namespace MeleeTerraria.Common.Combat
 		[Increment(0.5f)]
 		public float CurveMinPercent = 1f;
 
-		/// <summary>
-		/// Recovery after an applied Terraria hit; does not change Melee combat. The user approved 120 (2 s) after an enemy hit. With
-		/// <see cref="HitBridgeConfig.AnyTerrariaDamageGrantsInvulnerability"/> the same single timer follows ANY Terraria damage to a human fighter.
-		/// </summary>
-		[DefaultValue(120)]
-		[Range(0, 600)]
-		public int NpcHitInvulnerabilityFrames = 120;
-
 		/// <summary>The Melee angle of a Terraria hit (361 = Melee's Sakurai angle).</summary>
 		[DefaultValue(361)]
 		[Range(0, 361)]
@@ -123,14 +159,6 @@ namespace MeleeTerraria.Common.Combat
 		[DefaultValue(5)]
 		[Range(1, 120)]
 		public int SpikeWindowFrames = 5;
-
-		/// <summary>
-		/// On by default: lava is Melee's Brinstar acid (docs/LAVA_BRINSTAR.md): 14 % fire damage straight up (angle 90,
-		/// growth 35, base 110), through the shield, not while intangible, and again only after 30 frames in it. Terraria's
-		/// lava damage and On Fire! never apply either way. Off: lava does nothing to the fighter.
-		/// </summary>
-		[DefaultValue(true)]
-		public bool LavaAsHit = true;
 
 		// ------------------------------------------------------------ Terraria -> Melee: which hits flinch
 
@@ -178,17 +206,28 @@ namespace MeleeTerraria.Common.Combat
 
 		// ------------------------------------------------------------ Taking the saved values of the old page
 
-		/// <summary>The keys that used to be in HitBridgeConfig and are here now (ConfigLegacyImport).</summary>
-		public static readonly string[] MovedKeys =
+		/// <summary>The keys U04 moved here from HitBridgeConfig (layout 1). NpcHitInvulnerabilityFrames and LavaAsHit were here and went back to General (layout 2).</summary>
+		public static readonly string[] U04Keys =
 		{
 			nameof(ReferenceMoveDamage), nameof(NormalEnemyHits), nameof(LargeEnemyHits), nameof(BossEnemyHits),
 			nameof(NpcReferencePercent), nameof(NpcWeightScale), nameof(BossKnockback), nameof(NpcBossKnockbackScale),
 			nameof(NpcHitstunScale), nameof(EnableContactFeedback), nameof(CurveMaxPercent), nameof(CurveTau),
-			nameof(CurveMinPercent), nameof(NpcHitInvulnerabilityFrames), nameof(IncomingAngle), nameof(IncomingKnockbackGrowth),
-			nameof(IncomingBaseKnockback), nameof(SpikeWindowFrames), nameof(LavaAsHit), nameof(WeakProjectileMaxSize),
+			nameof(CurveMinPercent), nameof(IncomingAngle), nameof(IncomingKnockbackGrowth),
+			nameof(IncomingBaseKnockback), nameof(SpikeWindowFrames), nameof(WeakProjectileMaxSize),
 			nameof(WeakProjectileTypes), nameof(StrongProjectileTypes), nameof(LightIncomingNpcTypes), nameof(NormalIncomingNpcTypes),
 			"LogHits", "WeakProjectileMaxDamage", "StrongProjectileMinKnockback",
 		};
+
+		/// <summary>The keys hitbridge-options moved here from HitBridgeConfig (layout 2).</summary>
+		public static readonly string[] OptionsKeys =
+		{
+			nameof(ExpertOutgoingDamageScale), nameof(MasterOutgoingDamageScale), nameof(ExpertIncomingDamageScale), nameof(MasterIncomingDamageScale),
+			nameof(EnableProjectileFlinchless), nameof(NormalEnemyKnockback), nameof(BossKnockbackReaction), nameof(MinibossKnockback),
+			nameof(ProjectileKnockback), nameof(FastEnemiesHurtOnContact),
+		};
+
+		/// <summary>Every key that used to be in HitBridgeConfig and is here now (ConfigLegacyImport).</summary>
+		public static readonly string[] MovedKeys = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(U04Keys, OptionsKeys));
 
 		/// <summary>
 		/// The page's layout stamp. DefaultValueHandling.Include on purpose: with tModLoader's Ignore|Populate a populate of "{}"
@@ -197,14 +236,46 @@ namespace MeleeTerraria.Common.Combat
 #pragma warning disable CS0414   // written by AfterLoad and saved by Newtonsoft.Json; nothing else reads it
 		[JsonProperty(ConfigLegacyImport.LayoutKey, DefaultValueHandling = DefaultValueHandling.Include)]
 		private int _layout;
+
+		[JsonProperty(HitBridgeConfig.OptionsLayoutKey, DefaultValueHandling = DefaultValueHandling.Include)]
+		private int _optionsLayout;
 #pragma warning restore CS0414
+
+		/// <summary>
+		/// Keys this build does not own: NpcHitInvulnerabilityFrames and LavaAsHit, which went back to HitBridgeConfig (kept until that
+		/// page has saved them; when this page's file omitted them because they were at their defaults, AfterLoad writes the defaults down
+		/// here, see ConfigLegacyImport.KeepOmitted) and anything a newer build wrote. Written back unchanged, so saving this page never
+		/// deletes a saved value.
+		/// </summary>
+#pragma warning disable CS0169   // only Newtonsoft.Json touches it
+		[JsonExtensionData]
+		private Dictionary<string, Newtonsoft.Json.Linq.JToken> _otherKeys;
+#pragma warning restore CS0169
 
 		/// <summary>After every load of this page: the technical options come from the old Hit Bridge page (ConfigLegacyImport).</summary>
 		[OnDeserialized]
 		private void AfterLoad(StreamingContext context)
 		{
-			if (ConfigLegacyImport.Take(this, nameof(HitBridgeAdvancedConfig), (nameof(HitBridgeConfig), MovedKeys)))
+			if (ConfigLegacyImport.Take(this, nameof(HitBridgeAdvancedConfig), (nameof(HitBridgeConfig), U04Keys)))
 				_layout = ConfigLegacyImport.Layout;
+			// hitbridge-options: a page already stamped takes only the ten options that moved now, once (its own stamp key).
+			if (ConfigLegacyImport.TakeStamped(this, nameof(HitBridgeAdvancedConfig), HitBridgeConfig.OptionsLayoutKey, HitBridgeConfig.OptionsLayout, (nameof(HitBridgeConfig), OptionsKeys)))
+				_optionsLayout = HitBridgeConfig.OptionsLayout;
+			if (ConfigLegacyImport.Stamped(nameof(HitBridgeConfig), HitBridgeConfig.OptionsLayout, HitBridgeConfig.OptionsLayoutKey))
+			{
+				// General has saved the two options that went back: Advanced's copies are stale and are not written again.
+				if (_otherKeys != null)
+					foreach (string key in HitBridgeConfig.MovedFromAdvancedKeys)
+						_otherKeys.Remove(key);
+			}
+			else
+			{
+				// General has not saved them yet and this page no longer owns them. A file written while it did owned them leaves a key out
+				// when its value was the default (tModLoader omits those); once this page is saved with its options stamp that absence would
+				// read as "nothing known", and General's own stale copy (a pre-U04 value) would win. Write the default down now, in memory.
+				ConfigLegacyImport.KeepOmitted(ref _otherKeys, nameof(HitBridgeAdvancedConfig), ConfigLegacyImport.Layout, HitBridgeConfig.OptionsLayoutKey,
+					HitBridgeConfig.MovedFromAdvanced);
+			}
 		}
 	}
 }

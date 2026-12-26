@@ -243,6 +243,22 @@ namespace MeleeTerraria.Common.Camera
 			if (Math.Abs(dy) > 1e-6 && roomY > 0) fit = Math.Min(fit, roomY / Math.Abs(dy));
 		}
 
+		/// <summary>The zoom a Melee-camera frame asks for: Melee's own, or Terraria's but never closer than Melee's.</summary>
+		public static double AskedZoom(bool meleeZoomOption, double meleeZoom, double terrariaZoom)
+			=> meleeZoomOption ? meleeZoom : Math.Min(Finite(terrariaZoom, 1.0), meleeZoom);
+
+		/// <summary>
+		/// <paramref name="zoom"/> inside what the screen can show: Terraria's minimum and <see cref="MaxZoom"/>. The camera-limit KO
+		/// needs the same limits for the picture the camera is heading to (CameraLimitSystem): under the minimum, a 720p window never
+		/// widens as far as Melee's framing asks.
+		/// </summary>
+		public static double ClampZoom(double zoom, double minZoom)
+		{
+			minZoom = Math.Max(Finite(minZoom, 1.0), 0.05);
+			if (!(zoom >= minZoom)) return minZoom;
+			return zoom > MaxZoom ? MaxZoom : zoom;
+		}
+
 		/// <summary>The frame's camera, or an inactive frame (Terraria's camera). Pure: same inputs, same frame.</summary>
 		public static CameraFrame Compute(in Inputs i)
 		{
@@ -269,11 +285,9 @@ namespace MeleeTerraria.Common.Camera
 				f.CenterY = i.FeetY - TerrariaFeetToCenter;
 				f.MeleeZoom = terrariaZoom;
 			}
-			double z = f.Source != CameraSource.Melee ? terrariaZoom
-				: i.MeleeZoom ? f.MeleeZoom
-				// "Terraria (zoomed out)": never closer than Melee's own zoom (P3-2 of docs/VERIFY_camera.md: with Terraria's
-				// zoom slider up, fighters far apart left the screen with the magnifier off)
-				: Math.Min(terrariaZoom, f.MeleeZoom);
+			// "Terraria (zoomed out)": never closer than Melee's own zoom (P3-2 of docs/VERIFY_camera.md: with Terraria's zoom slider
+			// up, fighters far apart left the screen with the magnifier off)
+			double z = f.Source != CameraSource.Melee ? terrariaZoom : AskedZoom(i.MeleeZoom, f.MeleeZoom, terrariaZoom);
 			if (f.Source == CameraSource.Melee && !i.CanonicalZoom)
 			{
 				double fit = FitZoom(i.Snapshot, f.CenterX, f.CenterY, i.View, i.Visible, i.Bodies, minZoom, out bool bossLeft, out bool overflow);
@@ -281,8 +295,8 @@ namespace MeleeTerraria.Common.Camera
 				f.PlayerOverflow = overflow;
 				if (fit < z) { z = fit; f.ZoomFitted = true; }
 			}
-			if (!(z >= minZoom)) { z = minZoom; f.ZoomClamped = true; }
-			if (z > MaxZoom) { z = MaxZoom; f.ZoomClamped = true; }
+			double shown = ClampZoom(z, minZoom);
+			if (shown != z) { z = shown; f.ZoomClamped = true; }
 			if (!double.IsFinite(f.CenterX) || !double.IsFinite(f.CenterY))
 				return default;
 			f.Zoom = z;

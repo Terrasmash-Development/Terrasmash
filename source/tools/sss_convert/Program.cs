@@ -291,7 +291,7 @@ namespace SssConvert
 
 		/// <summary>
 		/// stage_select.json from the rendered meshes. A key is omitted when the picture does not support it.
-		/// The 0.9, 0.6, 0.7, 0.45 and 0.25 cutoffs below are acceptance tests, not measurements from the disc.
+		/// The 0.45, 0.25 and 0.6 cutoffs below are acceptance tests, not measurements from the disc.
 		/// </summary>
 		static void Measure(HsdModel frame, HsdModel name, float frameAt, SBM_MnSelectStageDataTable table)
 		{
@@ -309,8 +309,6 @@ namespace SssConvert
 				Log(key + " box " + F4(l) + " " + F4(r) + " " + F4(t) + " " + F4(b));
 			}
 
-			bool haveMap = false;
-			int mapX = 0, mapY = 0, mapW = 0, mapH = 0;
 			if (frame == null)
 				Log("frame omitted: the stage-select frame model is absent");
 			else
@@ -326,39 +324,41 @@ namespace SssConvert
 				else
 				{
 					AddBox("frame", box.X, box.Y, box.W, box.H);
-                    if (TryPeak(only, thr, box.X, box.Y, box.W, box.H, true, out float vx)
-                        && TryPeak(only, thr, box.X, box.Y, box.W, box.H, false, out float vy))
-                    {
-                        int dividerX = (int)Math.Round((vx+HalfW)*Width/(2f*HalfW));
-                        int dividerY = (int)Math.Round((HalfH-vy)*Height/(2f*HalfH));
-                        // Double-line borders have texture margins. Use a proportional padding,
-                        // authored by this converter, rather than copying calibrated pixel boxes.
-                        int padding = Math.Max(2, box.W/40);
-                        mapX = dividerX+padding/2; mapY = box.Y+padding;
-                        mapW = box.X+box.W-padding-mapX; mapH = dividerY-padding/2-mapY;
-                        haveMap = mapW > 0 && mapH > 0;
-                        if (haveMap) AddBox("map", mapX, mapY, mapW, mapH);
-                        parts.Add("  \"divider_x\": " + F4(vx/HalfH));
-                        parts.Add("  \"divider_y\": " + F4(vy/HalfH));
-                    }
-                    else Log("map omitted: frame dividers could not be measured");
-                    if (haveMap)
-                    {
-                        PxToCss(mapX, mapY, mapW, mapH, out float ml, out float mr, out float mt, out float mb);
-                        
-                        
-                        // Text below the window, clear of the border: the label is authored
-                        // to fit that measured strip instead of repeating pixel coordinates.
-                        int inset = Math.Max(2, (box.W + box.H) / 200);
-                        int lowerY = mapY + mapH + inset;
-                        int lowerH = box.Y + box.H - lowerY - inset;
-                        if (lowerH > 0)
-                        {
-                            int titleY = lowerY + lowerH / 2;
-                            AddBox("title", mapX + inset, titleY, mapW - 2*inset, lowerH / 2);
-                            AddBox("name", mapX + inset, lowerY, mapW - 2*inset, Math.Max(1, lowerH / 2 - inset));
-                        }
-                    }
+					MeshPieces(frame, frameAt, thr, out Img lines, out var pieces);
+					if (lines != null && TryDivider(lines, box, true, out int vx0, out int vx1) && TryDivider(lines, box, false, out int hy0, out int hy1))
+					{
+						int crossX = (vx0 + vx1) / 2, crossY = (hy0 + hy1) / 2;
+						parts.Add("  \"divider_x\": " + F4((-HalfW + (vx0 + vx1) * 0.5f * (2f * HalfW / Width)) / HalfH));
+						parts.Add("  \"divider_y\": " + F4((HalfH - (hy0 + hy1) * 0.5f * (2f * HalfH / Height)) / HalfH));
+
+						// The map window: the largest rectangle of the upper right panel that touches no line, with a margin.
+						int margin = Px1080(MapMarginPx);
+						var panel = LargestEmpty(lines, crossX, box.Y, box.X + box.W, crossY);
+						if (panel.W > 2 * margin && panel.H > 2 * margin)
+							AddBox("map", panel.X + margin, panel.Y + margin, panel.W - 2 * margin, panel.H - 2 * margin);
+						else
+							Log("map omitted: the upper right panel has no free rectangle");
+
+						// The dial sits on the crossing of the dividers, the title picture in the lower panel, right of the dial.
+						var dial = pieces.FirstOrDefault(p => p.X <= crossX && p.X + p.W > crossX && p.Y <= crossY && p.Y + p.H > crossY);
+						var title = pieces.FirstOrDefault(p => p.Y > hy1 && p.X >= (dial.W > 0 ? dial.X + dial.W : vx1 + 1) && p.W > 3 * p.H);
+						if (title.W > 0)
+							AddBox("title", title.X, title.Y, title.W, title.H);
+						else
+							Log("title omitted: no wide piece under the horizontal divider");
+
+						// The stage's name (this mod's own text): right of the dial, under the divider, above the title.
+						var lower = LargestEmpty(lines, crossX, crossY, box.X + box.W, box.Y + box.H);
+						int nameX = dial.W > 0 ? dial.X + dial.W + Px1080(NameDialGapPx) : vx1 + 1 + Px1080(NameDialGapPx);
+						int nameY = hy1 + 1 + Px1080(NameDividerGapPx);
+						int nameRight = lower.X + lower.W - margin;
+						int nameBottom = title.W > 0 ? title.Y - Px1080(NameTitleGapPx) : lower.Y + lower.H - margin;
+						if (nameRight > nameX && nameBottom > nameY)
+							AddBox("name", nameX, nameY, nameRight - nameX, nameBottom - nameY);
+						else
+							Log("name omitted: no room between the dial, the divider and the title");
+					}
+					else Log("map omitted: frame dividers could not be measured");
 				}
 			}
 
@@ -431,53 +431,126 @@ namespace SssConvert
 
 		static string F4(float v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
-		/// <summary>An interior opacity peak. <paramref name="column"/> selects a vertical line (divider_x) or a horizontal line (divider_y).</summary>
-		static bool TryPeak(Img img, float thr, int x, int y, int w, int h, bool column, out float css)
+		// This mod's own layout, in pixels of a 1080 px high picture: the room left between the map window and the frame's lines,
+		// and between the stage's name and the dial, the divider and the title.
+		const int MapMarginPx = 3, NameDialGapPx = 15, NameDividerGapPx = 19, NameTitleGapPx = 11;
+
+		static int Px1080(int px) => (int)Math.Round(px * Height / 1080.0);
+
+		/// <summary>
+		/// The frame model mesh by mesh. <paramref name="lines"/> is the joint that reaches furthest (the frame's double lines);
+		/// <paramref name="pieces"/> are the bounds of every other display object (the dial, the title).
+		/// </summary>
+		static void MeshPieces(HsdModel frame, float frameAt, float thr, out Img lines, out List<(int X, int Y, int W, int H)> pieces)
 		{
-			css = 0f;
-			if (w < 16 || h < 8)
-				return false;
-			int span = column ? w : h;
-			int cross = column ? h : w;
-			int margin = Math.Max(2, span / 8);
-			if (margin * 2 >= span)
-				return false;
-			int[] count = new int[span];
-			for (int i = margin; i < span - margin; i++)
+			lines = null;
+			pieces = new();
+			int linesJoint = -1;
+			long best = 0;
+			for (int j = 0; j < frame.Joints.Count; j++)
+			{
+				int joint = j;
+				var one = new Img(Width, Height);
+				if (frame.Render(one, FullView(), new RenderSpec { Frame = frameAt, Joint = i => i == joint }) == 0)
+					continue;
+				if (one.OpaqueBounds(thr) is { } b && (long)b.W * b.H > best)
+				{
+					best = (long)b.W * b.H;
+					lines = one;
+					linesJoint = joint;
+				}
+			}
+			for (int j = 0; j < frame.Joints.Count; j++)
+			{
+				if (j == linesJoint)
+					continue;
+				int joint = j, k = 0;
+				for (var d = frame.Joints[j].Dobj; d != null; d = d.Next, k++)
+				{
+					int dobj = k;
+					var one = new Img(Width, Height);
+					if (frame.Render(one, FullView(), new RenderSpec { Frame = frameAt, Joint = i => i == joint, Dobj = (_, n) => n == dobj }) == 0)
+						continue;
+					if (one.OpaqueBounds(thr) is { } b)
+					{
+						pieces.Add(b);
+						Log($"frame piece: joint {joint} object {dobj} bounds {b}");
+					}
+				}
+			}
+		}
+
+		/// <summary>Pixels of a line: at least half the strongest alpha of the picture.</summary>
+		static bool[] Solid(Img img)
+		{
+			float max = 0f;
+			for (int i = 3; i < img.Px.Length; i += 4)
+				max = Math.Max(max, img.Px[i]);
+			var solid = new bool[img.W * img.H];
+			for (int i = 0; i < solid.Length; i++)
+				solid[i] = max > 0f && img.Px[i * 4 + 3] >= max * 0.5f;
+			return solid;
+		}
+
+		/// <summary>
+		/// The divider as a band of pixels [first, last], both lines of the double line included. <paramref name="vertical"/>
+		/// selects the vertical one (columns) or the horizontal one (rows). The outer eighths, where the frame's own sides
+		/// are, are not searched.
+		/// </summary>
+		static bool TryDivider(Img img, (int X, int Y, int W, int H) box, bool vertical, out int first, out int last)
+		{
+			first = last = -1;
+			var solid = Solid(img);
+			int span = vertical ? box.W : box.H;
+			int cross = vertical ? box.H : box.W;
+			for (int i = span / 8; i < span - span / 8; i++)
 			{
 				int c = 0;
 				for (int k = 0; k < cross; k++)
-				{
-					int xx = column ? x + i : x + k;
-					int yy = column ? y + k : y + i;
-					if ((uint)xx >= (uint)img.W || (uint)yy >= (uint)img.H)
-						continue;
-					if (img.Px[(yy * img.W + xx) * 4 + 3] > thr)
+					if (solid[vertical ? (box.Y + k) * img.W + box.X + i : (box.Y + i) * img.W + box.X + k])
 						c++;
-				}
-				count[i] = c;
+				if (c < cross * 0.6f)
+					continue;
+				int at = (vertical ? box.X : box.Y) + i;
+				if (first < 0)
+					first = at;
+				last = at;
 			}
-			int max = 0, at = -1;
-			var samples = new List<int>();
-			for (int i = margin; i < span - margin; i++)
+			return first >= 0 && last - first < span / 8;
+		}
+
+		/// <summary>The largest rectangle of [x0, x1) x [y0, y1) with no line pixel in it.</summary>
+		static (int X, int Y, int W, int H) LargestEmpty(Img img, int x0, int y0, int x1, int y1)
+		{
+			var solid = Solid(img);
+			x0 = Math.Max(0, x0);
+			y0 = Math.Max(0, y0);
+			x1 = Math.Min(img.W, x1);
+			y1 = Math.Min(img.H, y1);
+			(int X, int Y, int W, int H) best = default;
+			if (x1 <= x0 || y1 <= y0)
+				return best;
+			var free = new int[x1 - x0];
+			var stack = new Stack<(int Start, int Height)>();
+			for (int y = y0; y < y1; y++)
 			{
-				samples.Add(count[i]);
-				if (count[i] > max)
+				for (int x = x0; x < x1; x++)
+					free[x - x0] = solid[y * img.W + x] ? 0 : free[x - x0] + 1;
+				stack.Clear();
+				for (int i = 0; i <= free.Length; i++)
 				{
-					max = count[i];
-					at = i;
+					int h = i < free.Length ? free[i] : 0, start = i;
+					while (stack.Count > 0 && stack.Peek().Height >= h)
+					{
+						var top = stack.Pop();
+						if ((long)(i - top.Start) * top.Height > (long)best.W * best.H)
+							best = (x0 + top.Start, y - top.Height + 1, i - top.Start, top.Height);
+						start = top.Start;
+					}
+					stack.Push((start, h));
 				}
 			}
-			if (at < 0 || samples.Count == 0)
-				return false;
-			samples.Sort();
-			int median = samples[samples.Count / 2];
-			if (max < cross * 0.4f || max < median * 3 || max < 8)
-				return false;
-			css = column
-				? -HalfW + (x + at + 0.5f) * (2f * HalfW / Width)
-				: HalfH - (y + at + 0.5f) * (2f * HalfH / Height);
-			return float.IsFinite(css);
+			return best;
 		}
 
 	}

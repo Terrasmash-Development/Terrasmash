@@ -263,7 +263,8 @@ Check(AutoAimHold.HoldUpdates == 60, "R21 one second is 60 host updates");
 }
 
 // R21 acquisition rules in Auto Aim Assist Mode (policy only; bit 1 is the classifier's tap).
-void Assist(bool on) => aim.SetAssist(on);
+// The player's own one-second hold (byHold): entering the mode this way arms the marker. The host's sync of the saved mode does not (autoaim-self below).
+void Assist(bool on) => aim.SetAssist(on, byHold: true);
 Fresh(); Assist(true); scene = Array.Empty<AimCandidate>(); Step();
 Check(aim.Enabled && aim.Target == -1, "R21 mode on an empty screen: armed, searching, no lock");
 Check(aim.NeedsSelection(scene, scene.Length, 0, true), "R21 a searching marker asks for selection facts");
@@ -316,16 +317,52 @@ scene = new[] { V(8, 100) }; Step(); Check(!aim.Enabled, "R21 normal mode: a new
 Assist(true); Step(); Check(aim.Enabled && aim.Target == 8, "R21 entering the mode arms the marker at once");
 scene = Array.Empty<AimCandidate>(); Step(); Assist(false);
 Check(!aim.Enabled && aim.Target == -1, "R21 leaving the mode while searching switches the marker off");
-Assist(true); Step(1); Step(); scene = new[] { V(9, 100) }; Step();
-Check(aim.Enabled && aim.Target == 9, "R21 a Down with nothing visible in the mode stays armed (never an invisible OFF)");
+// autoaim-self (was "a Down with nothing visible in the mode stays armed"): every change now shows a notice, so an OFF is never an
+// invisible one. A tap on an armed marker with nothing to mark switches it OFF; the next enemy is NOT marked by itself.
+Assist(true); Step(); Check(aim.Enabled && aim.Target == -1 && aim.Wanted, "autoaim-self setup: the hold entering the mode arms an empty marker");
+Step(1); Step(); scene = new[] { V(9, 100) }; Step();
+Check(!aim.Enabled && aim.Target == -1 && !aim.Wanted, "autoaim-self a tap on an armed marker with nothing to mark switches it OFF: the enemy coming on screen is not marked by itself");
+Step(1); Step(); Check(aim.Enabled && aim.Target == 9, "autoaim-self the next tap marks the enemy on screen");
 Step(1); Step(); Check(!aim.Enabled, "R21 setup: switched off in the mode");
+aim.Reset(preserveInput: true); Step(); Step();
+Check(!aim.Enabled && aim.Target == -1 && !aim.Wanted, "autoaim-self a lock reset (KO, respawn, new fighter, session, match) keeps a Down OFF OFF in the mode: nothing is marked by itself");
+Step(1); Step(); Check(aim.Enabled && aim.Target == 9, "autoaim-self setup: a tap switches it back on");
 aim.Reset(preserveInput: true); Step();
-Check(aim.Enabled && aim.Target == 9, "R21 a lock reset (new fighter, session, match) re-arms the mode");
+Check(aim.Enabled && aim.Target == 9 && aim.Wanted, "autoaim-self a lock reset keeps an ON marker ON in the mode: it re-arms and marks (it never went off)");
 // Review L3: leaving and re-entering the mode forgets a Down OFF (SetAssist clears the pause).
 Step(1); Step(); Check(!aim.Enabled, "R21 setup: switched off by Down in the mode");
 Assist(false); Step(); Check(!aim.Enabled, "R21 leaving the mode while switched off: OFF");
 Assist(true); Step(); Check(aim.Enabled && aim.Target == 9, "R21 re-entering the mode after a Down OFF arms and marks at once");
 Assist(false);
+// autoaim-self: the host re-applies the saved mode every update (world entry, a load, AutoAimAssistPlayer.IsOn). That restore is
+// not the player's hold: it never turns the aim on. Only a tap (or the hold) does; a new world (Forget) starts OFF.
+Fresh(); scene = new[] { V(10, 100) }; aim.SetAssist(true); Step(); Step();
+Check(aim.Assist && !aim.Enabled && aim.Target == -1 && !aim.Wanted, "autoaim-self the saved mode restored at world entry arms nothing: no enemy is marked without a tap");
+Check(!aim.NeedsSelection(scene, scene.Length, 0, true), "autoaim-self an OFF marker in the restored mode asks for no selection facts");
+Step(1); Step(); Check(aim.Enabled && aim.Target == 10 && aim.Wanted, "autoaim-self then one tap marks, in the mode");
+aim.SetAssist(true); aim.SetAssist(false); aim.SetAssist(true); Step();
+Check(aim.Enabled && aim.Target == 10, "autoaim-self a re-applied mode keeps a real lock");
+scene = Array.Empty<AimCandidate>(); Step(); Check(aim.Enabled && aim.Target == -1, "autoaim-self setup: the lock gone, the ON marker searches");
+aim.SetAssist(false); aim.SetAssist(true); scene = new[] { V(11, 100) }; Step(); Step();
+Check(!aim.Enabled && aim.Target == -1, "autoaim-self a mode that flickers off and back without the hold leaves the emptied marker OFF: it never re-arms by itself");
+Step(1); Step(); Check(aim.Enabled && aim.Target == 11, "autoaim-self setup: ON again by a tap");
+aim.Forget(); scene = new[] { V(11, 100), V(12, 200) }; Step(); Step();
+Check(aim.Assist && !aim.Enabled && aim.Target == -1 && !aim.Wanted, "autoaim-self a new world (Forget) starts the aim OFF, also in the mode with the switch ON before");
+aim.Reset(preserveInput: true); Step();
+Check(!aim.Enabled, "autoaim-self and a lock reset after it still turns nothing on");
+// Edge, not level: a Down already held when the aim starts listening is no tap (the classifier gives the tap on a release that
+// follows its own press), and a Down held on and on never repeats one. Bit 1 of Update is that tap only.
+{
+    var edge = new AutoAimTargeting(); edge.SetAssist(true);
+    var seen = new[] { V(0, 100) };
+    edge.SuspendInput();                       // a session, controller or gate change: what is held now was pressed before
+    int taps = 0;
+    for (int i = 0; i < 30; i++) { var e = edge.Down.Step(true, true); taps += e == AutoAimHold.Event.Tap ? 1 : 0; edge.Update(seen, 1, 0, 0, 1, e == AutoAimHold.Event.Tap ? 1 : 0); }
+    { var e = edge.Down.Step(false, true); taps += e == AutoAimHold.Event.Tap ? 1 : 0; edge.Update(seen, 1, 0, 0, 1, e == AutoAimHold.Event.Tap ? 1 : 0); }
+    Check(taps == 0 && !edge.Enabled, "autoaim-self a Down held across a reset is no tap when it is released: the aim stays OFF");
+    for (int i = 0; i < 200; i++) { var e = edge.Down.Step(true, true); taps += e == AutoAimHold.Event.Tap ? 1 : 0; }
+    Check(taps == 0, "autoaim-self a Down held for 200 updates gives no tap (one hold only, at one second)");
+}
 
 // Four independent ports; one port releasing does not touch the others.
 var ports = Enumerable.Range(0, 4).Select(_ => new AutoAimTargeting()).ToArray();

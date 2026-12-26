@@ -118,6 +118,8 @@ int32_t mtbi_read_lava(MtbLavaState* out);
 /* ==== hit bridge for the CPU dummies (v2.22, agent:bridge-dummies): mtb_hit.c ==== */
 int32_t mtbi_read_hit_stats_slot(int32_t slot, MtbHitStats* out);
 int32_t mtbi_read_hurtboxes(int32_t slot, MtbHurtbox* out, int32_t cap);
+int32_t mtbi_read_hit_stats_sub(int32_t slot, int32_t sub, MtbHitStats* out);               /* v2.50 r4 */
+int32_t mtbi_read_hurtboxes_sub(int32_t slot, int32_t sub, MtbHurtbox* out, int32_t cap); /* v2.50 r4 */
 
 /* ==== accessory and chain links (v2.19, agent:grapple-links): mtb_grapple.c (included by mtb_core.c) ==== */
 int32_t mtbi_count_item_links(uint32_t uid);

@@ -35,7 +35,7 @@ namespace MeleeTerraria.Common.Terrasmash
 	}
 
 	/// <summary>
-	/// A safe spot for TERRASMASH!'s instant respawn, near the player's own spawn point (docs/TERRASMASH_MODES.md).
+	/// A safe spot for Terrasmash's instant respawn, near the player's own spawn point (docs/TERRASMASH_MODES.md).
 	/// The preferred spot is what Terraria's own respawn uses (<see cref="PickRespawn"/>; tModLoader IL of Player.Spawn):
 	/// the bed if the player set one in this world and Player.CheckSpawn still accepts it, else the world spawn
 	/// (Main.spawnTileX / spawnTileY). Player.FindSpawn alone gives -1 / -1 without a bed: the fallback is Spawn's, not

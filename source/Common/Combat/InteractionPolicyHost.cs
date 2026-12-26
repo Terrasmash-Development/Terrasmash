@@ -55,8 +55,33 @@ namespace MeleeTerraria.Common.Combat
 			return false;
 		}
 
+		/// <summary>Permissions captured for this session. Closed (the default) is an empty value, and every verdict stays today's.</summary>
+		public static CpuEnemyPermissions Permissions(EngineSession s, int slot)
+			=> !CpuEnemySession.Open || s == null ? default : CpuEnemySession.ForRole(RoleOf(s, slot));
+
+		/// <summary>True when this slot's outgoing hits use the human PvE curve (an authorized CPU). False leaves <see cref="HumanBalance.Applies"/>.</summary>
+		public static bool CpuBalance(EngineSession s, int slot) => Permissions(s, slot).Balance;
+
+		/// <summary>
+		/// Balance for this capsule. A live owner uses <see cref="CpuBalance(EngineSession, int)"/>. An ownerless article uses the
+		/// last explicit owner's permission, the same resolution as <see cref="ItemMayStrike"/>. Closed session, a gap, or a
+		/// recycled slot: false, so damage and burn stay on the curve from before this option.
+		/// </summary>
+		public static bool CpuBalance(EngineSession s, in MtbHitbox h)
+		{
+			if (h.OwnerKind != HitBridgeNative.OwnerItem || h.OwnerSlot >= 0)
+				return CpuBalance(s, h.OwnerSlot);
+			if (_items.TryLastOwner(h.ItemUid, out int lastSlot, out Role lastRole))
+				return CpuEnemyPolicy.PermissionForLastOwner(CpuEnemySession.Open, lastSlot, lastRole, RoleOf(s, lastSlot)).Balance; // cpu-enemies-balance-host
+			return false;
+		}
+
+		/// <summary>Enemy contact, charges and continuous projectiles. A human as before (slot 0, the local player, is one: nana-hits asks for P1's Nana); an authorized CPU too; otherwise only a human.</summary>
+		public static bool NpcBody(EngineSession s, int slot)
+			=> s != null && CpuEnemyPolicy.BodyMeets(slot == 0 || s.IsHuman(slot), Permissions(s, slot).AllowsFighterNpc(Operation.Contact));
+
 		/// <summary>May slot's fighter and Terraria's enemies interact (either direction)? Quiet: per-frame filters ask this.</summary>
-		public static bool MeetsNpcs(EngineSession s, int slot, Operation op) => FighterAndNpc(RoleOf(s, slot), op).Allowed;
+		public static bool MeetsNpcs(EngineSession s, int slot, Operation op) => FighterAndNpc(RoleOf(s, slot), op, Permissions(s, slot)).Allowed;
 
 		/// <summary>A projectile's origin now: the provenance it was born with (kept through owner changes and splits), or the
 		/// environment's when Terraria flags an untraced one as a trap.</summary>
@@ -70,7 +95,7 @@ namespace MeleeTerraria.Common.Combat
 		public static bool ProjectileMeets(EngineSession s, int slot, Projectile p)
 		{
 			Origin origin = OriginOf(p);
-			Verdict v = TerrariaOnFighter(origin, RoleOf(s, slot), Operation.Projectile);
+			Verdict v = TerrariaOnFighter(origin, RoleOf(s, slot), Operation.Projectile, Permissions(s, slot));
 			if (!v.Allowed && origin == Origin.Unknown)
 				LogOnce(v, Operation.Projectile, $"projectile type {p.type}");
 			return v.Allowed;
@@ -104,7 +129,7 @@ namespace MeleeTerraria.Common.Combat
 			Origin origin = OriginOf(in id);
 			Operation op = id.Kind == HitBridgeLogic.KindNpc ? Operation.Contact
 				: id.Kind == HitBridgeLogic.KindProjectile ? Operation.Projectile : Operation.Hazard;
-			Verdict v = TerrariaOnFighter(origin, RoleOf(EngineDriver.Session, slot), op);
+			Verdict v = TerrariaOnFighter(origin, RoleOf(EngineDriver.Session, slot), op, Permissions(EngineDriver.Session, slot));
 			if (!v.Allowed)
 				Note(v, op, $"slot {slot} <- {WhatOf(in id)}");
 			return v.Allowed;
@@ -163,7 +188,11 @@ namespace MeleeTerraria.Common.Combat
 		/// <summary>May this item capsule strike Terraria's enemies? (After <see cref="ObserveItems"/> of the same step.)</summary>
 		public static bool ItemMayStrike(EngineSession s, in MtbHitbox h)
 		{
-			Verdict v = _items.MayStrikeNpc(h.ItemUid, h.OwnerSlot, RoleOf(s, h.OwnerSlot), _anyNonHuman);
+			CpuEnemyPermissions perm = Permissions(s, h.OwnerSlot);
+			// Ownerless: the last explicit owner's permission, not the empty permission of slot -1. A gap hides that owner.
+			if (h.OwnerSlot < 0 && _items.TryLastOwner(h.ItemUid, out int lastSlot, out Role lastRole))
+				perm = CpuEnemyPolicy.PermissionForLastOwner(CpuEnemySession.Open, lastSlot, lastRole, RoleOf(s, lastSlot));
+			Verdict v = _items.MayStrikeNpc(h.ItemUid, h.OwnerSlot, RoleOf(s, h.OwnerSlot), _anyNonHuman, perm);
 			if (!v.Allowed)
 				Note(v, Operation.Item, $"item kind {_items.KindOf(h.ItemUid)} of slot {h.OwnerSlot}");
 			return v.Allowed;

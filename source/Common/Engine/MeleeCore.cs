@@ -367,15 +367,22 @@ namespace MeleeTerraria.Common.Engine
 			return IsLoaded ? _abi(out abi) : E_STATE;
 		}
 
+		/// <summary>
+		/// How the last <see cref="Init"/> handed the files folder to the DLL: plain, its 8.3 short name, ANSI bytes, or refused with
+		/// the reason (the DLL takes an ANSI path, see <see cref="NativePath"/>). Default before the first Init.
+		/// </summary>
+		public static NativePath.Prepared InitPath { get; private set; }
+
 		public static int Init(string filesDir)
 		{
+			InitPath = default;
 			if (!IsLoaded) return E_STATE;
 			if (string.IsNullOrEmpty(filesDir)) return E_ARG;
-			foreach (char c in filesDir)
-				if (c > 127) return E_ARG;   // the DLL takes an ANSI path; keep it to ASCII
-			byte[] b = Encoding.ASCII.GetBytes(filesDir + "\0");
-			if (b.Length - 1 > MaxPathBytes) return E_ARG;
-			return _init(b);
+			// The DLL takes an ANSI path: an accented folder goes in as its 8.3 name (or ANSI bytes), not as a silent E_ARG.
+			NativePath.Prepared path = NativePath.Prepare(filesDir, MaxPathBytes);
+			InitPath = path;
+			if (path.Refused) return E_ARG;
+			return _init(path.Bytes);
 		}
 
 		/// <summary>Undoes everything since the first init. The phantom victim (R16) never survives it: its slot is unhidden first (review R2).</summary>
@@ -535,5 +542,162 @@ namespace MeleeTerraria.Common.Engine
 			E_UNSUPPORTED => "MTB_E_UNSUPPORTED (-16, the pure pose replay does not cover this tree; nothing written)",
 			_ => rc >= 0 ? $"OK ({rc})" : $"unknown code {rc}",
 		};
+	}
+
+	/// <summary>
+	/// The folder paths melee_core.dll takes (mtb_init's files folder, mtb_audio_init_headless's audio root) are ANSI C strings: the
+	/// DLL runs GetFileAttributesA, getenv and fopen on them. A data folder with an accented letter in it (a Windows user name
+	/// such as Jose or Martin spelled with its accent, a folder picked with an n-tilde) cannot cross as ASCII, and the old rule
+	/// refused it with E_ARG: the engine never started and the chat only said "could not start" (bug review 2026-10-22, finding 3).
+	///
+	/// What the DLL gets, in this order:
+	///  1. a plain ASCII path, as it is;
+	///  2. else the 8.3 short name of the folder (GetShortPathNameW), when the volume makes short names and the answer is ASCII;
+	///  3. else the path in the system ANSI code page, only when every character survives the round trip (the verifier's
+	///     condition: short names can be switched off per volume);
+	///  4. else a refusal whose <see cref="Prepared.Problem"/> says what to do (move the folder to a path without accents).
+	/// Terraria-free: the Windows calls sit behind delegates, so tools/damage drives every branch.
+	/// </summary>
+	public static class NativePath
+	{
+		public enum Via { Plain, ShortName, Ansi, Refused }
+
+		/// <summary>The decision for one path. <see cref="Bytes"/> is NUL terminated and null when refused.</summary>
+		public readonly struct Prepared
+		{
+			public readonly Via Via;
+			public readonly byte[] Bytes;
+			/// <summary>The path as the DLL receives it (decoded), for the log. Null when refused.</summary>
+			public readonly string Text;
+			/// <summary>Why a path was refused, with the way out, for client.log. Null otherwise.</summary>
+			public readonly string Problem;
+			/// <summary>The same refusal as one short sentence for the chat ("the Melee engine gave up: ..."). Null otherwise.</summary>
+			public readonly string Notice;
+
+			public Prepared(Via via, byte[] bytes, string text, string problem, string notice)
+			{
+				Via = via;
+				Bytes = bytes;
+				Text = text;
+				Problem = problem;
+				Notice = notice;
+			}
+
+			public bool Refused => Via == Via.Refused;
+		}
+
+		/// <summary>The sentence the player reads in the chat ("Melee fighter unavailable (the Melee engine gave up: ...)").</summary>
+		public const string GiveUpReason = "the data folder path has accents or special characters the engine cannot read: move it to a plain path such as C:\\Terrasmash";
+
+		/// <summary>The way out, for the log lines. Setup's -ChangeRoot rewrites Terrasmash.root.txt.</summary>
+		public const string MoveAdvice = "move the Terrasmash data folder to a path without accents or special characters (for example C:\\Terrasmash) " +
+		                                 "and run Setup again with -ChangeRoot, or set the folder in the Engine Config to a plain path";
+
+		public static bool IsAscii(string path)
+		{
+			if (path == null)
+				return true;
+			foreach (char c in path)
+				if (c > 127)
+					return false;
+			return true;
+		}
+
+		public static Prepared Prepare(string path, int maxBytes)
+			=> Prepare(path, maxBytes, Win.ShortName, Win.AnsiBytes, Directory.Exists);
+
+		/// <summary>
+		/// The decision itself. <paramref name="shortName"/> answers the 8.3 name of an existing folder (null: none),
+		/// <paramref name="ansi"/> the exact system-code-page bytes of a path (null: some character does not fit), and
+		/// <paramref name="folderExists"/> whether the folder is there (a short name only exists for a real folder, so a missing one
+		/// is reported as missing, not as an accent problem). Whatever a delegate throws counts as "no answer".
+		/// </summary>
+		public static Prepared Prepare(string path, int maxBytes, Func<string, string> shortName, Func<string, byte[]> ansi, Func<string, bool> folderExists)
+		{
+			if (string.IsNullOrEmpty(path))
+				return Refuse("the files folder path is empty", "the engine files folder is not set");
+			if (IsAscii(path))
+				return Fit(Via.Plain, Encoding.ASCII.GetBytes(path), path, maxBytes);
+
+			if (!Try(folderExists, path))
+				return Refuse("the folder does not exist: " + path, "the engine files folder does not exist (see client.log)");
+
+			string shortPath = Try(shortName, path);
+			if (!string.IsNullOrEmpty(shortPath) && IsAscii(shortPath))
+				return Fit(Via.ShortName, Encoding.ASCII.GetBytes(shortPath), shortPath, maxBytes);
+
+			byte[] raw = Try(ansi, path);
+			if (raw != null && raw.Length > 0)
+				return Fit(Via.Ansi, raw, path, maxBytes);
+
+			return Refuse("the folder path has characters outside plain ASCII, Windows has no short (8.3) name for it " +
+			              "and the system code page cannot hold them (" + path + "): " + MoveAdvice, GiveUpReason);
+		}
+
+		private static Prepared Fit(Via via, byte[] bytes, string text, int maxBytes)
+		{
+			if (bytes.Length > maxBytes)
+				return Refuse("the path is longer than the " + maxBytes + " bytes the engine takes: " + text,
+				              "the engine files folder path is too long: use a shorter one");
+			byte[] z = new byte[bytes.Length + 1];
+			Buffer.BlockCopy(bytes, 0, z, 0, bytes.Length);
+			return new Prepared(via, z, text, null, null);
+		}
+
+		private static Prepared Refuse(string problem, string notice) => new Prepared(Via.Refused, null, null, problem, notice);
+
+		private static T Try<T>(Func<string, T> f, string arg)
+		{
+			if (f == null)
+				return default;
+			try { return f(arg); }
+			catch (Exception) { return default; }
+		}
+
+		/// <summary>The two Windows calls. Anything unexpected answers null, never throws.</summary>
+		internal static class Win
+		{
+			[DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+			private static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint cch);
+
+			[DllImport("kernel32.dll")]
+			private static extern uint GetACP();
+
+			/// <summary>The 8.3 form of an existing folder, or null (missing folder, short names switched off on the volume).</summary>
+			public static string ShortName(string path)
+			{
+				try
+				{
+					var sb = new StringBuilder(Math.Max(260, path.Length + 16));
+					uint n = GetShortPathName(path, sb, (uint)sb.Capacity);
+					if (n > sb.Capacity)   // the answer did not fit: n is the size it needs, NUL included
+					{
+						sb = new StringBuilder((int)n + 1);
+						n = GetShortPathName(path, sb, (uint)sb.Capacity);
+					}
+					return n == 0 || n >= sb.Capacity ? null : sb.ToString(0, (int)n);
+				}
+				catch (Exception)
+				{
+					return null;
+				}
+			}
+
+			/// <summary>The path's bytes in the process ANSI code page (what GetFileAttributesA and fopen read), null when a character does not fit.</summary>
+			public static byte[] AnsiBytes(string path)
+			{
+				try
+				{
+					Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+					Encoding ansi = Encoding.GetEncoding((int)GetACP(), EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+					byte[] bytes = ansi.GetBytes(path);
+					return ansi.GetString(bytes) == path ? bytes : null;   // the round trip: nothing changed on the way
+				}
+				catch (Exception)
+				{
+					return null;
+				}
+			}
+		}
 	}
 }

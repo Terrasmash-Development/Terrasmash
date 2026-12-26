@@ -14,6 +14,8 @@ namespace MeleeTerraria.Common.Multiplayer
 	/// port's keyboard is port 0 too. If controller 0 is NOT connected, port 0 takes the lowest connected controller
 	/// and that controller's own port stays Closed (verification H1: a lone pad on XInput index 1 drove nothing).
 	///
+	/// fix-1225-t: when port 0's controller drops and port 0 takes a free one meanwhile, port 0 goes back to its own when that returns.
+	///
 	/// Afterwards <see cref="Refresh"/> (every unpaused tick, WidescreenSystem; R01: also every frame of the select screen,
 	/// rules 1-2 only) follows the controllers with a stable rule, on AUTO ports (a port the select screen CHANGED with
 	/// SetPortKind, or set with AssignPad, is pinned; R01: the Start's hand-over setting a port to the kind it already has
@@ -70,6 +72,37 @@ namespace MeleeTerraria.Common.Multiplayer
 		/// <summary>One line per change, in English, for client.log (set by the mod).</summary>
 		public static Action<string> Log;
 
+		/// <summary>
+		/// controllers-screen: the four slots of the Controllers screen (ControllerSlots, keyed by DEVICE), as the setup sees them. While
+		/// <see cref="IPortSlots.Version"/> is not 0 (the player changed the slots in this session) every Human port follows them instead of the
+		/// automatic rules of the class comment: port p reads the index its slot's controller is on now, a port whose slot is empty is closed
+		/// (port 0 stays Human with the keyboard alone), a CPU port is left alone (<see cref="FollowSlots"/>). A controller the select screen puts
+		/// in a port (a join there, the shared-P1 split) is told back (<see cref="IPortSlots.Assigned"/>), so the two agree.
+		/// </summary>
+		public interface IPortSlots
+		{
+			/// <summary>0 while the slots are not in charge (the automatic rules); otherwise a number that changes with every change of a slot.</summary>
+			long Version { get; }
+
+			/// <summary>The index slot <paramref name="slot"/>'s controller is on now; -1 when the slot is empty or its controller is gone.</summary>
+			int IndexOf(int slot);
+
+			/// <summary>Who holds the slot (its controller connected, or gone and waited for): a number that a drop and return of his controller does not change; 0 for nobody.</summary>
+			long PlayerOf(int slot);
+
+			/// <summary>The select screen gave port <paramref name="port"/> the controller at <paramref name="index"/> (-1: none).</summary>
+			void Assigned(int port, int index);
+
+			/// <summary>A copy of the slots, for <see cref="Load"/>.</summary>
+			object Save();
+
+			/// <summary>A select screen closed without a start: the slots as they were at <see cref="Save"/>, except what the player set on the Controllers screen since.</summary>
+			void Load(object saved);
+		}
+
+		/// <summary>The Controllers screen's slots (set by the mod; null in the tests of the automatic rules and before the mod loads).</summary>
+		public static IPortSlots Slots;
+
 		private readonly PortBinding[] _ports = new PortBinding[PortCount];
 		private readonly bool[] _auto = new bool[PortCount];
 		private readonly Func<ButtonMap> _layout;
@@ -82,6 +115,16 @@ namespace MeleeTerraria.Common.Multiplayer
 
 		/// <summary>Port 0 was left without a controller by the select screen (AssignPad), not by a disconnection.</summary>
 		private bool _port0KeyboardOnly;
+		private bool _screenUp;   // the select screen is up (ScreenOpened .. ScreenClosed)
+
+		/// <summary>controllers-screen: the ports follow the slots, and who held each slot when they last did.</summary>
+		private bool _following;
+		private readonly long[] _slotPlayer = new long[PortCount];
+
+		/// <summary>fix-1225-t: port 0's own controller (its last index and what it is), and whether port 0 plays with another one while it is gone.</summary>
+		private int _ownPad = -1;
+		private PadIdentity _ownIdentity;
+		private bool _covered;
 
 		public int BackBufferWidth { get; }
 		public int BackBufferHeight { get; }
@@ -138,11 +181,85 @@ namespace MeleeTerraria.Common.Multiplayer
 					CharKind = -1,
 				};
 			}
+			FollowSlots();   // controllers-screen: a world entered after the player set the slots starts with them
 		}
 
+		/// <summary>
+		/// controllers-screen: the ports follow the Controllers screen's slots (<see cref="Slots"/>) while they are in charge.
+		///  - When a slot's player CHANGED (a join or a removal there; the first time, every slot): port 0 is Human on its slot's controller; ports
+		///    1-3 are Human on a taken slot's controller and a Human port whose slot is empty closes. CPU ports are never touched. Those ports are
+		///    pinned. The other ports stay as the player left them: P3 joining does not open the door P1 set to NA for P2.
+		///  - Every call: a port follows its slot's controller to whatever index that controller is on now (the same device, never another one),
+		///    and a port whose slot's controller is gone reads nothing (-1; port 0 the keyboard alone) instead of whatever takes that index next.
+		///    The select screen's own door changes stand until the slots change again (a controller it puts in a port is told back: <see cref="TellSlots"/>).
+		/// Returns true when a port changed. Cheap: four lookups.
+		/// </summary>
+		public bool FollowSlots()
+		{
+			IPortSlots slots = Slots;
+			long version = slots?.Version ?? 0;
+			if (version == 0)
+			{
+				_following = false;
+				return false;
+			}
+			bool first = !_following;
+			_following = true;
+			bool moved = false;
+			for (int p = 0; p < PortCount; p++)
+			{
+				ref PortBinding port = ref _ports[p];
+				long player = slots.PlayerOf(p);
+				bool taken = player != 0;
+				bool changed = first || player != _slotPlayer[p]; // slots-own-change
+				_slotPlayer[p] = player;
+				int index = taken ? slots.IndexOf(p) : -1;
+				if (port.Kind == PortKind.Cpu && (p != 0 || !changed))
+					continue; // slots-cpu
+				if (changed)
+				{
+					PortKind kind = taken || p == 0 ? PortKind.Human : port.Kind == PortKind.Human ? PortKind.Closed : port.Kind; // slots-close
+					if (port.Kind != kind)
+					{
+						port.Kind = kind;
+						port.CpuLevel = 0;
+						if (kind != PortKind.Human)
+							port.XInputIndex = -1;
+						moved = true;
+					}
+					_auto[p] = false;
+				}
+				if (port.Kind != PortKind.Human)
+					continue;
+				if (p == 0)
+				{
+					bool keyboardOnly = index < 0;   // P1 without a controller (none, or gone) plays with the keyboard and borrows nothing
+					if (port.XInputIndex != index || _port0KeyboardOnly != keyboardOnly)
+					{
+						port.XInputIndex = index;
+						_port0KeyboardOnly = keyboardOnly; // slots-p0-keyboard
+						if (index >= 0 && Connected(index))
+							_port0HadController = true;
+						moved = true;
+					}
+					continue;
+				}
+				if (taken && port.XInputIndex != index) // slots-follow
+				{
+					port.XInputIndex = index;
+					moved = true;
+				}
+			}
+			if (moved)
+				Log?.Invoke("[setup] the Controllers screen's slots: " + Describe());
+			return moved;
+		}
+
+		// dual reader (R8-1): the automatic rules below know the PRIMARY list only (MeleeGamepads.PrimaryPads, controllers 0..3 as before). SDL's own devices
+		// beside XInput's list (4..7) take a port only through the Controllers screen's slots.
 		private static int Lowest(int mask)
 		{
-			for (int i = 0; i < MeleeGamepads.MaxPads; i++)
+			for (int i = 0; i < MeleeGamepads.PrimaryPads; i++)
 				if ((mask & (1 << i)) != 0)
 					return i;
 			return -1;
@@ -166,16 +283,32 @@ namespace MeleeTerraria.Common.Multiplayer
 		/// </summary>
 		public bool Refresh(int connectedMask, bool openPorts = true)
 		{
+			if (Slots != null && Slots.Version != 0)
+			{
+				// controllers-screen: the slots decide; the automatic rules below are for a session where nobody set them
+				_seenMask = connectedMask & 0xF;
+				return FollowSlots(); // slots-refresh
+			}
 			connectedMask &= 0xF;
+			WatchOwnPad();
 			if (connectedMask == _seenMask)
 				return false;
 			int appeared = connectedMask & ~_seenMask;
 			_seenMask = connectedMask;
-			bool On(int index) => index >= 0 && index < MeleeGamepads.MaxPads && (connectedMask & (1 << index)) != 0;
+			bool On(int index) => index >= 0 && index < MeleeGamepads.PrimaryPads && (connectedMask & (1 << index)) != 0;
 			bool port0Missing = _auto[0] && _ports[0].Kind == PortKind.Human && !On(_ports[0].XInputIndex);
 			bool had = Port0HadController;
 			bool moved = false;
-			for (int i = 0; i < MeleeGamepads.MaxPads; i++)
+			int own = _covered ? OwnPadBack(appeared) : -1;
+			if (own >= 0) // own-pad-back
+			{
+				Log?.Invoke($"[setup] port 1's own controller is back on {own}; controller {_ports[0].XInputIndex} is free again");
+				_ports[0].XInputIndex = own;
+				_covered = false;
+				port0Missing = false;
+				moved = true;
+			}
+			for (int i = 0; i < MeleeGamepads.PrimaryPads; i++)
 			{
 				if ((appeared & (1 << i)) == 0 || HeldByHuman(i))
 					continue;
@@ -202,17 +335,21 @@ namespace MeleeTerraria.Common.Multiplayer
 				_ports[port].XInputIndex = i;
 				_ports[port].CpuLevel = 0;
 				if (port == 0)
+				{
 					port0Missing = false;
+					_covered = !IsOwnPad(i);
+				}
 				moved = true;
 				Log?.Invoke($"[setup] controller {i} connected -> {Ports[port]}");
 			}
 			if (port0Missing && had)
 			{
-				for (int i = 0; i < MeleeGamepads.MaxPads; i++)
+				for (int i = 0; i < MeleeGamepads.PrimaryPads; i++)
 				{
 					if (!On(i) || HeldByHuman(i))
 						continue;
 					_ports[0].XInputIndex = i;
+					_covered = true;
 					moved = true;
 					Log?.Invoke($"[setup] port 1's controller is missing -> {Ports[0]}");
 					break;
@@ -221,6 +358,105 @@ namespace MeleeTerraria.Common.Multiplayer
 			if (_ports[0].Kind == PortKind.Human && On(_ports[0].XInputIndex))
 				_port0HadController = true;
 			return moved;
+		}
+
+		/// <summary>Port 0's own controller while it is here: where it is and what it is.</summary>
+		private void WatchOwnPad()
+		{
+			int k = _ports[0].Kind == PortKind.Human ? _ports[0].XInputIndex : -1;
+			if (_covered || !Connected(k))
+				return;
+			_ownPad = k;
+			_ownIdentity = MeleeGamepads.IdentityOf(k);
+		}
+
+		/// <summary>
+		/// Which of the controllers that just <paramref name="appeared"/> is port 0's own one: the same identity, its old index before another; one
+		/// without identity only on its old index (the rule of ControllerSlots.HomeBack). -1: none.
+		/// </summary>
+		private int OwnPadBack(int appeared)
+		{
+			int back = -1;
+			for (int i = 0; i < MeleeGamepads.PrimaryPads; i++)
+			{
+				if ((appeared & (1 << i)) == 0 || HeldByHuman(i))
+					continue;
+				if (IsOwnPad(i) && (back < 0 || i == _ownPad))
+					back = i;
+			}
+			return back;
+		}
+
+		private bool IsOwnPad(int index)
+		{
+			PadIdentity id = MeleeGamepads.IdentityOf(index);
+			return _ownIdentity.Known ? id.SameAs(_ownIdentity) : !id.Known && index == _ownPad;
+		}
+
+		/// <summary>
+		/// fix-1225-aa: the select screen opens. A port 0 that never had a controller is on the keyboard, and the index it holds since the world entry
+		/// is nobody's: a controller that appears on the screen is a free one on any index (it joins with a button, <see cref="PlugWaits"/>),
+		/// instead of becoming port 0's on that one.
+		/// </summary>
+		public void ScreenOpened()
+		{
+			_screenUp = true;
+			if (_ports[0].Kind == PortKind.Human && !SlotsInCharge && !Port0HadController)
+				_ports[0].XInputIndex = -1; // screen-keyboard-p1
+		}
+
+		/// <summary>
+		/// Port 0 never had a controller (the slots not in charge): a controller plugged in on the select screen may be its player's own, so it does
+		/// not open a door by being there; A, Start or LB + RB does.
+		/// </summary>
+		public bool PlugWaits => !SlotsInCharge && !Port0HadController;
+
+		/// <summary>
+		/// The select screen is gone, or starts the match: a port 0 still without a controller takes back a free index, so its own pad, plugged in and
+		/// not touched or turned on later, is its own. <paramref name="friends"/>: the connected controllers that asked for a door or have one's hand.
+		/// </summary>
+		public void ScreenClosed(int friends = 0)
+		{
+			_screenUp = false;
+			if (_ports[0].Kind != PortKind.Human || _ports[0].XInputIndex >= 0 || _port0KeyboardOnly || SlotsInCharge)
+				return;
+			_ports[0].XInputIndex = IndexForPort0(0, friends); // screen-p1-back
+		}
+
+		/// <summary>
+		/// The index for a port 0 without a controller: a connected one nobody plays with, else the first nobody holds (none of <paramref name="taken"/>).
+		/// int-1225-b: one of <paramref name="friends"/> (its player set to NA or CPU, or Steam's copy of a player's) is not port 0's while somebody
+		/// else plays. With nobody else it is, after any untouched one: whoever is alone with the keyboard and a pad he pressed A on keeps both.
+		/// </summary>
+		private int IndexForPort0(int taken, int friends = 0)
+		{
+			int free = -1, pressed = -1;
+			bool alone = true;
+			for (int p = 1; p < PortCount; p++)
+				alone &= _ports[p].Kind != PortKind.Human || !Connected(_ports[p].XInputIndex);
+			for (int k = 0; k < MeleeGamepads.PrimaryPads; k++)
+			{
+				if (HeldByHuman(k) || (taken & (1 << k)) != 0)
+					continue;
+				if (Connected(k))
+				{
+					if ((friends & (1 << k)) == 0) // p1-not-a-friends
+						return k;
+					if (pressed < 0)
+						pressed = k;
+				}
+				else if (free < 0)
+					free = k;
+			}
+			return alone && pressed >= 0 ? pressed : free; // p1-alone
+		}
+
+		/// <summary>The controller each port reads now into <paramref name="pads"/> (-1: none): port 0's fighter's, and the Human ports'.</summary>
+		public static void SeatPads(IMeleeMatchSetup setup, int preferred, int[] pads)
+		{
+			pads[0] = ResolveLocalPad(setup, preferred);
+			for (int p = 1; p < PortCount; p++)
+				pads[p] = setup?.PadOf(p) ?? -1;
 		}
 
 		/// <summary>
@@ -325,7 +561,10 @@ namespace MeleeTerraria.Common.Multiplayer
 			if (kind == PortKind.Human)
 			{
 				if (p.XInputIndex < 0)
-					p.XInputIndex = port == 0 ? Port0PadWhenHuman() : FreeConnectedPad();
+					// controllers-screen: with the slots in charge a door opened as HMN takes its own slot's controller or none (a free
+					// controller is somebody's who has not joined, or Steam's echo of one), never the lowest free one
+					p.XInputIndex = SlotsInCharge ? Slots.IndexOf(port) // slots-open
+						: port == 0 ? Port0PadWhenHuman() : FreeConnectedPad();
 				p.CpuLevel = 0;
 			}
 			else
@@ -335,6 +574,27 @@ namespace MeleeTerraria.Common.Multiplayer
 			}
 			Log?.Invoke($"[setup] {Ports[port]}");
 			return true;
+		}
+
+		/// <summary>The slots are in charge (the player set them in this session).</summary>
+		private static bool SlotsInCharge => Slots != null && Slots.Version != 0;
+
+		/// <summary>
+		/// controllers-screen: the select screen PUT a controller in a port (a join, the shared-P1 split, a door given its controller back): the
+		/// slot follows, so the Controllers screen and the ports agree. A door closed or made a CPU does not free its slot (a mode that closes
+		/// P2-P4, Terrasmash, must not undo the player's slots): the slot keeps its controller for the next match.
+		/// </summary>
+		private void TellSlots(int port)
+		{
+			IPortSlots slots = Slots;
+			if (slots == null || slots.Version == 0 || _ports[port].Kind != PortKind.Human)
+				return;
+			slots.Assigned(port, _ports[port].XInputIndex); // slots-mirror
+			// what this slot says now is what its port already is; the slot its controller left (a closed door's) has nothing to follow either
+			long player = slots.PlayerOf(port);
+			for (int p = 0; p < PortCount; p++)
+				if (p == port || player != 0 && _slotPlayer[p] == player)
+					_slotPlayer[p] = slots.PlayerOf(p);
 		}
 
 		public bool AssignPad(int port, int xinputIndex)
@@ -359,14 +619,19 @@ namespace MeleeTerraria.Common.Multiplayer
 								_port0HadController = true;
 						}
 						Log?.Invoke($"[setup] {Ports[i]}");
+						TellSlots(i);
 					}
 			_ports[port].XInputIndex = xinputIndex;
 			_auto[port] = false;
 			if (port == 0)
+			{
 				_port0KeyboardOnly = xinputIndex < 0;
+				_covered = false;
+			}
 			if (port == 0 && xinputIndex >= 0)
 				_port0HadController = true;
 			Log?.Invoke($"[setup] {Ports[port]}");
+			TellSlots(port);
 			return true;
 		}
 
@@ -436,7 +701,7 @@ namespace MeleeTerraria.Common.Multiplayer
 
 		private int FreeConnectedPad()
 		{
-			for (int i = 0; i < MeleeGamepads.MaxPads; i++)
+			for (int i = 0; i < MeleeGamepads.PrimaryPads; i++)
 				if (Connected(i) && !HeldByHuman(i))
 					return i;
 			return -1;
@@ -452,6 +717,8 @@ namespace MeleeTerraria.Common.Multiplayer
 		{
 			if (_port0KeyboardOnly)
 				return -1;   // left keyboard only by the select screen (item X'): not even controller 0 comes back by itself
+			if (_screenUp && !Port0HadController)
+				return -1; // screen-keyboard-again: door to CPU and back with the screen up, still nobody's index
 			int k = Port0HadController ? FreeConnectedPad() : -1;
 			if (k < 0 && !HeldByHuman(0))
 				k = 0;
@@ -471,12 +738,17 @@ namespace MeleeTerraria.Common.Multiplayer
 			internal readonly bool[] Auto = new bool[PortCount];
 			internal int SeenMask;
 			internal bool Port0HadController, Port0KeyboardOnly;
+			internal bool Following, Covered;
+			internal readonly long[] SlotPlayer = new long[PortCount];
+			internal object Slots;
 		}
 
 		/// <summary>A copy of what the select screen can change (a transaction's snapshot: Common/Terrasmash/AnchorFlowSystem).</summary>
 		public State Capture()
 		{
-			var s = new State { SeenMask = _seenMask, Port0HadController = _port0HadController, Port0KeyboardOnly = _port0KeyboardOnly };
+			var s = new State { SeenMask = _seenMask, Port0HadController = _port0HadController, Port0KeyboardOnly = _port0KeyboardOnly,
+				Following = _following, Covered = _covered, Slots = Slots?.Save() };
+			Array.Copy(_slotPlayer, s.SlotPlayer, PortCount);
 			Array.Copy(_ports, s.Ports, PortCount);
 			Array.Copy(_auto, s.Auto, PortCount);
 			return s;
@@ -486,16 +758,32 @@ namespace MeleeTerraria.Common.Multiplayer
 		/// Puts back a <see cref="Capture"/>: a transaction that ended without a match start (review R1 finding 2: joins, door
 		/// changes and controller swaps made on the select screen are undone, a controller handed from P1 to another door goes
 		/// back to P1). The next <see cref="Refresh"/> follows any controller that changed since, as it would have.
+		/// The slots go back with the ports, so a player who joined there can join again; what the player set on the Controllers screen
+		/// meanwhile stays, and the ports take it.
 		/// </summary>
 		public void Restore(State s)
 		{
 			if (s == null)
 				return;
+			int joined = 0;   // the controllers players 2-4 hold now: joined on the screens whose changes are undone
+			for (int p = 1; p < PortCount; p++)
+				if (_ports[p].Kind == PortKind.Human && _ports[p].XInputIndex >= 0)
+					joined |= 1 << _ports[p].XInputIndex;
 			Array.Copy(s.Ports, _ports, PortCount);
 			Array.Copy(s.Auto, _auto, PortCount);
 			_seenMask = s.SeenMask;
 			_port0HadController = s.Port0HadController;
 			_port0KeyboardOnly = s.Port0KeyboardOnly;
+			_covered = s.Covered;
+			Slots?.Load(s.Slots); // restore-slots
+			_following = SlotsInCharge;   // the ports of a session nobody had set are as if they had followed empty slots: only a slot with a player changes one
+			for (int p = 0; p < PortCount; p++)
+				_slotPlayer[p] = s.Following ? s.SlotPlayer[p] : 0;
+			FollowSlots();
+			// A port 0 that never had a controller does not get, by the snapshot's index, the one a friend joined with.
+			if (!SlotsInCharge && !_port0HadController && _ports[0].Kind == PortKind.Human && _ports[0].XInputIndex >= 0
+			    && (joined & (1 << _ports[0].XInputIndex)) != 0)
+				_ports[0].XInputIndex = IndexForPort0(joined); // restore-p1-joined
 			Log?.Invoke("[setup] restored (a select screen closed without a start): " + Describe());
 		}
 

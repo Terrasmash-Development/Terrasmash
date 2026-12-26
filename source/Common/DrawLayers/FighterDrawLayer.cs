@@ -47,8 +47,8 @@ namespace MeleeTerraria.Common.DrawLayers
 		private static bool _visLogged;
 		private static bool _modelLogged;
 
-		// Guard shields use the engine effect from the converted bank. The stand-in port marker
-		// uses combat.json colours when available, otherwise a host-owned neutral colour.
+		// The stand-in port marker and the stand-in shield (FighterDrawLayer.StandInShield.cs)
+		// use combat.json colours when available, otherwise a host-owned neutral colour.
 		private static readonly Color StandInMarker = new Color(180, 180, 180);
 
 #if LEGACY_SPRITE_SHEETS
@@ -156,7 +156,7 @@ namespace MeleeTerraria.Common.DrawLayers
 			for (int i = 0; i < FighterRenderer.ItemViewCount; i++)
 				DrawModelView(ref drawInfo, FighterRenderer.ItemView(i));
 
-			// Guard shields are rendered from the converted effect bank.
+			DrawStandInShields(ref drawInfo, s, pos);   // only while Melee's own shield effect cannot be drawn
 			// Melee's effects in front of the fighters (agent:w1-effects: EffectsRenderer, z >= 0), last.
 			EffectsRenderer.DrawLayer(ref drawInfo, 1);
 		}

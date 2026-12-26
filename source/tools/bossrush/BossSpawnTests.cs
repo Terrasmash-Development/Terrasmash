@@ -27,6 +27,8 @@ static class BossSpawnTests
 		ModGround();
 		Console.WriteLine("== 23. br-worms-loot: where every boss spawns (BossSpawn) and where SpawnOnPlayer's random tile would put it ==");
 		Spawns();
+		Console.WriteLine("== 23b. fix-1225-h: a boss that collides with tiles never appears inside blocks ==");
+		Blocked();
 		Console.WriteLine("== 24. br-worms-loot: the Destroyer's first seconds from its spawn point (AI_037 head model) ==");
 		DestroyerSeconds();
 		Console.WriteLine("== 25. br-worms-loot: every escape / despawn condition of every boss in the arena (BossEscapeAudit) ==");
@@ -184,7 +186,7 @@ static class BossSpawnTests
 		new() { Name = "hill 60 tiles under the deck", WorldW = 6400, WorldH = 1800, AnchorTileX = 3260, AnchorTileY = 292, SurfaceRow = 352 },
 	};
 
-	static readonly FinalDestinationShape Fd = FinalDestinationShape.BuiltIn();
+	static readonly FinalDestinationShape Fd = TestShapes.FinalDestination();
 
 	/// <summary>The floor's footprint the mod builds on a 2560x1440 screen (the user's), and a 3840x2160 one.</summary>
 	static ArenaFloor.Footprint FloorFor(int w, int h) => ArenaFloor.FootprintFor(ArenaFloor.VisibleWorldRect(w, h, ArenaFloor.TerrariaForcedMinimumZoom(w, h)));
@@ -501,6 +503,98 @@ static class BossSpawnTests
 		BossSpawn.Point pl = BossSpawn.Plan(in edgeL, in wb, edgeL.AnchorX + 300), pr = BossSpawn.Plan(in edgeR, in wb, edgeR.AnchorX - 300);
 		Check($"near the world's left edge (anchor tile 70) with the player right of the anchor, and near the right edge with the player left of it, the worm appears on the side with room: left plan x = {pl.X / 16f:F1} tiles, right plan x = {pr.X / 16f:F1} tiles (world 6400)",
 			BossSpawn.Check(in edgeL, in wb, pl.X, pl.Y) == null && BossSpawn.Check(in edgeR, in wb, pr.X, pr.Y) == null && pl.X / 16f > BossSpawn.WorldMarginTiles && pr.X / 16f < 6400 - BossSpawn.WorldMarginTiles);
+	}
+
+	// ================================================================ 23b. walls in the arena
+
+	static void Blocked()
+	{
+		ArenaFloor.Footprint floor = FloorFor(2560, 1440);
+		Scenario sc = Scenarios[0];
+		BossSpawn.Arena arena = ArenaOf(sc, true, floor), deck = ArenaOf(sc, false, floor);
+		var golem = new BossSpawn.Body(140, 140, BossSpawn.Kind.Ground);
+		var eye = new BossSpawn.Body(100, 110, BossSpawn.Kind.Air);
+		float ax = arena.AnchorX, ay = arena.AnchorY, pX = ax - 200f;
+
+		BossSpawn.Obstacles With(bool extended, Func<int, int, bool> extra)
+		{
+			var ground = Solid(sc, extended, floor);
+			Func<int, int, bool> all = (x, y) => ground(x, y) || extra(x - sc.AnchorTileX, y - sc.AnchorTileY);
+			return new BossSpawn.Obstacles { Solid = (l, t, w, h) => TouchesSolid(all, l, t, w, h), Players = new BossFleeRules.Box[0] };
+		}
+
+		// one-tile pillars exactly on Plan's five X (0, +-half offset, +-offset): free room is left between them
+		float off = BossSpawn.GroundOffsetShare * arena.HalfBlastPx;
+		int[] pillars = { 0, (int)Math.Floor((8f + off * 0.5f) / 16f), (int)Math.Floor((8f - off * 0.5f) / 16f), (int)Math.Floor((8f + off) / 16f), (int)Math.Floor((8f - off) / 16f) };
+		BossSpawn.Obstacles five = With(true, (dx, dy) => dy < 0 && dy >= -45 && pillars.Contains(dx));
+		bool ok = BossSpawn.PlanIsValid(in arena, in golem, pX, out BossSpawn.Point p, out string why, five);
+		Check("walls on the five X of the plan: it still finds a free point on the floor between them", ok && p.Y == ay, $"{p} {why}");
+
+		// SummonNearAnchor (the Golem): a wall exactly where the point is, 30 tiles to the side and 25 up
+		foreach (int side in new[] { 1, -1 })
+		{
+			float x0 = ax + side * 30 * 16, y0 = ay - 25 * 16;
+			BossSpawn.Obstacles wall = With(true, (dx, dy) => Math.Abs(dx - side * 30) <= 6 && dy >= -36 && dy <= -20);
+			bool found = BossSpawn.TryNearAnchor(in arena, in golem, x0, y0, pX, wall, out BossSpawn.Point q);
+			Check($"golem, side {side}: the near-anchor point is inside a wall: another point, free and in the arena ({q})",
+				found && (q.X != x0 || q.Y != y0) && BossSpawn.Check(in arena, new BossSpawn.Body(140, 140, BossSpawn.Kind.Air), q.X, q.Y, wall) == null
+				&& wall.Solid(q.X - 70f, q.Y, 140f, ay + 4f - q.Y));
+		}
+
+		// only the normal deck stands: 30 tiles to the side is over the void
+		{
+			BossSpawn.Obstacles bare = With(false, (dx, dy) => false);
+			bool found = BossSpawn.TryNearAnchor(in deck, in golem, ax + 480, ay - 400, pX, bare, out BossSpawn.Point q);
+			Check($"golem with no floor under the near-anchor point: it goes over the deck instead ({q})", found && Math.Abs(q.X - ax) <= deck.SupportHalfWidthPx && bare.Solid(q.X - 70f, q.Y, 140f, ay + 4f - q.Y));
+		}
+
+		// a free point today is kept to the pixel, in every scenario
+		int moved = 0;
+		foreach (Scenario s in Scenarios)
+			foreach (int side in new[] { 1, -1 })
+			{
+				BossSpawn.Arena a = ArenaOf(s, true, floor);
+				float px = Math.Clamp(a.AnchorX + side * 30 * 16, 16 * 20, (s.WorldW - 20) * 16), py = Math.Clamp(a.AnchorY - 25 * 16, 16 * 20, (s.WorldH - 20) * 16);
+				if (!BossSpawn.TryNearAnchor(in a, in golem, px, py, a.AnchorX - 200f, Obs(s, true, floor, a.AnchorX - 200f), out BossSpawn.Point q) || q.X != px || q.Y != py) moved++;
+			}
+		Check("golem: the near-anchor point that is free today is kept exactly (six scenarios, both sides)", moved == 0, moved + " moved");
+
+		BossSpawn.Obstacles full = new() { Solid = (l, t, w, h) => true, Players = new BossFleeRules.Box[0] };
+		bool any = BossSpawn.TryNearAnchor(in arena, in golem, ax + 480, ay - 400, pX, full, out BossSpawn.Point last);
+		Check("blocks everywhere: reported as not found and the old point is the answer", !any && last.X == ax + 480 && last.Y == ay - 400);
+
+		// a boss that passes through blocks is left as it was
+		{
+			var fish = new BossSpawn.Body(150, 100, BossSpawn.Kind.Air, throughTiles: true);
+			BossSpawn.Obstacles all = new() { Solid = (l, t, w, h) => true };
+			bool keep = BossSpawn.TryNearAnchor(in arena, in fish, ax + 480, ay - 400, pX, all, out BossSpawn.Point q);
+			BossSpawn.Point planned = BossSpawn.Plan(in arena, new BossSpawn.Body(140, 140, BossSpawn.Kind.Ground, throughTiles: true), pX, five);
+			Check("a boss that passes through blocks keeps the usual points, near the anchor and planned", keep && q.X == ax + 480 && q.Y == ay - 400 && planned.X == BossSpawn.Plan(in arena, in golem, pX).X);
+		}
+
+		// fix-1225-aa: a dug arena whose only room is a chamber at another height (not on the floor line, not at the usual point's height)
+		foreach (var (label, left, right, top, bottom) in new[] {
+			("a chamber ten tiles above the anchor", -6, 6, -21, -11),
+			("a chamber just the body's size", -4, 4, -19, -11),
+			("a chamber above the usual point", -6, 6, -44, -33) })
+			foreach (int side in new[] { 1, -1 })
+			{
+				float x0 = ax + side * 30 * 16, y0 = ay - 25 * 16;
+				Func<int, int, bool> rock = (x, y) => x - sc.AnchorTileX < left || x - sc.AnchorTileX > right || y - sc.AnchorTileY < top || y - sc.AnchorTileY > bottom;
+				var dug = new BossSpawn.Obstacles { Solid = (l, t, w, h) => TouchesSolid(rock, l, t, w, h), Players = new BossFleeRules.Box[0] };
+				bool found = BossSpawn.TryNearAnchor(in arena, in golem, x0, y0, pX, dug, out BossSpawn.Point q);
+				Check($"golem, side {side}: {label}: the body goes into it, on its floor or above it ({q})",
+					found && BossSpawn.Check(in arena, new BossSpawn.Body(140, 140, BossSpawn.Kind.Air), q.X, q.Y, dug) == null
+					&& dug.Solid(q.X - 70f, q.Y, 140f, ay + 4f - q.Y));
+			}
+
+		// the arena only has room where a player stands: a boss on a player beats a boss inside a wall
+		{
+			BossSpawn.Obstacles room = With(true, (dx, dy) => dy < 0 && Math.Abs(dx) > 6);
+			room.Players = new[] { new BossFleeRules.Box(ax - 10f, ay - 48f, 20f, 48f) };
+			bool found = BossSpawn.TryNearAnchor(in arena, in golem, ax + 480, ay - 400, pX, room, out BossSpawn.Point q);
+			Check($"the only free room has a player in it: it is used ({q})", found && Math.Abs(q.X - ax) <= 6 * 16);
+		}
 	}
 
 	// ================================================================ 24. the Destroyer's head

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="HudBossLivesTests.cs" />
+    <Compile Include="HudBossLivesStubs.cs" />
+    <Compile Include="HudSlotHost.cs" />
+    <Compile Include="../../Common/UI/Hud/HudPanel.cs" /><Compile Include="../../Common/Terrasmash/MatchNumbers.cs"/>
+    <Compile Include="../../Common/UI/Hud/HudMath.cs" />
+  </ItemGroup>
+</Project>

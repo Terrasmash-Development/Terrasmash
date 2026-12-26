@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import sys
+import time
 
 
 def win_split(command):
@@ -157,7 +158,7 @@ def cmd_normalize(path):
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(out, fh, ensure_ascii=True)
         fh.write("\n")
-    os.replace(tmp, path)
+    replace_when_free(tmp, path)
     print("normalized %d compile commands" % len(out))
     return 0
 
@@ -298,6 +299,22 @@ def cmd_scan_data(root, need_path):
         return 3
     print("none of them is declared as data")
     return 0
+
+
+def replace_when_free(tmp, path, attempts=20, pause=0.25):
+    """os.replace, waiting while another program (an antivirus scan) holds one of the two files."""
+    for left in range(attempts - 1, -1, -1):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if not left:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass  # tmp is the held one; the replace error is the one to show
+                raise
+            time.sleep(pause)
 
 
 def load_stub_values(path):

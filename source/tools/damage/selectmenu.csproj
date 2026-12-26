@@ -12,6 +12,7 @@
     <Compile Include="../../Common/Terrasmash/MainMenuButtonBehavior.cs" />
     <Compile Include="../../Common/Terrasmash/AnchorChord.cs" />
     <Compile Include="../../Common/Input/MenuButtonHints.cs" />
+    <Compile Include="../../Common/UI/Prompts/PromptText.cs" />
     <Compile Include="../../Common/Input/GamepadMapping.cs" />
     <Compile Include="../../Common/Input/MeleePad.cs" />
     <Compile Include="../../Common/Input/GamepadSample.cs" />

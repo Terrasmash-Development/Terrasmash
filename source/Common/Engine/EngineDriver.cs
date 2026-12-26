@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Microsoft.Xna.Framework;
 using Terraria;
@@ -41,7 +42,7 @@ namespace MeleeTerraria.Common.Engine
 		public const int WindowTilesW = 120, WindowTilesH = 68;
 		public const int ReloadMarginTiles = 16;
 		public const float ResyncMarginPx = 16f;
-		public const float SpawnLiftUnits = 1f;
+		public const float SpawnLiftUnits = SpawnPlacement.LiftUnits;
 		public const int MinTicksBetweenReloads = 30;
 
 		// 24x16 and 16x16 last (fire run, finding 5): 16x16 has 256 cells, so never more than 256 joints, and no terrain tried
@@ -61,6 +62,8 @@ namespace MeleeTerraria.Common.Engine
 		private static uint _lastReloadTick;
 		private static int? _selectedCharKind;
 		private static bool _respawnRequested;
+		/// <summary>Lab autotest asked for a clean recreation (a charge carrier must not keep Giant Punch / Charge Shot / Shadow Ball). Ignored unless MELEE_AUTOTEST=1.</summary>
+		private static bool _labCleanRequested;
 		private static uint _placedTick = uint.MaxValue;
 
 		/// <summary>
@@ -73,6 +76,11 @@ namespace MeleeTerraria.Common.Engine
 
 		/// <summary>True after the engine gave up in this world (the C# engine took over until the next match or world entry).</summary>
 		public static bool GaveUp => _gaveUp;
+
+		private static bool _playedHere;
+
+		/// <summary>The engine gave up before the picked fighter lived past his warmup in this world (no DLL, his Melee files missing).</summary>
+		public static bool NeverPlayed => _gaveUp && !_playedHere;
 
 		/// <summary>Why the engine gave up, in English, short enough for the chat (details in client.log).</summary>
 		public static string GiveUpReason => _giveUpReason;
@@ -91,13 +99,20 @@ namespace MeleeTerraria.Common.Engine
 		/// The give-up of that same step returns before this and still sees the bit.
 		/// </summary>
 		private static void NoteEngineLived()
-			=> EngineReenter.NoteLiveStep(ref _reentryAttemptSpent, _session.StepsSinceSpawn, EngineSession.WarmupSteps);
+		{
+			EngineReenter.NoteLiveStep(ref _reentryAttemptSpent, _session.StepsSinceSpawn, EngineSession.WarmupSteps);
+			_playedHere |= _session.StepsSinceSpawn >= EngineSession.WarmupSteps;
+		}
 
 		/// <summary>
 		/// Raised on the main thread right before a fighter of this CharacterKind is created (world entry, a re-creation,
 		/// a fighter change), so the renderer can load its model before the first frame that shows it.
 		/// </summary>
 		public static event Action<int> FighterCreating;
+
+		/// <summary>Why the last creation was made ("entry", "resync", "fighter change", "damage mode"): the lab autotest tells its own
+		/// teleports and the respawns from a drift resync (D06). A field write per creation; nothing reads it outside the lab.</summary>
+		public static string LastCreationWhy { get; private set; }
 
 		/// <summary>
 		/// Raised on the main thread right after every engine step of the local fighter (State is the new frame), for the
@@ -133,9 +148,24 @@ namespace MeleeTerraria.Common.Engine
 		/// </summary>
 		public static void SelectFighter(int css)
 		{
+			if (css != WantedCharKind)
+				_playedHere = false;   // another fighter: his files may be the ones missing
 			_selectedCharKind = css;
 			if (_session != null && _session.HasFighter && _session.CharKind != WantedCharKind)
 				_respawnRequested = true;
+		}
+
+		/// <summary>
+		/// Lab autotest only (MELEE_AUTOTEST=1): recreate the local fighter where it stands, so a stored special charge does not
+		/// carry into the next drill. No-op with the gate shut, after a give-up, or without a fighter. Consumed on the next PreUpdate.
+		/// </summary>
+		public static void RequestLabRecreate()
+		{
+			if (Environment.GetEnvironmentVariable("MELEE_AUTOTEST") != "1")
+				return;
+			if (_gaveUp || _session == null || !_session.HasFighter)
+				return;
+			_labCleanRequested = true;
 		}
 
 		/// <summary>Melee units -> Terraria world pixels with the current session's origin (drawing).</summary>
@@ -177,7 +207,13 @@ namespace MeleeTerraria.Common.Engine
 		/// fighter left behind at the old spot. Same threshold as the resync.
 		/// </summary>
 		public static bool HostMovedPlayer(Player p)
-			=> Active(p) && Vector2.Distance(Feet(p), _targetFeet) > ResyncMarginPx;
+			=> Active(p) && !HostBodyLent && Vector2.Distance(Feet(p), _targetFeet) > ResyncMarginPx;
+
+		/// <summary>
+		/// Boss Rush shows the player on a partner's feet inside the AI of one of its bosses (BossRushSystem.PlaceFor) and puts it back in
+		/// that call's finally: not a host move for whatever that AI calls.
+		/// </summary>
+		internal static bool HostBodyLent;
 
 		// ---------------------------------------------------------------- hooks
 
@@ -217,28 +253,45 @@ namespace MeleeTerraria.Common.Engine
 				_respawnRequested = false;
 				if (_session.CharKind != WantedCharKind)
 				{
-					if (!SpawnAt(p, "fighter change"))
+					if (!SpawnAt(p, "fighter change", SpawnPlacement.Reason.FighterChange))
 						return false;
 					createdThisTick = true;
 				}
 			}
 
-			// Integration (wave 1, docs/DAMAGE_MODES.md H2): a mode change (G, the select screen's Start) re-creates the fighter here.
-			if (global::MeleeTerraria.Common.Modes.MeleeModes.TakeRecreateRequest())
+			// Integration (wave 1, docs/DAMAGE_MODES.md H2): a mode change re-creates the fighter here.
+			// The reason, not the log string, picks the site: the anchor toggle stays on the saved feet; a match start,
+			// a KO respawn and Boss Rush use the arena point.
+			if (global::MeleeTerraria.Common.Modes.MeleeModes.TakeRecreateRequest(out SpawnPlacement.Reason spawnReason))
 			{
-				if (!SpawnAt(p, "damage mode"))
+				bool savedFeet = global::MeleeTerraria.Common.Modes.MeleeModes.TakeInPlaceFeet(out float savedX, out float savedY);
+				if (!SpawnAt(p, "damage mode", spawnReason, savedFeet, savedX, savedY))
 					return false;
 				createdThisTick = true;
 			}
 
+			// Lab autotest: a drill that must start neutral (DK / Samus / Mewtwo charge) asked for a real recreation.
+			// A creation already done this tick is enough; do not stack a second one on the resync distance.
+			// LabArmed first: a normal game does not read the flag.
+			if (TileCollision.LabArmed && _labCleanRequested) // at-p3-inert-clean
+			{
+				_labCleanRequested = false;
+				if (!createdThisTick)
+				{
+					if (!SpawnAt(p, "autotest clean"))
+						return false;
+					createdThisTick = true;
+				}
+			}
+
 			// Terraria moved the player itself (HostOwnsMovement ended, a teleport, a respawn): the fighter
 			// is created again where the player is (contract: "put the fighter back at the feet").
-			if (!createdThisTick && Vector2.Distance(Feet(p), _targetFeet) > ResyncMarginPx)
+			if (!createdThisTick && !HostBodyLent && NeedsResync(p))
 			{
 				Vector2 delta = Feet(p) - _targetFeet;
 				Log($"[engine] resync requested at host tick {Main.GameUpdateCount}: feet delta ({delta.X:R}, {delta.Y:R}) px; " +
 				    $"fighter action {_session.State.ActionState}, airborne {_session.State.Airborne}, floor line {_session.State.FloorLine}", chat: false);
-				if (!(_session.LocalHandOverSeen && HasCompanions ? RejoinLocal(p, WantedCharKind) : SpawnAt(p, "resync")))
+				if (!Resync(p))
 					return false;
 			}
 
@@ -248,6 +301,8 @@ namespace MeleeTerraria.Common.Engine
 			MtbPad pad = EnginePad.FromRaw(MeleeControls.Read(p));
 			LocalPads.Feed(_session);   // agent:fable-p2: the pads of the plan's local humans in slots 1..3 (their own controllers)
 			MeleeCameraSystem.BeforeStep(_session);   // a new creation gets its camera follow mode (docs/RENDER_BUGS.md)
+			MtbFighterState stateBefore = _session.State;   // kirby-stuck: what the step started from
+			HoleBeforeStep();   // kirby-stuck: a fighter being carried out of a 1-tile hole (EngineDriver.Hole.cs)
 			_session.Step(pad);
 			if (!_session.Ready)
 				return GiveUp("the engine stopped", _session.FailReason);
@@ -256,6 +311,7 @@ namespace MeleeTerraria.Common.Engine
 			_targetFeet = new Vector2(TileCollision.UnitsToPxX(s.PosX, _session.Mesh.OriginPxX),
 			                          TileCollision.UnitsToPxY(s.PosY, _session.Mesh.OriginPxY));
 			p.direction = s.Facing < 0f ? -1 : 1;
+			ObserveStuck(in pad, in stateBefore, in s);   // kirby-stuck: the pad asks to move and the fighter does not
 			_afterStepDispatch.Invoke(AfterStep, p, _session, message => Log(message, chat: false));
 			return true;
 		}
@@ -331,10 +387,11 @@ namespace MeleeTerraria.Common.Engine
 			_companionTick = uint.MaxValue;
 			_session?.Shutdown();
 			_session = null;
-			_haveTarget = _respawnRequested = _gaveUp = _reentering = _reentryAttemptSpent = false;
+			_haveTarget = _respawnRequested = _labCleanRequested = _gaveUp = _reentering = _reentryAttemptSpent = false;
 			_giveUpReason = null;
 			ScreenNotice = null;
 			_worldKey = long.MinValue;
+			_playedHere = false;
 			_selectedCharKind = null;
 			_placedTick = uint.MaxValue;
 			LocalPads.Reset();
@@ -345,31 +402,14 @@ namespace MeleeTerraria.Common.Engine
 
 		private static bool EnsureFighter(Player p)
 		{
-			// A new world ends a previous fallback (contract). No ModSystem on purpose: with the switch off
-			// nothing in this folder may run, so the world change is detected here, lazily.
-			// [hypothesis] the WorldFileData object is a new instance per world entry.
-			long key = ((long)Main.worldID << 32) | (uint)RuntimeHelpers.GetHashCode(Main.ActiveWorldFileData);
-			if (key != _worldKey)
-			{
-				_worldKey = key;
-				_gaveUp = false;
-				_giveUpReason = null;
-				ScreenNotice = null;
-				_reentering = false;
-				_reentryAttemptSpent = false;
-				_haveTarget = false;
-				_respawnRequested = false;
-				_session?.Shutdown();
-				_session = null;
-			}
+			ForgetAnotherWorld();
 			if (_gaveUp)
 				return false;
 			if (_session == null)
 			{
-				var cfg = ModContent.GetInstance<EngineConfig>();
-				_session = new EngineSession { Log = m => Log(m, chat: false), CharKind = WantedCharKind };
-				string dll = TerrasmashLocations.EngineDll(cfg?.EngineDllPath);
-				string files = TerrasmashLocations.Files(cfg?.MeleeFilesDir);
+				_session = NewSession();
+				string dll = DllPath();
+				string files = FilesDir();
 				if (!System.IO.File.Exists(dll))
 				{
 					FirstRunNotice.ShowDll(dll);
@@ -383,14 +423,55 @@ namespace MeleeTerraria.Common.Engine
 					return GiveUp(FirstRunNotice.SetupSentence(files), "the files directory is not there");
 				}
 				if (!_session.Start(dll, files))
-					return GiveUp("melee_core.dll could not start", _session.FailReason);
-				Log($"[engine] melee_core.dll ready: {MeleeCore.LoadedPath} (MTB v{_session.Abi.Version}, " +
-				    $"limits {_session.Abi.MaxVerts}/{_session.Abi.MaxLines})", chat: false);
+					return GiveUp(_session.PathNotice ?? "melee_core.dll could not start", _session.FailReason);   // PathNotice: an accented folder the DLL cannot read
+				LogReady(_session);
 			}
-			if (!_session.HasFighter && !SpawnAt(p, "entry"))
+			if (!_session.HasFighter && !SpawnAt(p, "entry", SpawnPlacement.Reason.Entry))
 				return false;
 			return true;
 		}
+
+		/// <summary>
+		/// A new world ends a previous fallback (contract). No ModSystem on purpose: with the switch off nothing in this folder may
+		/// run, so the world change is detected lazily, by the first caller that needs the session (EnsureFighter, and the Terrarian's
+		/// start, which may create the session before any fighter does: terrarian-p1).
+		/// [hypothesis] the WorldFileData object is a new instance per world entry.
+		/// </summary>
+		private static void ForgetAnotherWorld()
+		{
+			long key = ((long)Main.worldID << 32) | (uint)RuntimeHelpers.GetHashCode(Main.ActiveWorldFileData);
+			if (key == _worldKey)
+				return;
+			_worldKey = key;
+			_playedHere = false;
+			_gaveUp = false;
+			_giveUpReason = null;
+			ScreenNotice = null;
+			_reentering = false;
+			_reentryAttemptSpent = false;
+			_haveTarget = false;
+			_respawnRequested = false;
+			_labCleanRequested = false;
+			_session?.Shutdown();
+			_session = null;
+		}
+
+		private static EngineSession NewSession() => new() { Log = m => Log(m, chat: false), CharKind = WantedCharKind, Frame = () => Main.GameUpdateCount };
+
+		private static string DllPath()
+		{
+			var cfg = ModContent.GetInstance<EngineConfig>();
+			return TerrasmashLocations.EngineDll(cfg?.EngineDllPath);
+		}
+
+		private static string FilesDir()
+		{
+			var cfg = ModContent.GetInstance<EngineConfig>();
+			return TerrasmashLocations.Files(cfg?.MeleeFilesDir);
+		}
+
+		private static void LogReady(EngineSession s)
+			=> Log($"[engine] melee_core.dll ready: {MeleeCore.LoadedPath} (MTB v{s.Abi.Version}, limits {s.Abi.MaxVerts}/{s.Abi.MaxLines})", chat: false);
 
 		/// <summary>
 		/// The engine itself keeps the fighter's input off during "Ready" (mtb_set_start_lock armed at the match start's
@@ -399,20 +480,26 @@ namespace MeleeTerraria.Common.Engine
 		/// </summary>
 		public static bool StartLockArmed => !_gaveUp && _session != null && _session.HasFighter && _session.StartLockArmed;
 
-		private static bool SpawnAt(Player p, string why)
+		private static bool SpawnAt(Player p, string why, SpawnPlacement.Reason reason = SpawnPlacement.Reason.Entry,
+			bool savedFeet = false, float savedX = 0f, float savedY = 0f)
 		{
+			if (TileCollision.LabArmed) // at-p3-inert-why
+				LastCreationWhy = why;
 			MeleeCameraSystem.NoteCreation(why);
 			Vector2 feet = Feet(p);
+			// The anchor toggle saved the feet it was pressed on. Use those, not a later nudge, and not the arena point.
+			if (savedFeet && SpawnPlacement.SiteFor(reason) == SpawnPlacement.Site.ExactFeet)
+				feet = new Vector2(savedX, savedY);
+			feet.Y = WorldBorder.BelowCeiling(feet.Y);   // the very top of the world: never create the fighter inside its ceiling
 			int ox = (int)MathF.Round(feet.X);
 			int oy = (int)MathF.Round(feet.Y / TileCollision.TilePx) * TileCollision.TilePx;
 			CollisionMesh mesh = BuildWindow(feet, ox, oy, out string err);
-			float ux = TileCollision.PxToUnitsX((int)MathF.Round(feet.X), ox);
-			float uy = TileCollision.PxToUnitsY((int)MathF.Round(feet.Y), oy) + SpawnLiftUnits;
-			// A new match (the stage select, key G) creates at the stage point. Feet + 1 u is the resync and the
-			// fighter change: the player is already standing where the fighter should be. On a built stage the point
-			// is the published one (FD y = 10, Big Battlefield's dump). On terrain it is that height above the ground
-			// under the column, so a hill does not swallow it down to the floor.
-			if (why == "damage mode" && TryArenaSpawn(ox, oy, out float matchX, out float matchY))
+			// The site comes from the reason. Entry, a resync and a fighter change keep the rounded feet plus 1 u.
+			// Placing or removing the anchor uses the float feet (same facing, same floor). A match start, a KO
+			// respawn and Boss Rush replace that fallback with the stage point when the anchor is up.
+			SpawnPlacement.Choice choice = SpawnPlacement.Choose(reason, feet.X, feet.Y, ox, oy, p.direction);
+			float ux = choice.X, uy = choice.Y;
+			if (choice.Site == SpawnPlacement.Site.ArenaSpawn && TryArenaSpawn(ox, oy, out float matchX, out float matchY))
 			{
 				ux = matchX;
 				uy = matchY;
@@ -421,8 +508,11 @@ namespace MeleeTerraria.Common.Engine
 				? new RivalSpec { CharKind = LabRivalCharKind, X = ux + LabRivalDxUnits.Value, Y = uy, Facing = LabRivalFacing }
 				: null;
 			// docs/TERRASMASH_MODES.md "CPU de entrenamiento": the CPU dummies of an original mode's match, in the same creation
-			// (null = none). Before FighterCreating, so the renderer preloads their models too.
-			SlotSpec[] dummies = CpuDummies.ForCreation(_session, ox, oy, why);
+			// (null = none). Before FighterCreating, so the renderer preloads their models too. Placing the fast anchor
+			// rewrites P2-P4 onto safe ground next to these feet before the collision window is built from their spots.
+			// Removing the anchor does not. P1 keeps the site the reason chose (the in-place feet).
+			bool gather = AnchorGather.Gathers(reason);
+			SlotSpec[] dummies = CpuDummies.ForCreation(_session, ox, oy, why, gather, feet.X, feet.Y);
 			if (dummies?.Length > 0)
 			{
 				var fighters = new (int X, int Y)[dummies.Length + 1];
@@ -437,12 +527,23 @@ namespace MeleeTerraria.Common.Engine
 			int kind = WantedCharKind;
 			_session.CharKind = kind;
 			// The renderer loads this fighter's model now (a frame that already re-creates the engine), not on the
-			// first frame that shows it (docs/FIGHTERS_3D.md, section 12).
-			try { FighterCreating?.Invoke(kind); }
-			catch (Exception e) { ModContent.GetInstance<MeleeTerraria>()?.Logger.Warn("[engine] FighterCreating handler failed: " + e.Message); }
+			// first frame that shows it (docs/FIGHTERS_3D.md, section 12). Lab D15 counts that preload as creation time.
+			if (TileCollision.LabArmed) // at-p3-inert-preload
+			{
+				long createT0 = EngineSession.PhaseArmed ? Stopwatch.GetTimestamp() : 0;
+				try { FighterCreating?.Invoke(kind); }
+				catch (Exception e) { ModContent.GetInstance<MeleeTerraria>()?.Logger.Warn("[engine] FighterCreating handler failed: " + e.Message); }
+				if (createT0 != 0)
+					EngineSession.AddCreateTicks(Stopwatch.GetTimestamp() - createT0);
+			}
+			else
+			{
+				try { FighterCreating?.Invoke(kind); } // at-p3-inert-preload-plain
+				catch (Exception e) { ModContent.GetInstance<MeleeTerraria>()?.Logger.Warn("[engine] FighterCreating handler failed: " + e.Message); }
+			}
 			// Every creation during Ready keeps the lock until GO, including a resync in this tick.
 			_session.StartLockFrames = global::MeleeTerraria.Common.UI.Css.CssMatchStart.ReadyStepsLeft;
-			if (!_session.Spawn(mesh, ux, uy, p.direction < 0 ? -1f : 1f, rival, dummies))
+			if (!_session.Spawn(mesh, ux, uy, choice.Facing, rival, dummies, choice.KeepPoint))
 				return GiveUp("the fighter could not be created", _session.FailReason);
 			if (global::MeleeTerraria.Common.UI.Css.CssMatchStart.ReadyStepsLeft > 0 && !_session.StartLockArmed)
 				global::MeleeTerraria.Common.UI.Css.CssMatchStart.InputLocked = true;
@@ -453,6 +554,10 @@ namespace MeleeTerraria.Common.Engine
 			if (rival != null)
 				Log($"[engine] rival (slot 1) {(_session.HasRival ? "created" : "NOT created")} at ({rival.X}, {rival.Y}) u, facing {rival.Facing}", chat: false);
 			MtbFighterState s = _session.State;
+			// ExactFeet asked Spawn to cancel the creation offset (Popo: 5 u along the facing) so this read is those feet.
+			// A miss was already logged there. The target stays the position the engine actually has.
+			if (choice.KeepPoint && !SpawnShift.OnFeet(s.PosX, ux))
+				Log($"[engine] in-place creation read x {s.PosX:0.##} u, the feet asked for {ux:0.##} u", chat: false);
 			_targetFeet = new Vector2(TileCollision.UnitsToPxX(s.PosX, ox), TileCollision.UnitsToPxY(s.PosY, oy));
 			_haveTarget = true;
 			_lastReloadTick = Main.GameUpdateCount;
@@ -462,7 +567,7 @@ namespace MeleeTerraria.Common.Engine
 			EngineReenter.NoteSpawn(ref _reentering, ref _reentryAttemptSpent);
 			if (!fromReentry)
 				ScreenNotice = null;
-			Log($"[engine] fighter created ({why}, spawn {_session.Spawns}, character kind {kind}): {mesh.Summary()}", chat: false);
+			Log($"[engine] fighter created ({why}, spawn {_session.Spawns}, character kind {kind}): {mesh.Summary()}; f={Main.GameUpdateCount}", chat: false);
 			return true;
 		}
 
@@ -485,6 +590,9 @@ namespace MeleeTerraria.Common.Engine
 			return float.IsFinite(ux) && float.IsFinite(uy);
 		}
 
+		/// <summary>Nana fix: the partners <see cref="Reload"/> reads (TileCollisionStreaming.ReadPartners).</summary>
+		private static readonly System.Collections.Generic.List<(int Slot, MtbFighterState State)> ReloadPartners = new();
+
 		private static bool Reload(Player p)
 		{
 			CollisionMesh old = _session.Mesh;
@@ -495,7 +603,24 @@ namespace MeleeTerraria.Common.Engine
 				if (_session.HasOther(slot) && !(_session.IsPlanned(slot) && _session.OtherStates[slot].ActionState <= 11))
 					fighters.Add(((int)MathF.Floor(TileCollision.UnitsToPxX(_session.OtherStates[slot].PosX, old.OriginPxX) / TileCollision.TilePx),
 						(int)MathF.Floor(TileCollision.UnitsToPxY(_session.OtherStates[slot].PosY, old.OriginPxY) / TileCollision.TilePx)));
-			if (fighters.Count > 1)
+			// Nana fix (2026-10-22): the partners too (the Ice Climbers' Nana, TileCollisionStreaming.ReadPartners), after the mains;
+			// when they do not fit, the mains alone as before (a partner never makes the engine give up).
+			CollisionMesh withPartners = null;
+			TileCollisionStreaming.ReadPartners(_session, ReloadPartners);
+			// Grok review: the same retry cadence as the streamer (PartnerCadence), so a Nana that does not fit is not rebuilt at every reload.
+			if (ReloadPartners.Count > 0 && TileCollisionStreaming.Cadence.MayTry(ReloadPartners.Count, Main.GameUpdateCount))
+			{
+				var partners = new (int X, int Y)[ReloadPartners.Count];
+				for (int i = 0; i < partners.Length; i++)
+					partners[i] = ((int)MathF.Floor(TileCollision.UnitsToPxX(ReloadPartners[i].State.PosX, old.OriginPxX) / TileCollision.TilePx),
+						(int)MathF.Floor(TileCollision.UnitsToPxY(ReloadPartners[i].State.PosY, old.OriginPxY) / TileCollision.TilePx));
+				withPartners = LocalCollisionWindows.Build(fighters.ToArray(), partners, TileCollisionWorld.Classify, old.OriginPxX, old.OriginPxY, out string partnerWhy);
+				if (TileCollisionStreaming.Cadence.Note(withPartners != null, Main.GameUpdateCount) == PartnerCadence.Outcome.FirstLeftOut)
+					Log($"[engine] collision reload: the partners (Nana) do not fit with the mains ({(string.IsNullOrEmpty(partnerWhy) ? "no ring fits the engine's limits" : partnerWhy)}): the mains alone, tried again in {PartnerCadence.RetryTicks} ticks", chat: false);
+			}
+			if (withPartners != null)
+				mesh = withPartners;
+			else if (fighters.Count > 1)
 				mesh = LocalCollisionWindows.Build(fighters.ToArray(), TileCollisionWorld.Classify, old.OriginPxX, old.OriginPxY, out err);
 			if (mesh == null)
 				return GiveUp("the terrain around the player is too complex for the engine's collision", err);
@@ -580,10 +705,11 @@ namespace MeleeTerraria.Common.Engine
 		{
 			global::MeleeTerraria.Common.Modes.MeleeModes.ConsumeFreshMatch();
 			EngineReenter.BeginReentry(ref _gaveUp, ref _reentering);
+			_playedHere = false;
 			MeleeCore.CloseCalls();
 			_session?.Shutdown();
 			_session = null;
-			_haveTarget = _respawnRequested = false;
+			_haveTarget = _respawnRequested = _labCleanRequested = false;
 			_giveUpReason = null;
 			ScreenNotice = null;
 			// The new session's first spawn is 1 again. Drop the camera, KO token and hit state that keyed on the old one.

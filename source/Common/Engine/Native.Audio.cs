@@ -205,16 +205,25 @@ namespace MeleeTerraria.Common.Engine
 			return _pcmRange(after, upto, buf, buf.Length / 2, out newest);
 		}
 
-		/// <summary>mtb_audio_init_headless. E_ARG for a path that is empty, not ASCII or too long (the DLL takes ANSI).</summary>
+		/// <summary>How the last <see cref="Init"/> handed the audio root to the DLL: plain, 8.3 short name, ANSI bytes, or refused with the reason.</summary>
+		public static NativePath.Prepared InitPath { get; private set; }
+
+		/// <summary>The longest audio root, in bytes, that the DLL's init takes.</summary>
+		public const int MaxRootBytes = 800;
+
+		/// <summary>mtb_audio_init_headless. E_ARG for a path that is empty or too long, or that has no form the DLL can read: it takes ANSI,
+		/// so an accented folder goes in as its 8.3 short name or its ANSI bytes (<see cref="NativePath"/>); <see cref="InitPath"/> says which.</summary>
 		public static int Init(string audioRoot)
 		{
+			InitPath = default;   // first: a call that stops at E_STATE must not leave the previous attempt's refusal for the log to quote
 			if (!MeleeCore.EnterLive()) return MeleeCore.E_STATE;
 			Bind();
 			if (_init == null) return MeleeCore.E_STATE;
-			if (string.IsNullOrEmpty(audioRoot) || audioRoot.Length > 800) return MeleeCore.E_ARG;
-			foreach (char ch in audioRoot)
-				if (ch > 127) return MeleeCore.E_ARG;
-			return _init(Encoding.ASCII.GetBytes(audioRoot + "\0"));
+			if (string.IsNullOrEmpty(audioRoot)) return MeleeCore.E_ARG;
+			NativePath.Prepared path = NativePath.Prepare(audioRoot, MaxRootBytes);
+			InitPath = path;
+			if (path.Refused) return MeleeCore.E_ARG;
+			return _init(path.Bytes);
 		}
 
 		public static int Status(out MtbAudioStatus s)

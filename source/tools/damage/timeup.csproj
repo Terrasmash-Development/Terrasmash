@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<!-- timeup (fix-1226-ii): TIME! must come at the HUD's 0:00.00. The REAL CountClock / ClockRunning / StartClock of TerrasmashMatch.cs
+     (copied into TimeUpHost.cs by timeup_jobs.py), the REAL HudClock / HudClockRule and MeleeMatchTimer, against stubs. -->
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><NoWarn>CS0649;CS0169;CS0414</NoWarn></PropertyGroup>
+<ItemGroup>
+<Compile Include="TimeUpTests.cs"/>
+<Compile Include="TimeUpHost.cs"/>
+<Compile Include="../../Common/UI/Hud/HudPanel.cs"/>
+<Compile Include="../../Common/UI/Hud/HudMath.cs"/>
+<Compile Include="../../Common/UI/Results/MatchEndRules.cs"/>
+</ItemGroup>
+</Project>

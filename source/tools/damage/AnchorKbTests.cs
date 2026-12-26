@@ -11,14 +11,14 @@ using Terraria.ID;
 static class AnchorKbTests
 {
 	static int checks, failed;
+	static bool tables; // the knockback formula's constants come from the generated table
 	static void Check(bool ok, string name) { checks++; if (!ok) { failed++; Console.WriteLine("FAIL " + name); } }
 
 	const int Angle = 361, Growth = 100, BaseKb = 20;
 
 	static int Main()
 	{
-		if (!GeneratedTables.TablesPresent("anchorkb"))
-			return 0;
+		tables = GeneratedTables.TablesPresent("anchorkb: how knockback grows with percent");
 		var pillars = PillarEnemies();
 		Check(pillars.Count == 22, "the shield fight is the 22 pillar enemies (" + pillars.Count + ")");
 		foreach (int type in pillars)
@@ -109,11 +109,11 @@ static class AnchorKbTests
 		Check(hit.SetKb == 0 && hit.BaseKb == BaseKb && hit.Growth == Growth, "Normal keeps the configured base and growth");
 		float atZero = KnockbackMath.Knockback(0f, 10f, 100f, hit.BaseKb, hit.Growth, hit.SetKb);
 		float atHigh = KnockbackMath.Knockback(150f, 10f, 100f, hit.BaseKb, hit.Growth, hit.SetKb);
-		Check(atHigh > atZero, "that reaction still scales with percent (" + atZero + " at 0%, " + atHigh + " at 150%)");
+		if (tables) Check(atHigh > atZero, "that reaction still scales with percent (" + atZero + " at 0%, " + atHigh + " at 150%)");
 		var light = Apply((int)HitBridgeLogic.IncomingReaction.Light);
 		float lightZero = KnockbackMath.Knockback(0f, 10f, 100f, light.BaseKb, light.Growth, light.SetKb);
 		float lightHigh = KnockbackMath.Knockback(150f, 10f, 100f, light.BaseKb, light.Growth, light.SetKb);
-		Check(lightZero == lightHigh && lightHigh < atHigh, "the predetermined light reaction does not grow with percent (" + lightHigh + ")");
+		if (tables) Check(lightZero == lightHigh && lightHigh < atHigh, "the predetermined light reaction does not grow with percent (" + lightHigh + ")");
 		Check(Reaction(on, IncomingKnockbackChoice.Legacy) == open && Same(Apply(Reaction(on, IncomingKnockbackChoice.Legacy)), hit),
 			"option on with a live anchor makes Legacy the same normal reaction");
 		Check(Acts(true, true, stamina: true) == false, "a stamina anchor is not the stock flag");

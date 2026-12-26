@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="RenderBanksTests.cs"/>
+    <Compile Include="FxGraphicsStubs.cs"/>
+    <Compile Include="../../Common/Engine/Native.Effects.cs"/>
+    <Compile Include="../../Common/Engine/MeleeCore.cs"/>
+    <Compile Include="../../Common/Engine/TileCollision.cs"/>
+    <Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+    <Compile Include="../../Common/Rendering/HsdMaterial.cs"/>
+    <Compile Include="../../Common/Rendering/EffectsAssets.cs"/>
+    <Compile Include="../../Common/UI/Css/CssPng.cs"/>
+    <Compile Include="../../Common/Rendering/FxBankNames.cs"/>
+  </ItemGroup>
+</Project>

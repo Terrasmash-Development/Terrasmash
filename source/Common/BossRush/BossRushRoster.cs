@@ -18,6 +18,79 @@ namespace MeleeTerraria.Common.BossRush
 	}
 
 	/// <summary>
+	/// What Terraria's own summon of a boss needs near the player before NPC.SpawnOnPlayer puts it in the world (it does nothing otherwise).
+	/// tModLoader decompile 2026-10-15, ans-grab out_NPC_all.txt: NPC.SpawnOnPlayer is :89978-90322; its Golem case (:90004-90078) scans the
+	/// tiles of the player's surroundings for a Lihzahrd altar and returns when there is none; its Duke Fishron case (:90080-90105) looks for
+	/// the player's own fishing bobber and spawns nothing without one.
+	/// </summary>
+	public enum SummonNeed
+	{
+		None,
+		/// <summary>A Lihzahrd altar within <see cref="SummonNeeds.AltarReach"/> tiles of the player; the Golem appears at the altar.</summary>
+		LihzahrdAltar,
+		/// <summary>One of the player's own fishing bobbers in the world; Duke Fishron appears at it (100 px below its centre).</summary>
+		FishingBobber,
+	}
+
+	/// <summary>
+	/// The Terraria-free side of <see cref="SummonNeed"/>: which boss needs what, the vanilla altar scan, and the words the player reads. The
+	/// pause menu's Start boss fight here calls NPC.SpawnOnPlayer for every boss, the Golem and Duke Fishron included, so Terraria itself
+	/// places them (at the altar, at the bobber); this class only says beforehand, and when nothing happens, why (Sol review of round 2,
+	/// finding 6: the first version put them 30 tiles aside and 25 up with NPC.SpawnBoss, which no summon item does).
+	/// </summary>
+	public static class SummonNeeds
+	{
+		/// <summary>NPC.SpawnOnPlayer (:90010-90020): tiles x in [centre - 20, centre + 20) and y in [centre - 20, centre + 20) around the player's Center.</summary>
+		public const int AltarReach = 20;
+
+		/// <summary>The altar's anchor tile in the world: tile 237 (TileID.LihzahrdAltar), frame (18, 0) (:90025-90033).</summary>
+		public const int AltarTileType = 237, AltarFrameX = 18, AltarFrameY = 0;
+
+		public static SummonNeed Of(int npcType)
+			=> npcType == BossRushRoster.Golem ? SummonNeed.LihzahrdAltar : npcType == BossRushRoster.DukeFishron ? SummonNeed.FishingBobber : SummonNeed.None;
+
+		/// <summary>The need of a stage: the strongest need of the types it summons.</summary>
+		public static SummonNeed Of(BossStage stage)
+		{
+			SummonNeed need = SummonNeed.None;
+			if (stage != null)
+				foreach (int type in stage.Summon)
+					if (Of(type) != SummonNeed.None)
+						need = Of(type);
+			return need;
+		}
+
+		/// <summary>
+		/// The vanilla altar scan, as Terraria runs it for the Golem: is there an altar anchor in the 40 x 40 tiles around the player's centre tile.
+		/// <paramref name="isAltarAnchor"/> answers for one tile (the host reads Main.tile; a tile outside the world is not an altar).
+		/// </summary>
+		public static bool AltarNear(int centerTileX, int centerTileY, Func<int, int, bool> isAltarAnchor)
+		{
+			for (int x = centerTileX - AltarReach; x < centerTileX + AltarReach; x++)
+				for (int y = centerTileY - AltarReach; y < centerTileY + AltarReach; y++)
+					if (isAltarAnchor(x, y))
+						return true;
+			return false;
+		}
+
+		/// <summary>Why the summon would do nothing (the player reads it when the boss is skipped), or null when it needs nothing.</summary>
+		public static string Missing(SummonNeed need) => need switch
+		{
+			SummonNeed.LihzahrdAltar => $"needs a Lihzahrd altar within {AltarReach} tiles of you (Terraria's summon puts the Golem on the altar, and there is none near)",
+			SummonNeed.FishingBobber => "needs your fishing line in the world (Terraria's summon puts Duke Fishron at your bobber, and none of yours is out)",
+			_ => null,
+		};
+
+		/// <summary>What to do beforehand (the picker shows it under the boss).</summary>
+		public static string Hint(SummonNeed need) => need switch
+		{
+			SummonNeed.LihzahrdAltar => $"Stand within {AltarReach} tiles of a Lihzahrd altar: it appears there.",
+			SummonNeed.FishingBobber => "Cast your fishing line first: it appears at your bobber.",
+			_ => null,
+		};
+	}
+
+	/// <summary>
 	/// One stage of the boss rush, as declarative data (V3 Paquete F2: StageSpec). Terraria-free: the NPC types are vanilla
 	/// NPCID numbers (verified against the tModLoader decompile of Terraria.ID.NPCID, 2026-10-15; BossRushSystem checks them
 	/// again against NPCID at mod load and logs any mismatch). A future modded adapter adds stages with its own ids.

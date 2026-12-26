@@ -140,11 +140,15 @@ namespace MeleeTerraria.Common.Camera
 		/// <summary>True when this creation runs Melee's camera with the stage centre following the fighters.</summary>
 		public static bool Following => _followOn;
 
-		/// <summary>g52: the shared Melee camera is the session's picture in TERRASMASH! (held across a KO and a respawn). Not "this draw's frame is active".</summary>
+		/// <summary>Steps whose camera read answered MTB_E_CAMERA (an unusable match camera), since the mod loaded: the lab autotest's D19 counts them.</summary>
+		public static int CameraErrors;
+
+		/// <summary>g52: the shared Melee camera is the session's picture in Terrasmash (held across a KO and a respawn). Not "this draw's frame is active".</summary>
 		private static bool _sharedHeld;
 
-		/// <summary>g52: TERRASMASH! should show the 16:9 frame. False for the anchor, for every other mode, and when Melee's camera is off or has failed over to the feet.</summary>
+		/// <summary>g52: Terrasmash should show the 16:9 frame. False for the anchor, for every other mode, and when Melee's camera is off or has failed over to the feet.</summary>
 		public static bool TerrasmashSharedFrame =>
+			(!MeleeModes.AnchorActive && TerrarianView.Shared(Main.LocalPlayer)) ||
 			global::MeleeTerraria.Common.Terrasmash.TerrasmashModes.SharedWidescreen(
 				global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Mode, MeleeModes.AnchorActive, _sharedHeld);
 
@@ -412,6 +416,11 @@ namespace MeleeTerraria.Common.Camera
 			// the fallen bodies; the snapshot below is what the screen applies. A respawn (somebody stands) releases it on that step.
 			CameraSubjects.Refresh(s);
 			int rc = MeleeCameraNative.ReadCamera(out MeleeCameraNative.MtbCameraState c);
+			if (TileCollision.LabArmed) // at-p3-inert-camera
+			{
+				if (rc == MeleeCameraNative.E_CAMERA)
+					CameraErrors++;
+			}
 			// A failed read stays the unusable struct CameraRig already keeps the last view for. It must not become the held shot.
 			if (rc >= 0)
 				CameraSubjects.HoldFraming(ref c);
@@ -505,9 +514,10 @@ namespace MeleeTerraria.Common.Camera
 		{
 			Player p = Main.LocalPlayer;
 			CameraConfig cfg = Config;
-			bool owns = EngineOwnsView(p);
+			bool duel = TerrarianView.Shared(p);
+			bool owns = duel || EngineOwnsView(p);
 			double terrariaZoom = Main.ForcedMinimumZoom * MathHelper.Clamp(Main.GameZoomTarget, 1f, 2f);
-			Vector2 feet = EngineDriver.TargetFeet;
+			Vector2 feet = duel ? p.Bottom : EngineDriver.TargetFeet;
 			// agent:g6-camera-viewport: the game area of the viewport contract (CameraConfig.Aspect, decision D01), the one every
 			// consumer shares; the frame's zoom fills its height with Melee's view. agent:ans-camera (row 22): a 4:3 screen plays 4:3.
 			BackBuffer(out int backW, out int backH);
@@ -535,7 +545,7 @@ namespace MeleeTerraria.Common.Camera
 			// The local fighter's body, not a boss. FitZoom and Recovery use it; bosses stay with the native solver.
 			// agent:camera-dead-focus: not while the engine has accepted that the local fighter is out (CameraSubjects.AppliedMask).
 			// A missing export or a failed call leaves the body in the picture, as it did before this task.
-			if (p != null && p.active && !CameraSubjects.LocalFighterOut)
+			if (p != null && p.active && !CameraSubjects.LocalFighterOut && !Terrasmash.TerrarianStock.Waiting)
 			{
 				inputs.Bodies = new[]
 				{
@@ -575,7 +585,8 @@ namespace MeleeTerraria.Common.Camera
 			f = Recreation.Update(f, inputs, Main.GameUpdateCount, _resyncCreation, localMask);
 			// agent:ans-camera (row 44): with the arena anchor the picture never shows past the blast zones (BlastZoneView.Cap: moved back
 			// inside FD's 0x97 / 0x98 box around the anchor, zoomed in only if the picture is bigger than the box).
-			if (f.Active && _arena && MeleeModes.AnchorActive && MeleeModes.TryAnchorBox(0x97, 0x98, out Rectangle blast))
+			if (duel) f = TerrarianView.Fit(f, in inputs, p);
+			if (f.Active && (_arena || duel) && MeleeModes.AnchorActive && MeleeModes.TryAnchorBox(0x97, 0x98, out Rectangle blast))
 			{
 				f = BlastZoneView.Cap(f, inputs.View, Main.screenWidth, Main.screenHeight, blast.Left, blast.Top, blast.Right, blast.Bottom, out bool capped);
 				if (capped)
@@ -764,7 +775,7 @@ namespace MeleeTerraria.Common.Camera
 				bool clampedX = Math.Abs(Main.screenPosition.X - CameraRig.Truncate(_askedX)) >= 1.0;
 				bool clampedY = Math.Abs(Main.screenPosition.Y - CameraRig.Truncate(_askedY)) >= 1.0;
 				bool keepX = !_canonicalFrame || clampedX, keepY = !_canonicalFrame || clampedY;
-				if (body != null && body.active && !CameraSubjects.LocalFighterOut && (keepX || keepY))
+				if (body != null && body.active && !Terrasmash.TerrarianStock.Waiting && !CameraSubjects.LocalFighterOut && (keepX || keepY))
 				{
 					// agent:ans-camera (row 23): what the player sees (the game area with the anchor's bars, else the whole screen)
 					PixelRect area = VisibleRectFor(Main.screenWidth, Main.screenHeight);

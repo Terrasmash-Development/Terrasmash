@@ -204,3 +204,70 @@ Add `--engine-dll <melee_core.dll> --files <extracted files>` for the engine par
 (300 frames each); the view must be valid on every frame and the base meshes alone must give up exactly on the copy frames of the five.
 Controls that must fail: `kbcopy-no-parts` (the rule before), `kbcopy-no-plain`, `kbcopy-remember-metal`, and with `--engine-dll` `kbcopy-no-parts-engine-control`.
 Evidence level: synthetic / real engine snapshots, never "works in game".
+
+# Bug review 2026-10-22 (findings 3 and 6)
+
+`python tools/damage/run_private.py --work <private directory> --only bugfix1022,nativepath,css-new,directinput` runs only these jobs (`--only` takes comma-separated name parts).
+`bugfix1022` (finding 3, `NativePath` in MeleeCore.cs): melee_core.dll takes ANSI folder paths, so an accented data folder (a Windows user "Jose" with the accent)
+used to be refused with E_ARG and the engine never started. `NativePath.Prepare` hands the DLL the plain path, else the folder's 8.3 short name, else its ANSI bytes
+when every character survives the round trip, else refuses with the sentence the chat shows ("move it to a plain path such as C:\Terrasmash"). Every branch runs with
+fake Windows calls, then once with the real ones on a real accented folder and a Japanese one. Controls that must fail: `nativepath-no-short`, `nativepath-short-nonascii`,
+`nativepath-old-rule`, `nativepath-missing-folder`, `nativepath-generic-notice`, `nativepath-no-limit`.
+`nonascii-native` (with `--dll` and `--files`): the real DLL started from junctions named with an accent and in Japanese (short name, forced ANSI bytes, refusal, missing folder);
+the fighter must exist after 30 steps through each form.
+Finding 6 (css suite, `CssTeamTests.DirectInputOff`): with "Direct Controller Input" off the local fighter (P1) reads Terraria's own gamepad input, and Terraria takes the FIRST connected
+controller whatever door the select screen gave it (`PlayerInput.GamePadInput` asks `GamePad.GetState` for index 0..3 and stops at the first connected one; read from the IL of tModLoader.dll),
+so a controller that joined as P2-P4 could also drive P1, and P2-P4 have no input path anyway. The screen (`CssSession.HumanPads`, set by `CssHost` from `MeleeControls.DirectOption`)
+therefore lets no door but P1's become a player: P2-P4 close when the screen opens, a free controller cannot join, the NA tab skips HMN, and the rules line says "Turn on Direct Controller
+Input for local multiplayer". CPU and NA doors are untouched, and with the option on nothing changes. Controls that must fail: `directinput-no-rule`, `directinput-closes-cpu`,
+`directinput-join`, `directinput-tab`, `directinput-no-notice` (run `--only css-new,directinput`).
+
+# Integration 2026-10-22 (integration1022_jobs.py)
+
+`python tools/damage/run_private.py --work <private directory> --only pausemenu-new,terrasmash-only,tonly-,dci-` runs these jobs (the jobs and controls live in `integration1022_jobs.py`).
+User rule: the cheats (Infinite Air Jumps, Immune To Everything) and the fast anchor (the Fast anchor key, holding Select, the pause menu's Fast anchor, the Fast anchor value of Main menu
+button behavior, and the toggle a Main menu press falls back to when the menus cannot open) work only in Terrasmash mode (`TerrasmashModes.TerrasmashOnlyAllowed`); the pause menu refuses
+its Fast anchor and Cheats rows elsewhere ("Not now: only in Terrasmash mode."). `pausemenu-new` (`PauseMenuTests.TerrasmashOnly`) runs the rule, the rows and `AnchorFlow.KeyG(..., fastAllowed)`
+for all five modes. `terrasmash-only-glue` (`PauseMenuTests <glue> <Common dir>`) reads the Terraria-bound host files as text (HitBridge, InfiniteAirJumps, AnchorFlowSystem, PauseMenuSystem, CssHost,
+MeleeControls, TerrasmashMatch, Native.Audio) and checks each still asks the rule, and that the anchor is toggled in one place, behind `OnKeyG`; `terrasmash-only-glue-<check>-control` cuts that
+check's text out and must fail. Controls that must fail: `tonly-rule-open`, `tonly-rule-bossrush`, `tonly-reason`, `tonly-row-fast`, `tonly-row-cheats`, `tonly-row-wide`, `tonly-flow-toggle`, `tonly-flow-ask`.
+Low items of the bug review (finding 6): Direct Controller Input is read once per match plan (`TerrasmashMatchPlan.LatchDirectInput`, `DirectInputNow`; `PauseMenuTests.DirectInputLatch`; controls
+`dci-latch-never`, `dci-latch-overwrite`, `dci-live`, `dci-always`, `dci-guest-cpu`, `dci-here-drop`), and a controller on a door the rule closed keeps no hand there
+(`CssInput.HandStaysWithController`; `CssTeamTests.DirectInputOffFreePad`; control `dci-sticky`). Finding 3: `NativeAudio.Init` clears `InitPath` first (glue check `audio`).
+
+Data from a disc is never in the repo. Two optional environment variables let the suites use the player's own
+conversions; without them the checks that need them print `TEST SKIP` and the runner counts those jobs:
+
+- `TERRASMASH_TEST_DATA`: the converted data root (the folder with `css/`, `hud/`, `sss/`, `results/`, `files/`).
+- `TERRASMASH_TEST_TABLES`: a generated `MeleeCommon.g.cs` (`tools/gen_common.py --out`) kept outside the tree.
+
+# Boss Rush comeback (fix-1225-e, stockreturn.csproj)
+
+`--only stockreturn` runs these jobs. Stamina rules give a slot one stock and a blast-zone KO takes it, so `mtb_respawn_percent` refused the slot and the
+player lost every life; `BossRushComeback` gives it a new fighter first (`mtb_replace_slot`). `CpuDummyRules.HumanInRun` keeps a partner with no life left
+(not created again after a skipped round) among those who regain lives. With `--engine-dll` and `--files` the real DLL plays three falls per case
+(1 and 2 players, Ice Climbers, Sheik), a later KO at 0 HP and Stock rules; `stockreturn-engine-before-control` (the old comeback) must fail.
+Controls that must fail: `stockreturn-none`, `stockreturn-stock-rules`, `stockreturn-live-only`, `stockreturn-unwired`.
+
+# Boss Rush stand-in (fix-1225-x, standin.csproj)
+
+`--only standin` runs these jobs. With P1 out of lives and a partner still fighting, the bosses went for the place where P1's fighter was last KO'd: their
+target is always Terraria's local player. `BossRushStandIn` says whose feet they go for and `BodyLoan` shows them the player there inside each of their own
+calls (AI, fall through platforms, their projectiles' AI, the summon), ended in that call's `finally` (fix-1225-bb: before, it lasted the whole NPC and
+projectile phases). Rules, the loan with exceptions, nested calls and a player object that changes, and the wiring (BossRushSystem, EngineDriver,
+HitBridgePlayer, by text). Controls that must fail: `standin-temporary-ko`, `standin-jumpy`, `standin-stuck`, `standin-unwired`, `standin-no-finally`,
+`standin-phase`, `standin-everyone`, `standin-nested`, `standin-resync`, `standin-hit`.
+
+# Boss Rush shots (fix-1225-x, runshots.csproj)
+
+`--only runshots` runs these jobs. A run that was lost, or left from the pause menu, left its bosses' projectiles in the air. `BossRushShots` marks the ones
+the run's NPCs make (and theirs) and `RunEnded` removes them; a trap's, another enemy's or a reflected one stays,
+also when it appears inside a boss's AI or the last round is skipped with the "next round" key (fix-1225-bb). Between two rounds every hostile one still
+goes. Controls that must fail: `runshots-left`, `runshots-all`, `runshots-context`, `runshots-last-skip`.
+
+# Effects render targets (fix-1225-r and bb, effectstarget.csproj)
+
+`--only effectstarget` runs these jobs: the size of the targets on every screen (`EffectsTargetSize`) and their life (`EffectsTarget`), with a card that has
+so much memory: released when nothing is drawn for a while, made smaller when the size is no longer needed, coarser instead of an error when the card refuses
+one, and the full size tried again later. Controls that must fail: `effectstarget-control` (the old 2048 limit), `effectstarget-kept`, `effectstarget-biggest`,
+`effectstarget-refused`, `effectstarget-every-frame`, `effectstarget-no-tick`.

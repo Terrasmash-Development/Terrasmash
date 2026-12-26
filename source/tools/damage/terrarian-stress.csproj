@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<!-- terrarian-stress (2026-12-26): seeded stress of the Terrarian-against-fighters rules. The real HitTickBrain / HitVictimSet, TerrarianHold,
+     TerrarianPvpPolicy and TerrarianCpuRules as they ship; the engine, the Terraria player and the shield's health are models. No DLL. -->
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><AllowUnsafeBlocks>true</AllowUnsafeBlocks><Optimize>true</Optimize><NoWarn>CS0169;CS0649;CS0414</NoWarn></PropertyGroup>
+<ItemGroup>
+<Compile Include="TerrarianStressTests.cs"/>
+<Compile Include="../../Common/Combat/HitBridgeLogic.cs"/>
+<Compile Include="../../Common/Combat/HitBridgeVictims.cs"/>
+<Compile Include="../../Common/Combat/TerrarianHold.cs"/>
+<Compile Include="../../Common/Combat/TerrarianPvpPolicy.cs"/>
+<Compile Include="../../Common/Engine/TerrarianCpuRules.cs"/>
+<Compile Include="../../Common/Input/MeleePad.cs"/>
+<Compile Include="../../Common/Engine/MeleeCore.cs"/>
+<Compile Include="../../Common/Engine/TileCollision.cs"/>
+<Compile Include="../../Common/Engine/Native.Collision.cs"/>
+<Compile Include="../../Common/Engine/Native.HitBridge.cs"/>
+<Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+</ItemGroup>
+</Project>

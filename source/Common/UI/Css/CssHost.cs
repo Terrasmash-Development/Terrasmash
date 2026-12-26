@@ -66,12 +66,13 @@ namespace MeleeTerraria.Common.UI.Css
 		public const ulong PollKeyBase = ulong.MaxValue - 8;
 
 		private ulong _pollFlip;
+		private long _readSeen;
 		private int _frame;
 		private int _keyboardFrame = int.MinValue / 2;
 		private int[] _hands = { -1, -1, -1, -1 };
 		private readonly int[] _sticky = { -1, -1, -1, -1 };
 		private readonly int[] _handPrev = { -1, -1, -1, -1 };
-		private readonly PadButton[] _freePrev = new PadButton[4];
+		private readonly PadButton[] _freePrev = new PadButton[MeleeGamepads.MaxPads];
 		private int _freeMask, _freeMaskPrev;
 		/// <summary>R01: the connected controllers of the last frame: a controller plugged in while the screen is up joins by itself.</summary>
 		private int _connectedPrev;
@@ -80,8 +81,14 @@ namespace MeleeTerraria.Common.UI.Css
 		private int _mouseX, _mouseY;
 		private bool _mouseKnown;
 		private int _closingFrames;
+		/// <summary>fix-1225-ee: each door's fighter cell and own costume at the last Start, for a screen opened again without a plan (the way through the main menu).</summary>
+		private readonly int[] _startCell = { -1, -1, -1, -1 };
+		private readonly int[] _startCostume = new int[4];
+		/// <summary>int-1225-b: the controllers that asked for a door (A, Start or LB + RB) since they are connected, on this screen or an earlier one of this world.</summary>
+		private int _asked;
 
 		public CssSession Session { get; private set; }
+		public bool TerrarianPvp;
 		public IMeleeMatchSetup Setup { get; private set; }
 		public bool SetupIsLocal { get; private set; }
 
@@ -91,8 +98,52 @@ namespace MeleeTerraria.Common.UI.Css
 		/// <summary>The controller layout (EngineConfig).</summary>
 		public ButtonMap Map = ButtonMap.Default;
 
+		/// <summary>menu-ab: the map of one controller (its own printed letters). Null: <see cref="Map"/> for every one.</summary>
+		public Func<int, ButtonMap> PadMap;
+
+		private ButtonMap MapOf(int pad) => pad >= 0 && PadMap != null ? PadMap(pad) : Map;
+
 		/// <summary>The controller index port 0 prefers (MeleeControls.PreferredControllerIndex).</summary>
 		public int PreferredPad;
+
+		/// <summary>
+		/// controllers-screen: the Controllers screen's slots, when the player set them (<see cref="SlotsVersion"/> above 0). A free controller's
+		/// A, Start or LB + RB then asks them for the lowest free slot (ControllerSlotsSystem.CssJoin: a proven Steam copy of a player's controller is
+		/// refused there), and the door of that slot opens when the setup follows it (<see cref="SyncDoors"/>); nothing joins by being plugged in.
+		/// Null (the tests of the screen's own rule): the door rule below, as before.
+		/// </summary>
+		public SlotJoinHook SlotJoin;
+
+		/// <summary>
+		/// The slots' answer to controller <paramref name="pad"/>'s request (ControllerSlots.TryJoinDoor): <paramref name="cpuDoors"/> the CPU doors
+		/// (bits), <paramref name="hands"/> the controller of each HUMAN door's hand (-1: none), <paramref name="slot"/> the slot it holds after it.
+		/// </summary>
+		public delegate ControllerSlots.JoinResult SlotJoinHook(int pad, int cpuDoors, int[] hands, out int slot);
+
+		/// <summary>
+		/// Round 2 (Sol S2): the join of a controller that is PRESENT but does not play (an SDL pad beside XInput's list, an SDL pad nobody assigned once
+		/// the slots are in charge): its A, Start or LB + RB asks for the lowest free slot, a waiting one included (ControllerSlotsSystem.CssJoinUnassigned).
+		/// Its buttons move no hand and control nothing else (<see cref="UnassignedJoins"/>). Null (the tests of the screen's own rule): they cannot join here.
+		/// </summary>
+		public SlotJoinHook SlotJoinUnassigned;
+
+		private readonly UnassignedJoins _unassigned = new();
+		private readonly PadButton[] _unHeld = new PadButton[UnassignedJoins.Pads];
+		private readonly bool[] _unPair = new bool[UnassignedJoins.Pads];
+
+		/// <summary>controllers-screen: the slots' version while they are in charge, 0 otherwise (MeleeMatchSetup.Slots.Version). Null: 0.</summary>
+		public Func<long> SlotsVersion;
+
+		private long _slotsSeen;
+		private readonly bool[] _pairPrev = new bool[MeleeGamepads.MaxPads];
+
+		private bool SlotsInCharge => (SlotsVersion?.Invoke() ?? 0) != 0;
+
+		/// <summary>controllers-screen: frames P1's hand stays shown after the keyboard moved it (the mouse hand's own rest, 4 s).</summary>
+		public const int KeyboardHandFrames = 240;
+
+		/// <summary>The keyboard (arrows, confirm, back) was used on this screen within <see cref="KeyboardHandFrames"/>.</summary>
+		public bool KeyboardMovedRecently => IsOpen && _frame - _keyboardFrame <= KeyboardHandFrames;
 
 		/// <summary>Up (open or closing): the world must stay paused.</summary>
 		public bool IsOpen { get; private set; }
@@ -138,14 +189,17 @@ namespace MeleeTerraria.Common.UI.Css
 			_frame = 0;
 			_keyboardFrame = int.MinValue / 2;
 			Array.Fill(_sticky, -1);
+			_readSeen = MeleeGamepads.Reads;   // the screen opens on a read of its own
 			Poll();
+			(setup as MeleeMatchSetup)?.ScreenOpened();
 			ResolveHands();
-			var s = new CssSession { CpuSupported = setup?.CpuSupported ?? false, Rules = rules };
+			// HumanPads: with "Direct Controller Input" off P2-P4 cannot join (CssSession.HumanPads says why).
+			var s = new CssSession { TerrarianPvp = TerrarianPvp, CpuSupported = setup?.CpuSupported ?? false, Rules = rules, HumanPads = MeleeControls.DirectOption, TerrasmashCpus = TerrasmashSystem.CpuEnemiesOption };   // cpu-focus: the option as the screen opens
 			PortBinding[] ports = setup?.Ports ?? new PortBinding[4];
 			for (int i = 0; i < CssSession.PortCount; i++)
 			{
 				int cell = cells != null && i < cells.Length ? cells[i] : -1;
-				s.InitPort(i, ports[i].Kind, _hands[i], _hands[i] >= 0, cell);
+				s.InitPort(i, ports[i].Kind, _hands[i], _hands[i] >= 0, cell, cell >= 0 && cell == _startCell[i] ? _startCostume[i] : 0); // h4-costume
 			}
 			s.RestoreFromPlan(resume);
 			Session = s;
@@ -167,11 +221,17 @@ namespace MeleeTerraria.Common.UI.Css
 			}
 			_freeMaskPrev = _freeMask;
 			_connectedPrev = MeleeGamepads.ConnectedMask;
-			for (int k = 0; k < 4; k++)
+			for (int k = 0; k < _freePrev.Length; k++)
+			{
 				_freePrev[k] = HeldStartOrA(k);
+				_pairPrev[k] = MeleeGamepads.IsConnected(k) && ControllerSlots.HoldsPair(MeleeGamepads.Get(k));
+			}
+			_slotsSeen = SlotsVersion?.Invoke() ?? 0;
+			LookAtPresent();
+			_unassigned.Prime(MeleeGamepads.PresentMask, _unHeld, _unPair);
 			s.Open();
 			Events.AddRange(s.Events);
-			// The opening mode's port rule (TERRASMASH! closes P2-P4) reaches the setup like any later change.
+			// The opening mode's port rule (Terrasmash closes P2-P4) reaches the setup like any later change.
 			HandleSetupEvents(s.Events);
 		}
 
@@ -198,6 +258,7 @@ namespace MeleeTerraria.Common.UI.Css
 					Closing = false;
 					IsOpen = false;
 					ClosedThisFrame = true;
+					(Setup as MeleeMatchSetup)?.ScreenClosed(FriendsPads());
 					Log?.Invoke($"closed after {_closingFrames} frame(s) waiting for the buttons to be released");
 				}
 				return;
@@ -208,6 +269,7 @@ namespace MeleeTerraria.Common.UI.Css
 			// controller that comes back on another index returns to the port that lost it here (rules 1-2 only; the screen
 			// opens its doors itself, JoinFreePads).
 			(Setup as MeleeMatchSetup)?.Refresh(MeleeGamepads.ConnectedMask, openPorts: false);
+			SyncDoors();
 			ResolveHands();
 			ApplyHands();
 			JoinFreePads();
@@ -223,20 +285,53 @@ namespace MeleeTerraria.Common.UI.Css
 			}
 			bool keyboardRecent = _frame - _keyboardFrame <= KeyboardRecentFrames;
 			// g76: keyboard fighter controls off -> the keyboard does not co-own port 0's hand. On -> the same line as before.
-			frames[0].Shared = keyboardRecent && KeyboardDrivesFighter && _hands[0] >= 0 && s.MultiplayerAllowed && SplitAllowed(_hands[0]);
+			frames[0].Shared = keyboardRecent && KeyboardDrivesFighter && _hands[0] >= 0 && s.HumansMayJoin && SplitAllowed(_hands[0]);
 			s.SharedJoinable = frames[0].Shared;
-			s.JoinablePads = s.MultiplayerAllowed ? CountBits(_freeMask) : 0;
+			s.JoinablePads = s.HumansMayJoin ? CountBits(_freeMask) : 0;
 
 			s.Step(frames);
 			Events.AddRange(s.Events);
 			HandleSetupEvents(s.Events);
 			if (s.Finished)
 			{
+				if (s.Started)
+				{
+					HandP1HisPad(s);
+					foreach (CssPort p in s.Ports)
+					{
+						_startCell[p.Index] = p.HasFighter ? p.Cell : -1;
+						_startCostume[p.Index] = p.OwnCostume;
+					}
+				}
 				StartedThisFrame = s.Started;
 				BackThisFrame = !s.Started;
 				Closing = true;
 				_closingFrames = 0;
 			}
+		}
+
+		/// <summary>
+		/// fix-1225-aa: at the start, before the match plan is made of the session: a P1 who never had a controller, with one plugged in that is
+		/// nobody else's (MeleeMatchSetup.IndexForPort0), takes it as his hand and his controller of the match.
+		/// </summary>
+		private void HandP1HisPad(CssSession s)
+		{
+			if (SetupIsLocal || Setup is not MeleeMatchSetup { PlugWaits: true } mine || s.Ports[0].Kind != PortKind.Human)
+				return;
+			mine.ScreenClosed(FriendsPads()); // start-friends
+			int k = MeleeMatchSetup.ResolveLocalPad(Setup, PreferredPad);
+			if (k >= 0)
+				s.SetHand(0, k); // start-p1-pad
+		}
+
+		/// <summary>The controllers that are somebody else's than P1's: the ones that asked for a door, and the hands of P2-P4's doors (an NA or CPU door's too).</summary>
+		private int FriendsPads()
+		{
+			int pads = _asked;
+			for (int d = 1; d < _hands.Length; d++)
+				if (_hands[d] >= 0)
+					pads |= 1 << _hands[d];
+			return pads;
 		}
 
 		/// <summary>Escape (Terraria's inventory key, from the keyboard): BACK. True = handled (Terraria must not toggle).</summary>
@@ -260,6 +355,9 @@ namespace MeleeTerraria.Common.UI.Css
 		/// <summary>World exit or unload: drop everything.</summary>
 		public void Reset()
 		{
+			(Setup as MeleeMatchSetup)?.ScreenClosed();
+			Array.Fill(_startCell, -1);
+			_asked = 0;
 			IsOpen = false;
 			Closing = false;
 			Session = null;
@@ -268,10 +366,18 @@ namespace MeleeTerraria.Common.UI.Css
 
 		// ---------------------------------------------------------------- controllers
 
+		/// <summary>
+		/// One read a frame: when somebody else read since the screen last looked (GamepadCapture does every frame), those samples serve the screen
+		/// too, so a short press they saw is not lost in a second read. Nobody else read: the screen reads by itself.
+		/// </summary>
 		private void Poll()
 		{
-			_pollFlip ^= 1;
-			MeleeGamepads.Poll(PollKeyBase + _pollFlip);
+			if (MeleeGamepads.Reads == _readSeen) // css-same-read
+			{
+				_pollFlip ^= 1;
+				MeleeGamepads.Poll(PollKeyBase + _pollFlip);
+			}
+			_readSeen = MeleeGamepads.Reads;
 		}
 
 		private void ResolveHands()
@@ -289,8 +395,9 @@ namespace MeleeTerraria.Common.UI.Css
 				return;
 			for (int i = 0; i < 4; i++)
 			{
-				Session.Ports[i].PadIndex = _hands[i];
-				Session.Ports[i].PadConnected = _hands[i] >= 0;
+				Session.SetHand(i, _hands[i]);
+				int k = i > 0 && _hands[i] < 0 && SlotsInCharge ? MeleeMatchSetup.Slots?.IndexOf(i) ?? -1 : -1;
+				Session.Ports[i].PadWaiting = k >= 0 && (_freeMask & (1 << k)) != 0;
 			}
 		}
 
@@ -298,7 +405,7 @@ namespace MeleeTerraria.Common.UI.Css
 		{
 			if (!MeleeGamepads.IsConnected(k))
 				return PadButton.None;
-			MeleePad raw = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k), Map);
+			MeleePad raw = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k), MapOf(k));
 			return raw.Buttons & (PadButton.A | PadButton.Start);
 		}
 
@@ -306,7 +413,7 @@ namespace MeleeTerraria.Common.UI.Css
 		{
 			if (!MeleeGamepads.IsConnected(k))
 				return PadButton.None;
-			MeleePad raw = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k), Map);
+			MeleePad raw = GamepadMapping.ToMeleePad(MeleeGamepads.Get(k), MapOf(k));
 			return raw.Buttons & (PadButton.A | PadButton.B | PadButton.X | PadButton.Y | PadButton.Start);
 		}
 
@@ -315,7 +422,7 @@ namespace MeleeTerraria.Common.UI.Css
 		/// has just become free (its door turned CPU or NA) does not join with the button still held from that press.
 		/// R01: a controller PLUGGED IN while the screen is up (connected now, not on the last frame) joins by itself, the way
 		/// a controller connected at the world entry gets its port (MeleeMatchSetup's constructor); before, it had no hand
-		/// and nothing on the screen until A or Start.
+		/// and nothing on the screen until A or Start. Not while P1 never had a controller (MeleeMatchSetup.PlugWaits).
 		/// </summary>
 		private void JoinFreePads()
 		{
@@ -323,35 +430,153 @@ namespace MeleeTerraria.Common.UI.Css
 			int connected = MeleeGamepads.ConnectedMask;
 			int plugged = connected & ~_connectedPrev;
 			_connectedPrev = connected;
-			for (int k = 0; k < 4; k++)
+			_asked &= connected;
+			bool slots = SlotJoin != null && SlotsInCharge && s.HumansMayJoin;
+			for (int k = 0; k < _freePrev.Length; k++)
 			{
 				bool free = (_freeMask & (1 << k)) != 0;
 				PadButton held = free ? HeldStartOrA(k) : PadButton.None;
 				bool newlyFree = free && (_freeMaskPrev & (1 << k)) == 0;
-				PadButton pressed = newlyFree ? PadButton.None : held & ~_freePrev[k];
+				CssInput.FreePadJoin action = CssInput.FreePadAction(free, held, _freePrev[k], newlyFree, (plugged & (1 << k)) != 0, s.MultiplayerAllowed);
 				_freePrev[k] = held;
-				bool joinByPlug = free && (plugged & (1 << k)) != 0 && s.MultiplayerAllowed;
-				if (pressed == PadButton.None && !joinByPlug)
+				bool pair = free && MeleeGamepads.IsConnected(k) && ControllerSlots.HoldsPair(MeleeGamepads.Get(k));
+				bool pairPressed = pair && !_pairPrev[k] && !newlyFree;
+				_pairPrev[k] = pair;
+				if (action == CssInput.FreePadJoin.Pressed || pairPressed)
+					_asked |= 1 << k; // pad-asked
+				if (slots)
+				{
+					// controllers-screen: the slots decide (A, Start or LB + RB on this free controller asks for the lowest free slot)
+					if (action == CssInput.FreePadJoin.Pressed || pairPressed)
+						AskSlots(s, k, SlotJoin); // slots-join
+					continue; // slots-noplug
+				}
+				if (pairPressed)
+					action = CssInput.FreePadJoin.Pressed; // css-pair: LB + RB asks like A, also with the automatic slots
+				if (action == CssInput.FreePadJoin.None)
 					continue;
+				// fix-1225-aa: with a P1 who never had a controller a plugged one may be his own: it asks for a door with a button.
+				if (action == CssInput.FreePadJoin.Plugged && !SetupIsLocal && Setup is MeleeMatchSetup { PlugWaits: true })
+					continue; // css-plug-waits
 				if (!s.MultiplayerAllowed)
 				{
-					// TERRASMASH! is one player per PC: a free controller's press only shows the notice.
+					// Terrasmash is one player per PC: a free controller's press only shows the notice.
 					s.Say(TerrasmashModes.OnePlayerNotice);
 					continue;
 				}
 				int door = s.DoorForFreePad(k);
 				if (door < 0)
 				{
-					Log?.Invoke($"controller {k} pressed a button but every door is taken");
+					if (action == CssInput.FreePadJoin.Pressed)
+						Refuse(s, k, CssSession.NoDoorNotice);
 					continue;
 				}
-				int before = s.Events.Count;
-				s.JoinDoor(s.Ports[door], k, HeldAll(k));
-				var joined = s.Events.GetRange(before, s.Events.Count - before);
-				Events.AddRange(joined);
-				HandleSetupEvents(joined);
+				OpenDoor(s, door, k, byPlayer: action == CssInput.FreePadJoin.Pressed);   // a plug-in alone opens the door, it does not make it used
 			}
+			JoinUnassigned(s);
 			_freeMaskPrev = _freeMask;
+		}
+
+		/// <summary>Controller <paramref name="k"/> becomes the player of a door: the session's join, and the setup with it.</summary>
+		private void OpenDoor(CssSession s, int door, int k, bool byPlayer = true)
+		{
+			int before = s.Events.Count;
+			s.JoinDoor(s.Ports[door], k, HeldAll(k), byPlayer);
+			var joined = s.Events.GetRange(before, s.Events.Count - before);
+			Events.AddRange(joined);
+			HandleSetupEvents(joined);
+		}
+
+		/// <summary>
+		/// Controller <paramref name="k"/> asks the slots to join, and the door of the slot it holds then opens: also when it held it already
+		/// behind an NA door (P1 closed the door, or a mode did). A refusal is said on the rules line.
+		/// </summary>
+		private void AskSlots(CssSession s, int k, SlotJoinHook hook)
+		{
+			int cpus = 0;
+			var hands = new int[CssSession.PortCount];
+			for (int d = 0; d < hands.Length; d++)
+			{
+				if (s.Ports[d].Kind == PortKind.Cpu)
+					cpus |= 1 << d;
+				hands[d] = d == 0 || s.Ports[d].Kind == PortKind.Human ? _hands[d] : -1;
+			}
+			switch (hook(k, cpus, hands, out int slot))
+			{
+				case ControllerSlots.JoinResult.Joined or ControllerSlots.JoinResult.AlreadyIn when slot > 0 && s.Ports[slot].Kind == PortKind.Closed:
+					OpenDoor(s, slot, k); // slots-reopen
+					break;
+				case ControllerSlots.JoinResult.Full:
+					Refuse(s, k, CssSession.NoDoorNotice);
+					break;
+				case ControllerSlots.JoinResult.Copy:
+					Refuse(s, k, CssSession.CopyNotice(slot));
+					break;
+			}
+		}
+
+		private void Refuse(CssSession s, int k, string why)
+		{
+			s.Say(why); // join-says
+			Events.Add(new CssEvent(CssEventKind.MenuSound, 0, 3));
+			Log?.Invoke($"controller {k} cannot join: {why}");
+		}
+
+		/// <summary>The present controllers' A / Start (through each one's own menu map) and LB + RB, assigned or not (the unassigned ones have to be seen to ask).</summary>
+		private void LookAtPresent()
+		{
+			for (int k = 0; k < _unHeld.Length; k++)
+			{
+				bool on = MeleeGamepads.IsPresent(k);
+				_unHeld[k] = on ? GamepadMapping.ToMeleePad(MeleeGamepads.GetRaw(k), MapOf(k)).Buttons & (PadButton.A | PadButton.Start) : PadButton.None;
+				_unPair[k] = on && ControllerSlots.HoldsPair(MeleeGamepads.GetRaw(k));
+			}
+		}
+
+		/// <summary>
+		/// Round 2 (Sol S2): a present controller that does not play (<see cref="UnassignedJoins"/>) joins with A, Start or LB + RB through the slots,
+		/// the way the Controllers screen does. A mode of one player per PC only shows its notice, like a free controller's press.
+		/// </summary>
+		private void JoinUnassigned(CssSession s)
+		{
+			LookAtPresent();
+			int asks = _unassigned.Step(MeleeGamepads.PresentMask, MeleeGamepads.ConnectedMask, _unHeld, _unPair); // css-unassigned
+			for (int k = 0; asks != 0 && k < _unHeld.Length; k++)
+			{
+				if ((asks & (1 << k)) == 0)
+					continue;
+				if (!s.MultiplayerAllowed)
+					s.Say(TerrasmashModes.OnePlayerNotice);
+				else if (!s.HumansMayJoin)
+					Refuse(s, k, CssSession.DirectInputNotice);
+				else if (SlotJoinUnassigned != null)
+					AskSlots(s, k, SlotJoinUnassigned); // css-unassigned-join
+			}
+		}
+
+		/// <summary>
+		/// controllers-screen: while the slots are in charge, a slot taken since the last look (a join here through <see cref="SlotJoin"/>, or a waiting
+		/// slot LB + RB took back) has made the setup's port Human on that controller (MeleeMatchSetup.FollowSlots): its door opens as
+		/// that player's, the way a join opens it. A door the setup does not open is left as the screen has it.
+		/// </summary>
+		private void SyncDoors()
+		{
+			long version = SlotsVersion?.Invoke() ?? 0;
+			if (version == 0 || version == _slotsSeen || Session == null || Setup == null)
+			{
+				_slotsSeen = version;
+				return;
+			}
+			_slotsSeen = version;
+			CssSession s = Session;
+			for (int d = 1; d < CssSession.PortCount; d++)
+			{
+				int k = Setup.PadOf(d);
+				if (Setup.KindOf(d) != PortKind.Human || s.Ports[d].Kind != PortKind.Closed || k < 0 || !MeleeGamepads.IsConnected(k)) // slots-door
+					continue;
+				OpenDoor(s, d, k);
+				Log?.Invoke($"controller {k} took slot P{d + 1}: its door opens");
+			}
 		}
 
 		/// <summary>
@@ -400,7 +625,7 @@ namespace MeleeTerraria.Common.UI.Css
 						var kind = (PortKind)e.Id;
 						int d = e.Port;
 						if (kind != PortKind.Human && d >= 1 && _hands[d] >= 0)
-							_sticky[d] = _hands[d];          // the hand stays with its controller
+							_sticky[d] = CssInput.HandStaysWithController(kind, Session?.HumanPads ?? true) ? _hands[d] : -1;   // the hand stays with its controller, unless controllers cannot play (Direct Controller Input off) and the door is NA: then it is free
 						Setup.SetPortKind(d, kind);
 						if (kind == PortKind.Human && d >= 1 && _sticky[d] >= 0)
 						{
@@ -480,8 +705,8 @@ namespace MeleeTerraria.Common.UI.Css
 				GamepadSample pad = _hands[i] >= 0 ? MeleeGamepads.Get(_hands[i]) : default;
 				// Port 0's select hand keeps the keyboard and the mouse (g76). The fighter option does not close this.
 				frames[i] = i == 0
-					? CssInput.Frame(pad, Map, keyboard: true, keys, moved, px, py)
-					: CssInput.Frame(pad, Map, keyboard: false, default);
+					? CssInput.Frame(pad, MapOf(_hands[i]), keyboard: true, keys, moved, px, py)
+					: CssInput.Frame(pad, MapOf(_hands[i]), keyboard: false, default);
 			}
 			return frames;
 		}

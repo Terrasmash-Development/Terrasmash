@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<!-- controllers-screen: the Controllers screen, its slots, the echo guard, the highlight, P1's hand and back, the menus' mouse hand, the mode
+     menu's row and the match setup following the slots (ControllersTests.cs). The mod's files compiled as they are. -->
+<PropertyGroup><TML>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TML><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn></PropertyGroup>
+<ItemGroup>
+<Compile Include="NeedsData.cs"/><Compile Include="../../Common/Configs/DiscData.cs"/><Compile Include="../../Common/Configs/StageDiscArchive.cs"/><Compile Include="DiscDataTestHost.cs"/><Compile Include="ControllersTests.cs"/>
+<Compile Include="SdlVirtualFixture.cs"/>
+<Compile Include="../../Common/Multiplayer/MeleeMatchSetup.cs"/>
+<Compile Include="../../Common/Engine/Native.Cpu.cs"/>
+<Compile Include="../../Common/Input/ControllerSlots.cs"/>
+<Compile Include="../../Common/UI/Css/ControllersScreen.cs"/>
+<Compile Include="../../Common/UI/Css/ControllerMappingPanel.cs"/>
+<Compile Include="../../Common/UI/Css/MenuHand.cs"/>
+<Compile Include="../../Common/Input/InputDeviceTracker.cs"/>
+<Compile Include="../../Common/Input/MenuButtonMaps.cs"/>
+<Compile Include="../../Common/UI/Css/CssMenu.cs"/>
+<Compile Include="../../Common/BossRush/BossRushMenu.cs"/>
+<Compile Include="../../Common/BossRush/BossRushMenuPainter.cs"/>
+<Compile Include="../../Common/BossRush/ArenaFloor.cs"/>
+<Compile Include="../../Common/BossRush/WorldJournal.cs"/>
+<Compile Include="../../Common/Terrasmash/StageSelectSession.cs"/>
+<Compile Include="../../Common/Engine/WorldBorder.cs"/>
+<Compile Include="../../Common/Terrasmash/FinalDestinationPlacement.cs"/>
+<Compile Include="../../Common/Terrasmash/FinalDestinationBuild.cs"/>
+<Compile Include="../../Common/Terrasmash/ArenaSpace.cs"/>
+<Compile Include="../../Common/UI/Css/TerrarianPick.cs"/>
+<Compile Include="../../Common/UI/Css/TerrarianStart.cs"/>
+<Compile Include="../../Common/Input/TerrarianPads.cs"/>
+<Compile Include="../../Common/Input/PadIdentity.cs"/>
+<Compile Include="../../Common/Input/PadDevices.cs"/>
+<Compile Include="../../Common/Input/PadFaces.cs"/>
+<Compile Include="../../Common/Input/PadFacesOptions.cs"/>
+<Compile Include="../../Common/Input/MeleeGamepads.cs"/>
+<Compile Include="../../Common/Input/GameCubeUsbPad.cs"/>
+<Compile Include="../../Common/Input/SdlControllerInventory.cs"/>
+<Compile Include="../../Common/Input/ControllerProfiles.cs"/>
+<Compile Include="../../Common/Input/ControllerSetupDevice.cs"/>
+<Compile Include="../../Common/Input/Wup028Reader.cs"/>
+<Compile Include="../../Common/Input/WinUsbGameCubeSource.cs"/>
+<Compile Include="../../Common/Input/XInputNative.cs"/>
+<Compile Include="../../Common/UI/Css/CssSession.cs"/>
+<Compile Include="../../Common/UI/Css/CssStart.cs"/>
+<Compile Include="../../Common/UI/Css/CssMatchStart.cs"/>
+<Compile Include="../../Common/UI/Css/CssPainter.cs"/>
+<Compile Include="../../Common/UI/Css/CssPrompt.cs"/>
+<Compile Include="../../Common/UI/Prompts/PromptText.cs"/>
+<Compile Include="../../Common/UI/Css/CssMenuLabel.cs"/>
+<Compile Include="../../Common/UI/Css/CssInput.cs"/>
+<Compile Include="../../Common/UI/Css/CssGeometry.cs"/>
+<Compile Include="../../Common/UI/Css/CssGrid.cs"/>
+<Compile Include="../../Common/UI/Css/CssCostume.cs"/>
+<Compile Include="../../Common/UI/Css/FightMusic.cs"/>
+<Compile Include="../../Common/Terrasmash/TerrasmashMatchPlan.cs"/>
+<Compile Include="../../Common/Terrasmash/TerrasmashModes.cs"/>
+<Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs"/>
+<Compile Include="../../Common/BossRush/BossRushRules.cs"/>
+<Compile Include="../../Common/BossRush/BossRushRoster.cs"/>
+<Compile Include="../../Common/BossRush/ModdedBosses.cs"/>
+<Compile Include="../../Common/Input/MenuButtonHints.cs"/>
+<Compile Include="../../Common/Input/GamepadMapping.cs"/>
+<Compile Include="../../Common/Input/GamepadSample.cs"/>
+<Compile Include="../../Common/Input/MeleePad.cs"/>
+<Compile Include="../../Common/Input/KeyboardFighter.cs"/>
+<Compile Include="../../Common/Fighters/MeleeRoster.cs"/>
+<Compile Include="../../Common/Multiplayer/IMeleeMatchSetup.cs"/>
+<Compile Include="../../Common/Multiplayer/WidescreenMath.cs"/>
+<Compile Include="../../Common/Engine/CpuDummyRules.cs"/>
+<Compile Include="../../Common/Engine/CpuAiGate.cs"/>
+<Compile Include="../../Common/Engine/Native.Modes.cs"/>
+<Compile Include="../../Common/Engine/MeleeCore.cs"/>
+<Compile Include="../../Common/Engine/TileCollision.cs"/>
+<Compile Include="../../Common/Engine/Native.Collision.cs"/>
+<Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+<Compile Include="../../Common/Modes/MatchEnvironment.cs"/>
+<Compile Include="../../Common/Modes/MatchLife.cs"/>
+<Reference Include="FNA"><HintPath>$(TML)/Libraries/FNA/1.0.0/FNA.dll</HintPath><Private>true</Private></Reference>
+</ItemGroup>
+</Project>

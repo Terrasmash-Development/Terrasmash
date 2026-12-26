@@ -8,6 +8,7 @@ using Terraria.ModLoader;
 using MeleeTerraria.Common.Engine;
 using MeleeTerraria.Common.Configs;
 using MeleeTerraria.Common.Fighters;
+using MeleeTerraria.Common.Terrasmash;
 using MeleeTerraria.Common.UI.Css;
 using MeleeTerraria.Common.UI.Results;
 
@@ -34,11 +35,19 @@ namespace MeleeTerraria.Common.Audio
 	/// </summary>
 	public class MeleeAudioSystem : ModSystem, ICssSoundSink
 	{
-		private readonly Queue<(int Id, int Track)> _menuSounds = new();
+		private readonly Queue<(int Id, int Track, uint Tick)> _menuSounds = new();
+		private uint _uiTick;
+		private int _heldTicks;
 		private bool _menuUnavailableLogged;
 		private EngineSession _menuSession;
 		private bool _menuBootAttempted;
 		private static bool MenuPaused => CssMatchStart.ScreenOpen || ResultsSystem.Frozen;
+		/// <summary>Screens that pause the world over a fight: the pause menu (until its buttons are up) and the stage select.</summary>
+		private static bool HeldOverFight => PauseMenuSystem.Busy || StageSelectSystem.IsOpen;
+		/// <summary>UI frames a menu sound may wait for the sound channel before it is dropped.</summary>
+		private const uint MaxSoundAge = 30;
+		/// <summary>UI frames the mixer keeps running on a held screen after a menu sound starts.</summary>
+		private const int HeldMixTicks = 60;
 
 		public override void Load()
 		{
@@ -65,21 +74,54 @@ namespace MeleeTerraria.Common.Audio
 				// mncharsel calls gm_80168C5C on the narrator track.
 				int cell = arg - 0x8A;
 				if (cell >= 0 && cell < CssGrid.Cells.Length && id == CssGrid.Cells[cell].NameSfx)
-					_menuSounds.Enqueue((MatchEndTiming.NameVoice(MeleeRoster.ByName(CssGrid.Cells[cell].Roster).Css), 0));
-				else _menuSounds.Enqueue((id, arg));
+					_menuSounds.Enqueue((MatchEndTiming.NameVoice(MeleeRoster.ByName(CssGrid.Cells[cell].Roster).Css), 0, _uiTick));
+				else _menuSounds.Enqueue((id, arg, _uiTick));
 			}
 		}
 
 		public override void UpdateUI(GameTime gameTime)
 		{
-			if (!Main.dedServ && MenuPaused) SafePump(true);
+			_uiTick++;
+			// A sound that could not start in time is dropped: it must not come out later in a burst.
+			while (_menuSounds.Count > 0 && _uiTick - _menuSounds.Peek().Tick > MaxSoundAge)
+				_menuSounds.Dequeue();
+			// A sound still playing when a menu screen hands over to a held one (character to stage select) finishes there.
+			if (MenuPaused) _heldTicks = HeldMixTicks;
+			else if (!HeldOverFight) _heldTicks = 0;
+			if (!Main.dedServ && (MenuPaused || HeldOverFight)) SafePump(true);
 		}
+
+		public override void OnWorldLoad() => _stoppedForQuit = false;
 
 		public override void OnWorldUnload()
 		{
 			_menuSession = null;
 			_menuBootAttempted = false;
+			_failedSession = null;
 			_menuSounds.Clear();
+		}
+
+		/// <summary>Save and exit: the fight's sound channel stops on this thread and is not opened again until the next world.</summary>
+		internal static void StopForQuit()
+		{
+			_stoppedForQuit = true;
+			Playing = false;
+			try
+			{
+				MeleeAudioSystem sys = ModContent.GetInstance<MeleeAudioSystem>();
+				if (sys == null)
+					return;
+				sys._menuSounds.Clear();
+				try { sys._out?.Stop(); }
+				catch (Exception) { }
+				try { sys._out?.Dispose(); }
+				catch (Exception) { }
+				sys._out = null;
+			}
+			catch (Exception)
+			{
+				// the audio device may already be gone
+			}
 		}
 
 		/// <summary>Buffers queued in FNA above which a step is dropped instead of queued (bounds the latency: one
@@ -90,8 +132,9 @@ namespace MeleeTerraria.Common.Audio
 		private readonly float[] _pcm = new float[NativeAudio.Ring * NativeAudio.MaxPairsPerStep * 2];
 		private byte[] _bytes = new byte[NativeAudio.Ring * NativeAudio.MaxPairsPerStep * 4];
 		private uint _serial;
-		private uint _initGeneration;
-		private bool _initDone;
+		// The session and generation whose init did not succeed; null after a success.
+		private EngineSession _failedSession;
+		private uint _failedGeneration;
 		private string _lastNote;
 		private readonly PcmCursor _cursor = new PcmCursor();
 		private readonly float[] _step = new float[NativeAudio.MaxPairsPerStep * 2];
@@ -99,6 +142,7 @@ namespace MeleeTerraria.Common.Audio
 		private readonly MeleeLifeUpAudio.SoundEvent[] _eventView = new MeleeLifeUpAudio.SoundEvent[NativeAudio.MaxEvents];
 		private static readonly PcmCursor.RangeReader RangeRead = NativeAudio.ReadPcmRange; // one delegate, not one per tick
 		private static int _unconfirmed;
+		private static bool _stoppedForQuit;
 
 		/// <summary>Steps dropped because FNA's queue was full; steps the DLL's ring no longer had.</summary>
 		public static long DroppedSteps, LostSteps;
@@ -169,12 +213,20 @@ namespace MeleeTerraria.Common.Audio
 
 		private void Pump(bool menuTick)
 		{
+			if (_stoppedForQuit)
+				return;
 			var cfg = ModContent.GetInstance<MeleeAudioConfig>();
 			EngineSession session = EngineDriver.Session;
 			// The first CSS can open before the world has created a fighter. Boot audio only; EngineDriver's
 			// normal Start resets this temporary session when it takes ownership of the native engine.
 			if (session == null && menuTick && cfg?.PlayMeleeSounds == true && EngineConfig.Enabled)
 			{
+				// A fighter took the DLL over after this menu session and its release closed the calls: boot a new one.
+				if (_menuSession != null && _menuSession.Ready && !MeleeCore.CallsOpen)
+				{
+					_menuSession = null;
+					_menuBootAttempted = false;
+				}
 				if (!_menuBootAttempted)
 				{
 					_menuBootAttempted = true;
@@ -211,7 +263,8 @@ namespace MeleeTerraria.Common.Audio
 				MtbFighterState fs = default;
 				if (session.HasFighter && MeleeCore.ReadStateSlot(0, out fs) < 0)
 					return;
-				if (_initDone && fs.Generation == _initGeneration)
+				// A Terrarian has no fighter, so the generation is always 0: the session tells one menu visit from another.
+				if (ReferenceEquals(session, _failedSession) && fs.Generation == _failedGeneration)
 					return; // this session's init already failed; the next session (mtb_reset) tries again
 				// Integration (wave 1, docs/VERIFY_sounds_impl.md R1/R2): the bank files are checked before the DLL reads them, on
 				// a worker (headers only, cached): a .ssm that is not a bank froze the init 5-17 s, an empty or truncated
@@ -222,8 +275,8 @@ namespace MeleeTerraria.Common.Audio
 					Playing = false;
 					return;
 				}
-				_initDone = true;
-				_initGeneration = fs.Generation;
+				_failedSession = session;
+				_failedGeneration = fs.Generation;
 				_serial = 0;
 				_cursor.Reset();
 				if (badFiles != null)
@@ -234,9 +287,11 @@ namespace MeleeTerraria.Common.Audio
 					return;
 				}
 				int rc = NativeAudio.Init(audio);
-				string why = rc == 0 ? "" : NativeAudio.Why();
+				// A refused path (accents with no short name, see NativePath) never reached the DLL: its own reason, not the DLL's.
+				string why = rc == 0 ? "" : NativeAudio.InitPath.Refused ? NativeAudio.InitPath.Problem : NativeAudio.Why();
 				Note(rc == 0
 					? $"Melee sound on: {audio}\\audio\\us (session {fs.Generation})"
+					  + (NativeAudio.InitPath.Via == NativePath.Via.Plain ? "" : $"; the DLL got the {NativeAudio.InitPath.Via} form {NativeAudio.InitPath.Text}")
 					: $"Melee sound off: mtb_audio_init_headless('{audio}') = {NativeAudio.Describe(rc)}"
 					  + (why.Length > 0 ? ": " + why : ""));
 				if (rc != 0 || NativeAudio.Status(out st) < 0)
@@ -244,6 +299,7 @@ namespace MeleeTerraria.Common.Audio
 					Playing = false;
 					return;
 				}
+				_failedSession = null;
 			}
 			if (st.State != NativeAudio.StateOn)
 			{
@@ -265,8 +321,16 @@ namespace MeleeTerraria.Common.Audio
 					_menuSounds.Clear();
 					break;
 				}
+				if (menuTick) _heldTicks = HeldMixTicks;
 			}
-			if (menuTick && NativeAudio.HasMenu && NativeAudio.MenuTick() < 0) return;
+			// mtb_audio_menu_tick advances every voice, the fight's too: on a held screen it runs only while a menu sound
+			// plays, so the rest of the fight's voices wait where they were and go on after it.
+			if (menuTick && NativeAudio.HasMenu)
+			{
+				bool mix = MenuPaused || _heldTicks > 0;
+				if (_heldTicks > 0) _heldTicks--;
+				if (mix && NativeAudio.MenuTick() < 0) return;
+			}
 
 			int pairs;
 			if (NativeAudio.HasRange)

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Synthetic host: production AutoAimSystem is linked unchanged. No game executable or user profile is opened.
+// cpu-focus phase A: the production CPU glue (AutoAimSystem.CpuFocus.cs) names the engine's state struct; here it is the harness' State.
+global using MtbFighterState = MeleeTerraria.Common.Engine.State;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -79,6 +81,8 @@ namespace Terraria
         { if (MissingGlobals || MissingGrabLease && typeof(T) == typeof(MeleeTerraria.Common.Combat.NpcGrabLease)) { result = null; return false; } result = GetGlobalNPC<T>(); return true; }
         public int type, whoAmI, width = 16, height = 16, life = 100, lifeMax = 100, realLife = -1;
         public bool active, friendly, townNPC, boss, immortal, dontTakeDamage, chaseable = true;
+        // cpu-focus phase A: Terraria's own critter flag (a get-only property there); the harness sets it to build a critter that CanBeChasedBy would still accept.
+        public bool CountsAsACritter;
         public int BossHead = -1;
         public Vector2 position;
         public Vector2 Center => position + new Vector2(width / 2f, height / 2f);
@@ -189,7 +193,11 @@ namespace Terraria.ID
             GoblinSummoner = 15, PirateCaptain = 16, PirateShip = 17, PirateShipCannon = 18,
             MartianSaucerCore = 19, BloodNautilus = 20, BigMimicCorruption = 21, BigMimicCrimson = 22,
             BigMimicHallow = 23, DD2DarkMageT1 = 24, DD2DarkMageT3 = 25, DD2OgreT2 = 26, DD2OgreT3 = 27, DungeonGuardian = 28;
-        public static class Sets { public static bool[] ShouldBeCountedAsBoss = new bool[200]; public static int[] BossHeadTextures = Enumerable.Repeat(-1, 200).ToArray(); }
+        // cpu-focus phase A: the target dummy (the real id is 488).
+        public const int TargetDummy = 488;
+        public static class Sets { public static bool[] ShouldBeCountedAsBoss = new bool[600]; public static int[] BossHeadTextures = Enumerable.Repeat(-1, 600).ToArray();   // cpu-focus phase A: 600 so the target dummy's id (488) is a valid index, as in Terraria
+            // cpu-focus phase A: the citizen lists the hit bridge's exclusion reads.
+            public static bool[] ActsLikeTownNPC = new bool[200], IsTownPet = new bool[200], IsTownSlime = new bool[200], IsTownChild = new bool[200], CountsAsCritter = new bool[200]; }
     }
 }
 namespace Terraria.ModLoader
@@ -295,9 +303,16 @@ namespace MeleeTerraria.Common.Engine
 {
     public class Mesh { public int OriginPxX = 1000, OriginPxY = 1000; }
     public struct State { public int Exists, CharKind, ActionState; public float PosX, PosY, Facing; }
+    // cpu-focus phase A: the fields of the engine's item record the article guard reads.
+    public struct MtbItemState { public uint Uid; public int Kind, OwnerSlot, Held; }
+    // cpu-focus phase A: the optional v2.20 export that names the fighter holding an article (the harness picks the answer).
+    public static class NativeItems { public static int Holder = -1; public static bool Has = true; public static int HolderOf(uint uid, int unknown) => Has ? Holder : unknown; }
     public class EngineSession
     {
         public Mesh Mesh = new(); public int Spawns; public State State; public State[] OtherStates = new State[4];
+        // cpu-focus phase A: the item snapshot of the last step (the CPU aim's article guard reads it); the real list holds at most 64.
+        public readonly MtbItemState[] Items = new MtbItemState[64];
+        public int ItemCount;
         public bool LocalDetached, HasFighter = true, Ready = true;
         public bool HasOther(int slot) => OtherStates[slot].Exists == 1;
         // R21/R29 tests: a slot can be planned as a CPU dummy instead of a local human.
@@ -384,4 +399,5 @@ namespace MeleeTerraria.Common.BossRush
     public static class BossRushSystem { public static bool Running; }
 }
 
-namespace MeleeTerraria { public class MeleeTerraria { public TestLogger Logger = new(); } public class TestLogger { public void Warn(string message) { } public void Info(string message) { } } }
+// autoaim-self: Info lines are kept (the "[autoaim] Pn Auto Aim: ON|OFF" log of every aim change is checked by the Transitions suite).
+namespace MeleeTerraria { public class MeleeTerraria { public TestLogger Logger = new(); } public class TestLogger { public readonly List<string> Infos = new(); public void Warn(string message) { } public void Info(string message) => Infos.Add(message); } }

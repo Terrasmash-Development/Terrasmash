@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using MeleeTerraria.Common.Engine;
 
 namespace MeleeTerraria.Common.Terrasmash
 {
@@ -62,6 +63,8 @@ namespace MeleeTerraria.Common.Terrasmash
 		NoBlastZone,
 		/// <summary>U18 (review R1): the ring is in open cells, but a fighter's 2 x 2 body does not fit there (a crack, a ledge).</summary>
 		NoRoomAtRing,
+		/// <summary>A built stage: its upper blast zone would be in or too near the ceiling the engine has at the top of the world (<see cref="WorldBorder"/>).</summary>
+		TooHigh,
 	}
 
 	/// <summary>The result of checking a spot: the verdict, the blockers found (a sample) and the liquid count.</summary>
@@ -94,6 +97,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			AnchorVerdict.NoGround => "NO GROUND TO STAND ON INSIDE THE BLAST ZONES",
 			AnchorVerdict.NoBlastZone => "NO OPEN WAY TO A BLAST ZONE: OPEN ONE UP, DOWN, LEFT OR RIGHT",
 			AnchorVerdict.NoRoomAtRing => "NO ROOM HERE: A FIGHTER DOES NOT FIT AT THE RING",
+			AnchorVerdict.TooHigh => "TOO CLOSE TO THE TOP OF THE WORLD: PICK A LOWER SPOT",
 			_ => "",
 		};
 	}
@@ -153,6 +157,11 @@ namespace MeleeTerraria.Common.Terrasmash
 			if (!InWorld(w, box.Left, box.Top) || !InWorld(w, box.Right, box.Bottom))
 			{
 				r.Verdict = AnchorVerdict.OutOfWorld;
+				return r;
+			}
+			if (createFd && box.Top < WorldBorder.ArenaTopTiles)
+			{
+				r.Verdict = AnchorVerdict.TooHigh;
 				return r;
 			}
 			if (ay >= w.Surface && !w.Revealed(ax, ay))
@@ -286,6 +295,8 @@ namespace MeleeTerraria.Common.Terrasmash
 				if (ay >= _world.Surface)
 					return false;
 				var box = BlastBox(ax, ay, _stage);
+				if (box.Top < WorldBorder.ArenaTopTiles)
+					return false;
 				if (IsOceanColumn(_world, box.Left) || IsOceanColumn(_world, box.Right))
 					return false;
 				return Occupied(box.Left, box.Top, box.Right, box.Bottom) == 0;

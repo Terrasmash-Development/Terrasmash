@@ -64,7 +64,7 @@ namespace MeleeTerraria.Common.Input
 		private static bool ScreenUp()
 			=> CssSystem.IsOpen || CssMatchStart.ScreenOpen || StageSelectSystem.IsOpen || ResultsSystem.Active
 			   || CharacterSelectSystem.IsOpen || Main.ingameOptionsWindow || Main.inFancyUI
-			   || Main.drawingPlayerChat || Main.playerInventory;
+			   || Main.drawingPlayerChat || Main.playerInventory || PauseMenuSystem.Busy;
 
 		// g76: drawn on the screen. Never Main.NewText.
 		private static bool Draw()

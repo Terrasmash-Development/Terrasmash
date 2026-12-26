@@ -104,6 +104,9 @@ namespace MeleeTerraria.Common.Engine
 		/// <summary>native-v249 (row 18): the bound DLL is MTB v2.49 or later: <see cref="HiShieldOnly"/> hits are recorded on the shield.</summary>
 		public static bool ShieldOnlyAvailable { get; private set; }
 
+		/// <summary>nana-hits: the bound DLL takes VictimSub 1, the slot's Nana (MTB v2.50 r4, found by its two reads); an older one answers MTB_E_HIT.</summary>
+		public static bool PartnerAvailable { get; private set; }
+
 		/// <summary>Why the bridge is off (null while it was never tried or when it is on).</summary>
 		public static string Why { get; private set; }
 
@@ -119,7 +122,7 @@ namespace MeleeTerraria.Common.Engine
 				return Available;
 			_boundPath = MeleeCore.LoadedPath;
 			Available = false;
-			ShieldOnlyAvailable = false;
+			ShieldOnlyAvailable = PartnerAvailable = false;
 			_readHb = null; _readItemHb = null; _apply = null; _stats = null;
 			string layout = CheckLayout();
 			if (layout != null)
@@ -150,6 +153,7 @@ namespace MeleeTerraria.Common.Engine
 			}
 			Why = null;
 			Available = true;
+			PartnerAvailable = NativeLibrary.TryGetExport(h, "mtb_read_hurtboxes_sub", out _) && NativeLibrary.TryGetExport(h, "mtb_read_hit_stats_sub", out _);
 			ShieldOnlyAvailable = MeleeCore.AbiV2(out MtbAbiV2 abi) >= 0 && abi.Reserved0 >= ShieldOnlyMinor;   // native-v249 (row 18)
 			return true;
 		}
@@ -305,7 +309,7 @@ namespace MeleeTerraria.Common.Engine
 			if (h.UnitsId != MeleeCore.UnitsId) return "units";
 			if (h.Reserved != 0) return "reserved";
 			if (h.VictimSlot < 0 || h.VictimSlot >= MeleeCore.MaxSlots) return "victim_slot";
-			if (h.VictimSub != 0) return "victim_sub";
+			if (h.VictimSub < 0 || h.VictimSub > (HitBridgeNative.PartnerAvailable ? 1 : 0)) return "victim_sub";
 			if (!float.IsFinite(h.Damage) || !(h.Damage > 0f) || h.Damage > 500f) return "damage";
 			if (h.KbAngle < 0 || h.KbAngle > 361) return "angle";
 			if (h.KbGrowth > 500) return "kb_growth";

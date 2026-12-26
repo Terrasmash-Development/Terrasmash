@@ -12,7 +12,7 @@ namespace MeleeTerraria.Common.Terrasmash
 	public enum TerrasmashMode
 	{
 		/// <summary>
-		/// TERRASMASH! (the default). One player per PC: P1 picks a fighter, P2-P4 stay closed. HP (Melee's stamina
+		/// Terrasmash (the default). One player per PC: P1 picks a fighter, P2-P4 stay closed. HP (Melee's stamina
 		/// numbers: 150 HP, the engine's KO at 0), no time limit, no stocks, no match end. A KO brings the fighter back
 		/// at once on the engine's own respawn platform at a safe spot near the world spawn, with full HP: never
 		/// Terraria's death nor its respawn timer. The countdown plays once, when the match starts.
@@ -38,7 +38,7 @@ namespace MeleeTerraria.Common.Terrasmash
 	/// <summary>Where the arena of a mode comes from.</summary>
 	public enum ArenaKind
 	{
-		/// <summary>No anchor: the whole Terraria world, Terraria's camera (TERRASMASH!).</summary>
+		/// <summary>No anchor: the whole Terraria world, Terraria's camera (Terrasmash).</summary>
 		World,
 		/// <summary>An arena anchor the player picks on the map (the original Smash modes): Final Destination's blast
 		/// zones, camera bounds and respawn points around it, optionally Final Destination itself built there.</summary>
@@ -87,8 +87,8 @@ namespace MeleeTerraria.Common.Terrasmash
 		public static bool IsBossRush(TerrasmashMode m) => m == TerrasmashMode.BossRush;
 
 		/// <summary>
-		/// True for the modes that let P2-P4 open (humans, and CPUs where <see cref="AllowsCpuSelect"/>): every mode since
-		/// agent:fable-p2 (local multiplayer). TERRASMASH! used to be one player per PC; now its P2-P4 humans are local players
+		/// True for the modes that let P2-P4 open (humans, and CPUs where <see cref="AllowsCpuSelect(TerrasmashMode)"/>): every mode since
+		/// agent:fable-p2 (local multiplayer). Terrasmash used to be one player per PC; now its P2-P4 humans are local players
 		/// on their own controllers, created next to the local fighter (Common/Engine/CpuDummies.WorldPlan). The online hook
 		/// <see cref="IsOnePlayerPerPc"/> stays false for every mode.
 		/// </summary>
@@ -101,7 +101,23 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// </summary>
 		public static bool AllowsCpuSelect(TerrasmashMode m) => m != TerrasmashMode.Terrasmash;
 
+		/// <summary>
+		/// cpu-focus phase A: the same question with the Experimental option "CPUs vs enemies" captured on (and the CPU export present: the
+		/// caller passes both as one flag). Terrasmash then offers CPU too; every other mode answers as <see cref="AllowsCpuSelect(TerrasmashMode)"/>.
+		/// </summary>
+		public static bool AllowsCpuSelect(TerrasmashMode m, bool terrasmashCpus) => AllowsCpuSelect(m) || (terrasmashCpus && m == TerrasmashMode.Terrasmash); // cpu-focus-select
+
 		public static ArenaKind Arena(TerrasmashMode m) => m == TerrasmashMode.Terrasmash ? ArenaKind.World : ArenaKind.MapAnchor;
+
+		/// <summary>
+		/// User rule (2026-10-22): the cheats (Infinite Air Jumps, Immune To Everything) and the fast anchor (the Fast anchor key,
+		/// holding Select, the pause menu's Fast anchor, the Fast anchor value of Main menu button behavior) work only in Terrasmash.
+		/// Melee's original modes (and Boss Rush) leave them off: their anchor is the match's own, set and ended by their screens.
+		/// </summary>
+		public static bool TerrasmashOnlyAllowed(TerrasmashMode m) => m == TerrasmashMode.Terrasmash;
+
+		/// <summary>The short reason shown where a Terrasmash-only entry is greyed out (null when the mode allows it).</summary>
+		public static string TerrasmashOnlyRefusal(TerrasmashMode m) => TerrasmashOnlyAllowed(m) ? null : "only in Terrasmash mode";
 
 		/// <summary>True when the mode is played with stocks (the engine's stock rules).</summary>
 		public static bool UsesStocks(TerrasmashMode m) => m == TerrasmashMode.Stock || m == TerrasmashMode.Time;
@@ -117,14 +133,14 @@ namespace MeleeTerraria.Common.Terrasmash
 
 		/// <summary>
 		/// g32: the native follow recentre runs only for host-view mode 1. Publish mode 1 (the Visible rectangle and the
-		/// body boxes) when the arena anchor is up or TERRASMASH!'s camera-limit rule is active. Mode 2 leaves the old rebase.
+		/// body boxes) when the arena anchor is up or Terrasmash's camera-limit rule is active. Mode 2 leaves the old rebase.
 		/// FollowNoOffscreen still sets ignore_offscreen, so mode 1 does not arm off-screen damage.
 		/// </summary>
 		public static uint HostPictureMode(bool anchorActive, bool cameraLimitActive)
 			=> anchorActive || cameraLimitActive ? 1u : 2u;
 
 		/// <summary>
-		/// g52: TERRASMASH! with the shared Melee camera keeps a 16:9 picture on every window. Player count, the camera-limit KO
+		/// g52: Terrasmash with the shared Melee camera keeps a 16:9 picture on every window. Player count, the camera-limit KO
 		/// option and whether the local fighter exists this step are not arguments. The arena anchor and every other mode keep
 		/// their own picture. <paramref name="sharedCamera"/> is that camera being the session's (armed or still held), not
 		/// "this draw's frame happened to be active".
@@ -133,7 +149,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			=> mode == TerrasmashMode.Terrasmash && !anchorActive && sharedCamera;
 
 		/// <summary>
-		/// g52: the next shared-camera hold. Melee off, the anchor, or any mode but TERRASMASH! clears it. A follow that is
+		/// g52: the next shared-camera hold. Melee off, the anchor, or any mode but Terrasmash clears it. A follow that is
 		/// wanted or already on sets it. A false follow on the next creation leaves a hold that was already set (the frame
 		/// after entry, a KO, a respawn). <paramref name="humans"/> is not read: 0, 1, 2 and 4 human players are the same picture.
 		/// The camera-limit KO's own count stays in CameraLimitSystem.
@@ -165,7 +181,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			=> maxHoldFrames <= 0 ? 0 : 180 + maxHoldFrames;
 
 		/// <summary>
-		/// g32: TERRASMASH! with no arena owes every human the local respawn (the 3 s clock, the visible placement, the
+		/// g32: Terrasmash with no arena owes every human the local respawn (the 3 s clock, the visible placement, the
 		/// camera-limit pending hold) under every rule set it plays. Stamina is the default; Percent KO is the optional
 		/// variant. Stock, TIME, menu Stamina and Boss Rush are other modes.
 		/// </summary>
@@ -185,7 +201,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary>
 		/// The voice the screen plays when a mode stop is reached (docs/CSS_MATCH_START.md 1.6: mncharsel.c plays one of
 		/// time 0x7535 / stock 0x7538 / coin 0x7537 / bonus 0x7536 by the saved rules, and the VS_STAMINA row's enter_sfx
-		/// is 0x753B). TERRASMASH! plays HP numbers, so it takes the stamina voice; -1 would mean none.
+		/// is 0x753B). Terrasmash plays HP numbers, so it takes the stamina voice; -1 would mean none.
 		/// </summary>
 		public static int VoiceOf(TerrasmashMode m) => m switch
 		{
@@ -234,7 +250,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		public static int TimeLimitFor(int optionSeconds) => Math.Max(0, optionSeconds);
 
 		/// <summary>
-		/// ONLINE (docs/ONLINE_ROLLBACK.md, architecture A, parked): TERRASMASH! is the one-player-per-PC mode, so a
+		/// ONLINE (docs/ONLINE_ROLLBACK.md, architecture A, parked): Terrasmash is the one-player-per-PC mode, so a
 		/// future net session fills slots 1..3 from the peers' pads (mtb_set_slot by the net channel), never from this
 		/// screen. This is the only hook the screen keeps for it: a mode that says "one player per PC" is net-shaped.
 		/// Nothing is implemented.

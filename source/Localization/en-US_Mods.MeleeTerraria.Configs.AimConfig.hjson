@@ -7,7 +7,7 @@ ShowAutoAimMarker: {
 
 AutoAimToggleButton: {
 	Label: Auto Aim Toggle Button
-	Tooltip: Tap to toggle the target marker; hold for 1 second to toggle this player's Auto Aim Assist Mode. The mode starts on for every port and is saved with your Terraria character, per port. Default: D-pad down. Keyboard: Settings > Controls (O by default).
+	Tooltip: Tap to turn Auto Aim on or off: it starts off in every world and only this tap turns it on (a notice under your feet shows every change). Hold for 1 second to toggle this player's Auto Aim Assist Mode, which keeps a switched-on Auto Aim marking enemies by itself; the mode starts on for every port and is saved with your Terraria character, per port. Default: D-pad down. Keyboard: Settings > Controls (O by default).
 }
 
 AutoAimLeftButton: {

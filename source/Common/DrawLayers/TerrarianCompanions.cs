@@ -51,6 +51,7 @@ namespace MeleeTerraria.Common.DrawLayers
                 if (state.ActionState > 11 && !PlayerTagSystem.Request(slot, state, s.IsDummy(slot))) DrawPortMarker(ref draw, feet, fighter, slot, s.IsDummy(slot) ? CpuDummies.CpuMarkerColor : null);
             }
             for (int i = 0; i < FighterRenderer.ItemViewCount; i++) DrawModelView(ref draw, FighterRenderer.ItemView(i));
+            DrawStandInShields(ref draw, s, null);
             EffectsRenderer.DrawLayer(ref draw, 1);
         }
     }

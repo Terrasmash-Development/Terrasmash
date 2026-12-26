@@ -395,6 +395,7 @@ namespace MeleeTerraria.Common.Rendering
 			Main.OnPreDraw += OnPreDraw;
 			Main.OnPostDraw += OnPostDraw;
 			EngineDriver.FighterCreating += Preload;
+			EngineDriver.AfterStep += KirbyPreloadHost.AfterStep; // kirby-preload: native hats between steps, not via the hit bridge
 			_hooked = true;
 		}
 
@@ -420,6 +421,7 @@ namespace MeleeTerraria.Common.Rendering
 				Main.OnPreDraw -= OnPreDraw;
 				Main.OnPostDraw -= OnPostDraw;
 				EngineDriver.FighterCreating -= Preload;
+				EngineDriver.AfterStep -= KirbyPreloadHost.AfterStep;
 				_hooked = false;
 			}
 			// GPU objects die on the main thread.
@@ -444,6 +446,8 @@ namespace MeleeTerraria.Common.Rendering
 			NativeNana.Forget(); _poseSubLogged = false;
 			DisposeLinkModels(null); NativeAccessory.Forget(); _accessoryUnsafe = false;
 			NativeKirbyCopy.Forget(); KirbyCopies.Clear(); KirbyPlain.Clear(); _kirbyCopyUnsafe = _kbPartsSaid = _kbHatPartSaid = false; Array.Clear(_kbHatSaid);   // u09b
+			KirbyPreload.Active.Reset();
+			KirbyPreloadHost.Forget();
 			_metalMem.Clear(); _nanaMetal.Clear();
 			Array.Clear(_fault, 0, _fault.Length);
 			_setupUntil = _setupWait = 0;
@@ -488,7 +492,7 @@ namespace MeleeTerraria.Common.Rendering
 		/// <summary>
 		/// Null when the 3D Melee fighter can be shown for this player; otherwise why not, in short English. Then the player
 		/// is drawn as the normal Terraria player (MeleePlayer.FrameEffects, FighterBuffVisuals and FighterDrawLayer ask
-		/// ShowsFighter). Transient gaps (a re-creation, the first frame) are NOT reasons: they re-draw the last view.
+		/// ShowsFighter). DecideShows handles transient gaps and nearby held views.
 		/// </summary>
 		public static string UnavailableReason(Player p)
 		{
@@ -571,8 +575,10 @@ namespace MeleeTerraria.Common.Rendering
 					Log($"Terraria owns the player ({owner}): the Terraria player is shown while it lasts; the engine waits and re-creates the fighter at the feet afterwards");
 				return false;
 			}
-			// The 5 undrawn Entry frames after a creation: the last view if it is where the player stands (a fighter change),
+			// Before creation and during Entry, reuse the last view if it is where the player stands,
 			// otherwise the Terraria player (after a teleport the old view is somewhere else). Never a frame without a body.
+			if (!EngineDriver.Active(p))
+				return HeldViewNear(p);
 			if (EngineEntering(p) && !HeldViewNear(p))
 			{
 				if (HostLogged.Add("entry"))
@@ -777,7 +783,18 @@ namespace MeleeTerraria.Common.Rendering
 			foreach (string c in new List<string>(Articles.Keys))
 				if (!keep.Contains(c)) { foreach (MtbmModel m in Articles[c]) m?.Dispose(); Articles.Remove(c); }
 			DisposeLinkModels(keep);
-			if (!keep.Contains("Kb")) ItemsArticles.EvictKirbyCopies();
+			// kirby-preload: any Kirby in this creation (slot 0 or a CPU / P2-P4). NPC swallow and copy options do not gate it.
+			if (!keep.Contains("Kb"))
+			{
+				ItemsArticles.EvictKirbyCopies();
+				KirbyPreloadHooks.Creation(KirbyPreload.Active, null, false, false, false, false, null, ClearKirbyCopyShapes);
+			}
+			else
+			{
+				KirbyPreloadHost.Arm(gd, dir);
+				KirbyPreloadHooks.Creation(KirbyPreload.Active, EffectsRenderer.AssetsIdentity, true, false, false, false, KirbyPreloadHost.Instance, ClearKirbyCopyShapes);
+				KirbyPreloadHost.Take(ref parse, ref tex, ref loaded);
+			}
 			long cpu = 0, gpu = 0;
 			int resident = 0;
 			foreach (MtbmModel m in Enumerate(null, null, all: true)) { cpu += m.CpuBytes; gpu += m.GpuBytes; resident++; }
@@ -786,6 +803,53 @@ namespace MeleeTerraria.Common.Rendering
 				"evicted {6} fighter(s); resident {7} models, ~{8:F1} MB managed + ~{9:F1} MB textures",
 				string.Join(", ", codes), css, (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency, loaded, parse, tex,
 				evicted, resident, cpu / 1048576.0, gpu / 1048576.0));
+		}
+
+		/// <summary>
+		/// kirby-preload: one model KirbyPreload names, into the cache the first draw uses (CopyModel's link models,
+		/// ItemsArticles). A file that is not converted is skipped and not remembered missing. Counters feed the [3d] preload line.
+		/// </summary>
+		internal static void WarmOneCopy(KirbyPreload.ManagedModel file)
+		{
+			if (file.Name == null || _copyGd == null || string.IsNullOrEmpty(_kbWarmDir)) return;
+			string path = Path.Combine(_kbWarmDir, "Kb", file.Name + ".mtbm");
+			if (!File.Exists(path)) return;
+			if (file.Article)
+			{
+				MtbmModel m = ItemsArticles.WarmExisting(_copyGd, path, "Kirby copy " + file.Name);
+				if (m == null) return;
+				_kbParse += m.ParseMs; _kbTex += m.TextureMs; _kbLoaded++;
+				return;
+			}
+			string key = "Kb/" + file.Name;
+			bool had = LinkModels.ContainsKey(key);
+			MtbmModel copy = CopyModel(key, path);
+			if (!had && copy != null) { _kbParse += copy.ParseMs; _kbTex += copy.TextureMs; _kbLoaded++; }
+		}
+
+		/// <summary>kirby-preload: resolver shapes for every copy, from the models just loaded when they loaded. One [3d] line.</summary>
+		internal static void WarmCopyShapes()
+		{
+			if (string.IsNullOrEmpty(_kbWarmDir)) return;
+			long t0 = Stopwatch.GetTimestamp();
+			int n = KirbyCopies.Warm(_kbWarmDir, key => LinkModels.TryGetValue(key, out MtbmModel m) ? m : null);
+			if (n > 0)
+				Log(string.Format(CultureInfo.InvariantCulture, "preloaded Kirby copy shapes: {0} in {1:F1} ms",
+					n, (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency));
+		}
+
+		internal static void ArmKirbyWarm(GraphicsDevice gd, string dir)
+		{
+			_copyGd = gd;
+			_kbWarmDir = dir;
+			_kbParse = _kbTex = 0;
+			_kbLoaded = 0;
+		}
+
+		internal static void TakeKirbyWarm(ref double parse, ref double tex, ref int loaded)
+		{
+			parse += _kbParse; tex += _kbTex; loaded += _kbLoaded;
+			_kbParse = _kbTex = 0; _kbLoaded = 0;
 		}
 
 		private static IEnumerable<MtbmModel> Enumerate(MtbmModel body, MtbmModel[] arts, bool all = false)
@@ -1431,7 +1495,7 @@ namespace MeleeTerraria.Common.Rendering
 			view.Tag = code;
 			view.HasBodyBounds = false;
 			// Keep rendering a current RT (transparent when only the body was present), so held views cannot undo the blink.
-			bool hideNpcBody = Common.Combat.HitBridge.Owns(Main.LocalPlayer)
+			bool hideNpcBody = (Common.Combat.HitBridge.Owns(Main.LocalPlayer) || Common.Combat.HitBridge.OwnsCompanions(Main.LocalPlayer))
 			    && Common.Combat.HitBridge.Victims.Brains[slot].HideNpcProtectedModel(st.Frame);
 			uint drawFlags = BitConverter.ToUInt32(_pose, 52);
 			if ((drawFlags & MeleeCore.PhDrawn) == 0)
@@ -1631,6 +1695,9 @@ namespace MeleeTerraria.Common.Rendering
 		private static readonly KirbyCopyModels.PlainBody KirbyPlain = new();   // u09c: Kirby's last copy-less meshes (the fallback of a missing copy model)
 		private static float[] _kbS = new float[64 * 12];                       // u09c: the parts model's skin matrices (_s stays the body's)
 		private static GraphicsDevice _copyGd;
+		private static string _kbWarmDir;
+		private static double _kbParse, _kbTex;
+		private static int _kbLoaded;
 		private static bool _kirbyCopyUnsafe, _kbPartsSaid, _kbHatPartSaid;
 		private static readonly bool[] _kbHatSaid = new bool[33];
 
@@ -1967,6 +2034,22 @@ namespace MeleeTerraria.Common.Rendering
 					if (map.MeshSource[k] != k) DrawState.CopyLive(model.Meshes[map.MeshSource[k]], model.Meshes[k]);
 		}
 
+		/// <summary>kirby-preload: the Kb/ copy models and copy articles, so a new ModelsDir cannot keep the previous folder's meshes.</summary>
+		internal static void EvictKirbyCopyModels()
+		{
+			foreach (string key in new List<string>(LinkModels.Keys))
+			{
+				if (key == null || key.Length < 3 || !key.StartsWith("Kb/", StringComparison.Ordinal))
+					continue;
+				LinkModels[key]?.Dispose();
+				LinkModels.Remove(key);
+			}
+			ItemsArticles.EvictKirbyCopies();
+		}
+
+		/// <summary>kirby-preload: resolver probes die with the models (Kirby left, or the models folder changed).</summary>
+		internal static void ClearKirbyCopyShapes() => KirbyCopies.Clear();
+
 		/// <summary>Drops the link models (and every drawable copy and instance map) of the codes not in keep (all when null).</summary>
 		private static void DisposeLinkModels(HashSet<string> keep)
 		{
@@ -2072,6 +2155,10 @@ namespace MeleeTerraria.Common.Rendering
 			Vector4 b = EmptyBox;
 			Skin(nana, v, ref b);
 			if (b.X > b.Z) return p;   // no visible mesh
+			// nana-hits: she blinks by her own recovery window. Her box and her view stay, so nothing else of the frame moves.
+			if ((Common.Combat.HitBridge.Owns(Main.LocalPlayer) || Common.Combat.HitBridge.OwnsCompanions(Main.LocalPlayer)) && EngineDriver.Session != null
+			    && Common.Combat.HitBridge.Victims.Brains[Common.Combat.HitVictimSet.PartnerOf(slot)].HideNpcProtectedModel(EngineDriver.Session.State.Frame))
+				Array.Clear(v);
 			p.Ok = true; p.Model = nana; p.Vis = v; p.Box = b; p.Metal = nanaMetal;
 			return p;
 		}

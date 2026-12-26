@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget></PropertyGroup>
+<ItemGroup>
+<Compile Include="NonAsciiProbe.cs"/>
+<Compile Include="../../Common/Engine/MeleeCore.cs"/>
+<Compile Include="../../Common/Engine/TileCollision.cs"/>
+<Compile Include="../../Common/Engine/Native.Collision.cs"/>
+<Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+<Compile Include="../../Common/Engine/StepWatch.cs"/>
+<Compile Include="../../Common/Engine/Native.Cpu.cs"/>
+<Compile Include="../../Common/Terrasmash/TerrasmashModes.cs"/>
+</ItemGroup>
+</Project>

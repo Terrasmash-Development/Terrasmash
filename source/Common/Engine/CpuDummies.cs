@@ -11,6 +11,7 @@ using MeleeTerraria.Common.Modes;
 using MeleeTerraria.Common.Multiplayer;
 using MeleeTerraria.Common.Physics;
 using MeleeTerraria.Common.Terrasmash;
+using MeleeTerraria.Common.Debug.Autotest;
 
 namespace MeleeTerraria.Common.Engine
 {
@@ -61,21 +62,57 @@ namespace MeleeTerraria.Common.Engine
 				? TerrasmashSystem.Plan : null;
 
 		/// <summary>
-		/// agent:fable-p2 (local multiplayer): the TERRASMASH! plan whose P2-P4 local humans (their own controllers) are
+		/// agent:fable-p2 (local multiplayer): the Terrasmash plan whose P2-P4 local humans (their own controllers) are
 		/// created next to the local fighter. A CPU port on that plan is closed and not created
-		/// (<see cref="TerrasmashMatchPlan.ExcludeTerrasmashCpus"/>): the engine on, TERRASMASH! in progress and the last
-		/// Start's plan a TERRASMASH! one (an original mode's plan does not carry over after its match ends). No referee:
-		/// TERRASMASH! never ends.
+		/// (<see cref="TerrasmashMatchPlan.ExcludeTerrasmashCpus"/>): the engine on, Terrasmash in progress and the last
+		/// Start's plan a Terrasmash one (an original mode's plan does not carry over after its match ends). No referee:
+		/// Terrasmash never ends.
 		/// </summary>
 		public static TerrasmashMatchPlan WorldPlan
 			=> EngineConfig.Enabled && TerrasmashSystem.Mode == TerrasmashMode.Terrasmash && TerrasmashSystem.Plan?.Mode == TerrasmashMode.Terrasmash
 				? TerrasmashSystem.Plan : null;
 
 		/// <summary>
-		/// TERRASMASH!: a re-created human of slot 1..3 keeps its place only inside this box around the local fighter's new origin
+		/// Terrasmash: a re-created human of slot 1..3 keeps its place only inside this box around the local fighter's new origin
 		/// (units: 40 x 16 tiles, inside the smallest usual collision window minus the reload margin, EngineDriver.WindowSizes).
 		/// </summary>
 		public const float WorldKeepHalfWUnits = 40f * TileCollision.TilePx / MeleeUnits.ToPixels, WorldKeepHalfHUnits = 16f * TileCollision.TilePx / MeleeUnits.ToPixels;
+
+		/// <summary>
+		/// terrarian-p1: what <see cref="ForCreation"/> wrote about the last creation (its plan, and the port and fighter of each slot). The
+		/// Terrarian's start computes its partners before it knows the creation will go through; when it stops before the creation (or the
+		/// creation fails) the record of the creation that is really in the engine is put back, so the HUD, the pads and the referee keep
+		/// reading that one.
+		/// </summary>
+		internal readonly struct CreationRecord
+		{
+			internal readonly TerrasmashMatchPlan Plan;
+			internal readonly int[] Ports, Kinds;
+
+			internal CreationRecord(TerrasmashMatchPlan plan, int[] ports, int[] kinds)
+			{
+				Plan = plan;
+				Ports = ports;
+				Kinds = kinds;
+			}
+		}
+
+		/// <summary>
+		/// terrarian-p1: the creation in the engine now was made for <paramref name="plan"/> (a partial rebuild publishes the same plan
+		/// without the participants that did not come back), so a later re-creation keeps everybody's place instead of a new match's.
+		/// </summary>
+		internal static void NoteCreatedFor(TerrasmashMatchPlan plan) => _createdFor = plan;
+
+		internal static CreationRecord SaveCreationRecord() => new(_createdFor, (int[])_portOfSlot.Clone(), (int[])_kindOfSlot.Clone());
+
+		internal static void RestoreCreationRecord(in CreationRecord record)
+		{
+			_createdFor = record.Plan;
+			if (record.Ports != null)
+				Array.Copy(record.Ports, _portOfSlot, _portOfSlot.Length);
+			if (record.Kinds != null)
+				Array.Copy(record.Kinds, _kindOfSlot, _kindOfSlot.Length);
+		}
 
 		/// <summary>The port of an engine slot's dummy in the last creation, or -1.</summary>
 		public static int PortOfSlot(int slot) => slot > 0 && slot < CpuDummyRules.Ports ? _portOfSlot[slot] : -1;
@@ -106,13 +143,18 @@ namespace MeleeTerraria.Common.Engine
 		/// <summary>
 		/// HOOK (EngineDriver.SpawnAt, before EngineSession.Spawn; <paramref name="session"/> still holds the fighters about to be
 		/// replaced and their collision origin): the dummies of this creation, or null when there are none.
+		/// <paramref name="gather"/> is the fast anchor being placed: each extra slot then stands on the safe ground
+		/// <see cref="AnchorGatherHost"/> found next to <paramref name="feetPxX"/>, <paramref name="feetPxY"/> (P1's feet),
+		/// the whole body checked. A slot with no validated spot stays at its current position (already valid) and never
+		/// keeps a stage or world spawn this search did not accept. A slot with neither is left out of the creation.
+		/// Removing the anchor passes false. Remote players are not in this plan.
 		/// </summary>
-		public static SlotSpec[] ForCreation(EngineSession session, int originPxX, int originPxY, string why)
+		public static SlotSpec[] ForCreation(EngineSession session, int originPxX, int originPxY, string why, bool gather = false, float feetPxX = 0f, float feetPxY = 0f)
 		{
 			Array.Fill(_portOfSlot, -1);
 			Array.Fill(_kindOfSlot, -1);
 			TerrasmashMatchPlan plan = LivePlan;
-			// agent:fable-p2: TERRASMASH! creates the plan's local humans next to the local fighter. CPU ports are closed first.
+			// agent:fable-p2: Terrasmash creates the plan's local humans next to the local fighter. CPU ports are closed first.
 			bool world = plan == null && (plan = WorldPlan) != null;
 			if (plan == null)
 			{
@@ -121,11 +163,13 @@ namespace MeleeTerraria.Common.Engine
 				_createdFor = null;
 				return null;
 			}
+			// Known limit: Terrasmash CPU ports are closed before the slots are built, and gather does not put them
+			// back. Players on other clients are not in this plan either (AnchorGatherHost sends no packet).
 			if (world)
 				plan.ExcludeTerrasmashCpus();
 			bool[] cpu = CpuOf(plan);
 			int[] kinds = plan.CharKinds.ToArray();
-			int local = CpuDummyRules.LocalPort(cpu, kinds);
+			int local = CpuDummyRules.LocalPort(cpu, kinds, plan.Port0IsTerrarian);
 			int[] slotOf = CpuDummyRules.SlotOfPort(cpu, kinds, local);
 			int[] humanSlotOf = CpuDummyRules.HumanSlotOfPort(cpu, kinds, local);
 			bool fresh = !ReferenceEquals(plan, _createdFor);
@@ -136,6 +180,15 @@ namespace MeleeTerraria.Common.Engine
 			bool terrainGround = MeleeModes.AnchorActive && FinalDestinationWorld.Current == null;
 			TerrasmashWorld arenaWorld = terrainGround ? new TerrasmashWorld() : null;
 			var list = new List<SlotSpec>();
+			AnchorGather.Spot[] gathered = null;
+			int gatherTileX = 0;
+			if (gather)
+			{
+				AnchorGatherHost.GatherPlan near = AnchorGatherHost.Plan(feetPxX, feetPxY, 3);
+				gathered = near.Spots;
+				gatherTileX = near.P1TileX;
+			}
+			int gatheredIndex = 0;
 			for (int p = 0; p < CpuDummyRules.Ports; p++)
 			{
 				bool human = humanSlotOf[p] > 0;
@@ -164,7 +217,7 @@ namespace MeleeTerraria.Common.Engine
 					(x, y) = CpuDummyRules.Reorigin(st.PosX - facing * session.OtherSpawnShift(s), st.PosY, session.Mesh.OriginPxX, session.Mesh.OriginPxY,
 					                                originPxX, originPxY, MeleeUnits.ToPixels);
 					from = "where it was";
-					// TERRASMASH!: the local fighter respawned far away (the bed, the world spawn): the place is out of the new window.
+					// Terrasmash: the local fighter respawned far away (the bed, the world spawn): the place is out of the new window.
 					if (world && !(human && LocalCollisionWindows.IsUnion(session.Mesh) && float.IsFinite(x) && float.IsFinite(y))
 					    && !CpuDummyRules.KeepsPlace(x, y, WorldKeepHalfWUnits, WorldKeepHalfHUnits))
 						keep = false;
@@ -192,10 +245,52 @@ namespace MeleeTerraria.Common.Engine
 					from = $"Final Destination's spawn point {s} ({at.X:0.#}, {at.Y:0.#})";
 				}
 				// Big Battlefield is plan.Stage, not the mode: STOCK / TIME / STAMINA stay on. Boss Rush is MapAnchor too, so !world is not the gate.
-				int level = CpuAiGate.LevelFor(plan.Mode, human, plan.CpuLevels[p], CpuNative.Available);
+				int level = plan.Port0IsTerrarian && plan.TerrarianPvp ? 0 : CpuAiGate.LevelFor(plan.Mode, human, plan.CpuLevels[p], CpuNative.Available, plan.TerrasmashCpus);
+				int brain = level;
+				level = AutotestDirector.HumanBrain(p, human, level); // at-p3-director-autohuman
+				if (level != brain)
+					Log($"[cpu] {Name(p, kinds[p])} autotest brain level {level}");
+				if (gathered != null && gatheredIndex < gathered.Length)
+				{
+					AnchorGather.Spot spot = gathered[gatheredIndex];
+					gatheredIndex++;
+					float sx = 0f, sy = 0f, sf = facing;
+					if (spot.Found)
+						(sx, sy, sf) = AnchorGatherHost.ToUnits(spot, gatherTileX, originPxX, originPxY);
+					// The position the fighter already occupies, even when the keep path was refused. Not the stage spawn above.
+					bool hasCurrent = false;
+					float cx = 0f, cy = 0f, cf = facing;
+					if (session?.Mesh != null && session.HasOther(s) && old != null)
+					{
+						MtbFighterState stNow = session.OtherStates[s];
+						if (float.IsFinite(stNow.PosX) && float.IsFinite(stNow.PosY))
+						{
+							cf = stNow.Facing < 0f ? -1f : 1f;
+							(cx, cy) = CpuDummyRules.Reorigin(stNow.PosX - cf * session.OtherSpawnShift(s), stNow.PosY, session.Mesh.OriginPxX, session.Mesh.OriginPxY,
+								originPxX, originPxY, MeleeUnits.ToPixels);
+							hasCurrent = float.IsFinite(cx) && float.IsFinite(cy);
+						}
+					}
+					if (!AnchorGather.TryStand(spot.Found, sx, sy, sf, hasCurrent, cx, cy, cf, out float gx, out float gy, out float gf, out bool stayed))
+					{
+						Log($"[cpu] {Name(p, kinds[p])} (engine slot {s}) has no validated gather spot and no current position: not created ({why})");
+						continue;
+					}
+					x = gx;
+					y = gy;
+					facing = gf;
+					if (stayed)
+						from = "where it already stood (no validated spot inside the blast zones)";
+					else
+					{
+						from = "next to P1, on safe ground inside the blast zones";
+						ModContent.GetInstance<MeleeTerraria>()?.Logger.Info($"[modes] fast anchor gathered {Name(p, kinds[p])} to tile ({spot.X}, {spot.Y}), inside the blast zones");
+					}
+				}
+				x = WorldBorder.InsideSides(x, originPxX, Main.maxTilesX);   // beside P1 at the edge of the world is inside its wall
 				list.Add(new SlotSpec { Slot = s, CharKind = kinds[p], X = x, Y = y, Facing = facing, Dummy = !human, Human = human, Port = p, CpuLevel = level });
 				_kindOfSlot[s] = kinds[p];
-				Log($"[cpu] {Name(p, kinds[p])} ({(human ? $"local human on controller {plan.PadOf[p]}" : level > 0 ? $"CPU level {level}, Melee Versus AI" : $"CPU level {plan.CpuLevels[p]}, no AI: a dummy on a neutral pad")}) -> engine slot {s}, " +
+				Log($"[cpu] {Name(p, kinds[p])} ({(human ? $"local human on controller {plan.PadOf[p]}" : plan.Port0IsTerrarian && plan.TerrarianPvp ? $"Terrarian CPU level {plan.CpuLevels[p]}" : level > 0 ? $"CPU level {level}, Melee Versus AI" : $"CPU level {plan.CpuLevels[p]}, no AI: a dummy on a neutral pad")}) -> engine slot {s}, " +
 				    $"{from}: ({x:0.##}, {y:0.##}) u, facing {(facing < 0 ? "left" : "right")} ({why}{(fresh ? ", new match" : "")})");
 			}
 			_createdFor = plan;
@@ -204,7 +299,7 @@ namespace MeleeTerraria.Common.Engine
 
 		/// <summary>The chat line of the character screen's hand-over for the CPU ports (English, visible).</summary>
 		public static string HandOverNotice(string names, int count)
-			=> CpuAiGate.HandOverNotice(names, count, EngineConfig.Enabled, EngineDriver.GaveUp, TerrasmashSystem.Mode, CpuNative.Available);
+			=> CpuAiGate.HandOverNotice(names, count, EngineConfig.Enabled, EngineDriver.GaveUp, TerrasmashSystem.Mode, CpuNative.Available, TerrasmashSystem.Plan?.TerrasmashCpus == true);
 
 		/// <summary>
 		/// LAB ONLY (Common/Debug/LabScenario op "cpu"): what the character screen's Start plus the stage select's confirm do for an
@@ -270,7 +365,7 @@ namespace MeleeTerraria.Common.Engine
 
 	/// <summary>
 	/// The dummies' match: KOs and eliminations in the log, and the match end when every dummy is out (CpuDummyRules.Judge) through
-	/// TerrasmashSystem.MatchOver (the GAME! notice, back to the spawn point, Final Destination and the anchor go, TERRASMASH!
+	/// TerrasmashSystem.MatchOver (the GAME! notice, back to the spawn point, Final Destination and the anchor go, Terrasmash
 	/// again). The local player's own last stock / HP stays the modes piece's (ModesPlayer), as before.
 	/// </summary>
 	public class CpuDummySystem : ModSystem
@@ -349,7 +444,7 @@ namespace MeleeTerraria.Common.Engine
 			if (p == null || s == null || p.whoAmI != Main.myPlayer)
 				return;
 			TerrasmashMatchPlan plan = CpuDummies.LivePlan;
-			if (plan == null || !MeleeModesNative.TryBind())
+			if (plan == null || plan.Port0IsTerrarian || !MeleeModesNative.TryBind())
 			{
 				if (_lastState.Any(x => x >= 0) || PendingNotice != null || _plan != null)
 					Forget();
@@ -382,6 +477,10 @@ namespace MeleeTerraria.Common.Engine
 			}
 			if (!any)
 				return;
+			// A held P1 is out of the engine but not out of the match: nothing is decided until he is back (a team without him
+			// would read as beaten). Eliminations stay in the slots, so the next step after he returns sees them.
+			if (s.LocalHeld)
+				return;
 			var human = new CpuDummyRules.SlotRead();
 			if (MeleeModesNative.ReadSlotMatch(0, out var h) >= 0)
 				human = Read(h);
@@ -406,7 +505,8 @@ namespace MeleeTerraria.Common.Engine
 			else if ((verdict == CpuDummyRules.Verdict.TeamOver || verdict == CpuDummyRules.Verdict.DummiesOut || verdict == CpuDummyRules.Verdict.EngineOver
 			          || verdict == CpuDummyRules.Verdict.OneLeft) && PendingNotice == null)
 			{
-				int local = CpuDummyRules.LocalPort(CpuDummies.LivePlan.Kinds.Select(k => k == PortKind.Cpu).ToArray(), CpuDummies.LivePlan.CharKinds.ToArray());
+				int local = CpuDummyRules.LocalPort(CpuDummies.LivePlan.Kinds.Select(k => k == PortKind.Cpu).ToArray(), CpuDummies.LivePlan.CharKinds.ToArray(),
+					CpuDummies.LivePlan.Port0IsTerrarian);
 				int n = _reads.Count(r => r.Present);
 				bool humansToo = _reads.Any(r => r.Present && r.Human);
 				PendingNotice = $"GAME! P{Math.Max(0, local) + 1} wins: {(n == 1 ? (humansToo ? "the other player is" : "the CPU is") : humansToo ? "the others are" : "the CPUs are")} out.";

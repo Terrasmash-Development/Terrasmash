@@ -4,7 +4,8 @@
 param(
     [string]$Root = "",
     [switch]$ChangeRoot,
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$Rebuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -172,15 +173,20 @@ function Receive-Url {
         $got = $start
         $next = [int64]20MB
         while ($next -le $got) { $next += 20MB }
-        while ($true) {
-            $n = $stream.Read($buf, 0, $buf.Length)
-            if ($n -le 0) { break }
-            $fs.Write($buf, 0, $n)
-            $got += $n
-            if ($got -ge $next) {
-                Write-BuildLog ("download: " + [int]($got / 1MB) + " MB")
-                $next += 20MB
+        try {
+            while ($true) {
+                $n = $stream.Read($buf, 0, $buf.Length)
+                if ($n -le 0) { break }
+                $fs.Write($buf, 0, $n)
+                $got += $n
+                if ($got -ge $next) {
+                    Write-BuildLog ("download: " + [int]($got / 1MB) + " MB")
+                    $next += 20MB
+                }
             }
+        } catch {
+            $inner = $_.Exception.GetBaseException().Message
+            throw "STOP: the download was interrupted ($inner). Run the bat again: the partial file is resumed."
         }
     } finally {
         if ($stream) { $stream.Dispose() }
@@ -213,6 +219,75 @@ function Expand-ZipTo {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Recurse -Force }
     [System.IO.Compression.ZipFile]::ExtractToDirectory($Zip, $Dest)
+}
+
+# An extraction is only trusted when the last thing its run wrote is there: a marker with the pinned SHA-256
+# of the archive. A cut extraction (Ctrl+C, closed window, antivirus blocking a file) or a changed pin has no
+# matching marker and is extracted again. gcc.exe is among the first files of the WinLibs zip, long before
+# the headers, so "gcc.exe exists" says nothing about a complete tree.
+$script:ExtractMarker = ".terrasmash-extracted"
+
+function Test-ExtractedOk {
+    param([string]$Dest, [string]$Id)
+    $marker = Join-Path $Dest $script:ExtractMarker
+    if (-not (Test-Path -LiteralPath $marker)) { return $false }
+    return (([System.IO.File]::ReadAllText($marker)).Trim() -eq $Id)
+}
+
+function Ensure-Extracted {
+    param([string]$Zip, [string]$Dest, [string]$Id, [string]$Label)
+    if (Test-ExtractedOk $Dest $Id) { return }
+    if (Test-Path -LiteralPath $Dest) {
+        Write-BuildLog ($Label + " is not fully extracted (an earlier run was cut off, or the pinned version changed). Extracting it again.")
+    } else {
+        Write-BuildLog ("extracting " + $Label)
+    }
+    Expand-ZipTo -Zip $Zip -Dest $Dest
+    $utf8m = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText((Join-Path $Dest $script:ExtractMarker), $Id + "`n", $utf8m)
+}
+
+# build.ninja is written near the end of the CMake configure; a cut run can leave it half-written.
+# The marker is written only after cmake exited with 0.
+function Test-ConfigureDone {
+    param([string]$BuildDir)
+    return ((Test-Path -LiteralPath (Join-Path $BuildDir "build.ninja")) -and (Test-Path -LiteralPath (Join-Path $BuildDir ".terrasmash-configured")))
+}
+
+function Remove-NativeBuild {
+    # -Rebuild: compile everything again from the sources and the compiler that are already extracted
+    # (the upstream build and the bridge build go). The DLL that is there stays until the new one replaces it.
+    # -Clean (Everything): start the native build over: also the extracted melee-pc tree, the extracted
+    # compiler and the DLL with its files. The downloads (zips and Aurora archives) stay, and so does
+    # everything of Setup (stamps, converters, converted files) and the player's own HSDRaw.dll.
+    param([string]$WorkRoot, [string]$DataRoot, [switch]$Everything)
+    $targets = New-Object System.Collections.Generic.List[string]
+    foreach ($rel in @("build\b", "build\bridge-src", "build\melee-pc\build-win")) { $targets.Add((Join-Path $WorkRoot $rel)) }
+    if ($Everything) {
+        foreach ($rel in @("build\melee-pc", "build\melee-unpack", "build\melee-windows-native.cmake",
+                "toolchain\winlibs", "toolchain\python", "toolchain\pins.state")) {
+            $targets.Add((Join-Path $WorkRoot $rel))
+        }
+    }
+    # The "fully extracted" markers go first: a delete that stops halfway (antivirus, a program with a file
+    # open) must not leave a marker that vouches for the half that stayed.
+    $markers = @($targets | ForEach-Object { Join-Path $_ $script:ExtractMarker })
+    foreach ($t in @($markers) + @($targets)) {
+        try {
+            if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction Stop }
+        } catch {
+            $busy = $t
+            if ((Split-Path -Leaf $t) -eq $script:ExtractMarker) { $busy = Split-Path -Parent $t }
+            throw "STOP: this folder is in use and could not be deleted: $busy. Close the programs that have a file open there, check that the antivirus is not holding one, and run again."
+        }
+    }
+    if ($Everything) {
+        $nativeReal = Join-Path $DataRoot "native"
+        foreach ($name in @("melee_core.dll", "melee_core.dll.bak", "melee_core.dll.tmp", "melee_core.sha256", "melee_core.build.log", "melee_core.build-id")) {
+            $f = Join-Path $nativeReal $name
+            if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
+        }
+    }
 }
 
 function Find-GccExe {
@@ -348,8 +423,9 @@ function Save-GoodZip {
             Write-BuildLog ("sha256 " + (Split-Path -Leaf $Dest) + " " + (Get-Sha256File $Dest))
             return
         }
+        # A damaged or outdated saved copy: fetch it again; the download is checked below.
         Remove-Item -LiteralPath $Dest -Force
-        throw ("STOP: " + $BadPinMessage)
+        Write-BuildLog ((Split-Path -Leaf $Dest) + " does not match the pin. Downloading it again.")
     }
     $partial = $Dest + ".partial"
     Write-BuildLog ("downloading " + $Url)
@@ -363,7 +439,7 @@ function Save-GoodZip {
     }
     if (-not (Test-PinnedFile -Path $partial -Sha $Sha -Size $Size)) {
         Remove-Item -LiteralPath $partial -Force
-        throw ("STOP: " + $BadPinMessage)
+        throw ("STOP: " + $BadPinMessage + " Run the bat again to download it again; if it repeats, check the connection and the antivirus.")
     }
     Move-Item -LiteralPath $partial -Destination $Dest -Force
     Write-BuildLog ("sha256 " + (Split-Path -Leaf $Dest) + " " + (Get-Sha256File $Dest))
@@ -497,7 +573,7 @@ function Save-PinnedArchive {
             return
         }
         Remove-Item -LiteralPath $Dest -Force
-        throw "STOP: $Label does not match the pin. Not continuing."
+        Write-BuildLog ($Label + ": the saved copy does not match the pin. Downloading it again.")
     }
     $partial = $Dest + ".partial"
     Write-BuildLog ("downloading " + $Url)
@@ -507,7 +583,7 @@ function Save-PinnedArchive {
     }
     if (-not (Test-PinnedFile -Path $partial -Sha $Sha -Size 0)) {
         Remove-Item -LiteralPath $partial -Force
-        throw "STOP: $Label does not match the pin. Not continuing."
+        throw "STOP: $Label does not match the pin. Not continuing. Run the bat again to download it again; if it repeats, check the connection and the antivirus."
     }
     Move-Item -LiteralPath $partial -Destination $Dest -Force
     Write-BuildLog ("sha256 " + (Split-Path -Leaf $Dest) + " " + (Get-Sha256File $Dest))
@@ -666,19 +742,16 @@ try {
     if (Test-TerrasmashInsideRepo -Path $dataRoot -RepoRoot $RepoRoot) {
         throw "STOP: the data folder must be outside the source code. Choose another one with -ChangeRoot."
     }
-    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
+    $asciiProblem = Get-TerrasmashRootAsciiProblem $dataRoot
+    if ($asciiProblem) {
+        throw ("STOP: " + $asciiProblem + ". Run again with -Root <folder> or with -ChangeRoot.")
+    }
+    # Only the write probe here; the free space is checked once, below, after -Clean/-Rebuild.
+    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes 0
     Save-TerrasmashPointer -Path $dataRoot
 
-    if ($Clean) {
-        Write-Host "Cleaning build and the DLL. The downloaded toolchain stays."
-        $buildReal = Join-Path $dataRoot "build"
-        if (Test-Path -LiteralPath $buildReal) { Remove-Item -LiteralPath $buildReal -Recurse -Force }
-        $nativeReal = Join-Path $dataRoot "native"
-        foreach ($name in @("melee_core.dll", "melee_core.dll.bak", "melee_core.dll.tmp", "melee_core.sha256", "melee_core.build.log")) {
-            $p = Join-Path $nativeReal $name
-            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
-        }
-    }
+    # Taken before anything is built: it describes the sources this run builds from.
+    $buildId = Get-TerrasmashNativeFingerprint -RepoRoot $RepoRoot
 
     $logDir = Join-Path $dataRoot "build\logs"
     if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
@@ -706,9 +779,41 @@ try {
         if (-not $workRoot) {
             throw "STOP: the compiler cannot work from a folder whose path has spaces ($dataRoot) and no space-free work folder was found. Run again with -ChangeRoot and choose a folder without spaces, for example D:\Terrasmash."
         }
-        Ensure-TerrasmashWritable -Path $workRoot -Subdirs @("toolchain", "build") -MinFreeBytes $script:MinFreeBytes
+        Ensure-TerrasmashWritable -Path $workRoot -Subdirs @("toolchain", "build") -MinFreeBytes 0
         Write-BuildLog ("The data folder has spaces; the compiler and the build use " + $workRoot)
         Write-Host ("The data folder has spaces; the compiler and the build use " + $workRoot)
+    }
+
+    # The bridge checks some tables against the player's own main.dol (Setup extracts it in step 1).
+    # Say so now, before -Clean/-Rebuild delete anything that works, and before the downloads and the compile.
+    $dolFound = $false
+    if (-not [string]::IsNullOrWhiteSpace($env:MELEE_DOL) -and (Test-Path -LiteralPath $env:MELEE_DOL)) { $dolFound = $true }
+    foreach ($rel in @("files\main.dol", "files\sys\main.dol")) {
+        if (Test-Path -LiteralPath (Join-Path $dataRoot $rel)) { $dolFound = $true }
+    }
+    if (-not $dolFound) {
+        throw ("STOP: main.dol was not found in " + (Join-Path $dataRoot "files") + ". This build checks some tables against the executable of your own disc, so the disc has to be extracted first. Run Setup-Terrasmash.bat (it extracts the disc, then builds), or set MELEE_DOL to the path of main.dol. Nothing was deleted.")
+    }
+
+    if ($Clean) {
+        Write-BuildLog "Cleaning: the DLL, the native build and the extracted compiler. Downloads, Setup's own files and HSDRaw.dll stay."
+        Remove-NativeBuild -WorkRoot $workRoot -DataRoot $dataRoot -Everything
+    } elseif ($Rebuild) {
+        Write-BuildLog "Rebuild: compiling everything again. The extracted compiler and sources and the downloads are reused; the current DLL stays until the new one is ready."
+        Remove-NativeBuild -WorkRoot $workRoot -DataRoot $dataRoot
+    }
+
+    # The one free-space check of this run, before the first download. The data folder counts what it holds;
+    # the work folder (compiler and build) is on the same drive unless the data path has spaces.
+    $dataBytes = Get-TerrasmashOwnBytes $dataRoot
+    $workBytes = [int64]0
+    if ($workRoot -ne $dataRoot) { $workBytes = Get-TerrasmashOwnBytes $workRoot }
+    $sameDrive = [System.IO.Path]::GetPathRoot($workRoot).Equals([System.IO.Path]::GetPathRoot($dataRoot), [System.StringComparison]::OrdinalIgnoreCase)
+    $existingOnDataDrive = $dataBytes
+    if ($sameDrive) { $existingOnDataDrive += $workBytes }
+    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes -ExistingBytes $existingOnDataDrive
+    if ($workRoot -ne $dataRoot -and -not $sameDrive) {
+        Ensure-TerrasmashWritable -Path $workRoot -Subdirs @("toolchain", "build") -MinFreeBytes $script:NativeMinFreeBytes -ExistingBytes $workBytes
     }
 
     $letter = Mount-DataDrive -Target $workRoot
@@ -725,19 +830,14 @@ try {
     $build = Join-Path $useRoot "build"
     $dl = Join-Path $tc "downloads"
     if (-not (Test-Path -LiteralPath $dl)) { New-Item -ItemType Directory -Force -Path $dl | Out-Null }
-    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
 
     $winZip = Join-Path $dl "winlibs.zip"
     Save-GoodZip -Url $script:WinLibsUrl -Dest $winZip -Sha $script:WinLibsSha256 -Size ([int64]$script:WinLibsBytes) -ReuseLog "WinLibs zip reused (hash ok)." -BadPinMessage "the toolchain does not match the pin; not continuing."
     $winRoot = Join-Path $tc "winlibs"
+    Ensure-Extracted -Zip $winZip -Dest $winRoot -Id (Assert-ShaPin $script:WinLibsSha256 "WinLibs") -Label "WinLibs"
     $gcc = Find-GccExe $winRoot
-    if (-not $gcc) {
-        Write-BuildLog "extracting WinLibs"
-        Expand-ZipTo -Zip $winZip -Dest $winRoot
-        $gcc = Find-GccExe $winRoot
-    }
     if (-not $gcc -or -not (Test-Path -LiteralPath $gcc)) {
-        throw "STOP: gcc not found. Antivirus may have quarantined the compiler. Restore the file and exclude the data folder. Not retrying."
+        throw "STOP: gcc not found. Antivirus may have quarantined the compiler. Restore the file and exclude the data folder, or run Build-MeleeCore.bat -Clean to extract the compiler again. Not retrying."
     }
     $bin = Split-Path -Parent $gcc
     $gxx = Join-Path $bin "g++.exe"
@@ -752,12 +852,12 @@ try {
         @("g++.exe", $gxx), @("objcopy.exe", $objcopy), @("objdump.exe", $objdump),
         @("nm.exe", $nm), @("ar.exe", $ar), @("windres.exe", $windres)
     )) {
-        if (-not (Test-Path -LiteralPath $pair[1])) { throw "STOP: $($pair[0]) is missing next to gcc." }
+        if (-not (Test-Path -LiteralPath $pair[1])) { throw "STOP: $($pair[0]) is missing next to gcc. Restore the file (antivirus?) or run Build-MeleeCore.bat -Clean to extract the compiler again." }
     }
     if (-not (Test-Path -LiteralPath $cmake)) { $cmake = Find-ToolExe $winRoot "cmake.exe" }
     if (-not (Test-Path -LiteralPath $ninja)) { $ninja = Find-ToolExe $winRoot "ninja.exe" }
-    if (-not $cmake -or -not (Test-Path -LiteralPath $cmake)) { throw "STOP: the toolchain does not include cmake." }
-    if (-not $ninja -or -not (Test-Path -LiteralPath $ninja)) { throw "STOP: the toolchain does not include ninja." }
+    if (-not $cmake -or -not (Test-Path -LiteralPath $cmake)) { throw "STOP: the toolchain does not include cmake. Run Build-MeleeCore.bat -Clean to extract the compiler again." }
+    if (-not $ninja -or -not (Test-Path -LiteralPath $ninja)) { throw "STOP: the toolchain does not include ninja. Run Build-MeleeCore.bat -Clean to extract the compiler again." }
 
     $ver = Invoke-Native -File $gcc -ArgList @("-v") -AllowFail
     $verText = $ver.Stdout + "`n" + $ver.Stderr
@@ -789,10 +889,7 @@ try {
         $pySha = [string]$script:PythonEmbedSha256
         Save-GoodZip -Url $script:PythonEmbedUrl -Dest $pyZip -Sha $pySha -Size 0 -ReuseLog "Python embed zip reused." -BadPinMessage "the Python zip does not match the pin; not continuing."
         $pythonExe = Join-Path $pyDir "python.exe"
-        if (-not (Test-Path -LiteralPath $pythonExe)) {
-            Write-BuildLog "extracting Python"
-            Expand-ZipTo -Zip $pyZip -Dest $pyDir
-        }
+        Ensure-Extracted -Zip $pyZip -Dest $pyDir -Id (Assert-ShaPin $pySha "Python") -Label "Python"
         $pyVer = Test-PythonExe $pythonExe
         if (-not $pyVer) { throw "STOP: the embedded Python does not start or is not 64-bit." }
         if ($pyVer -ne $script:PythonEmbedVersion) {
@@ -902,7 +999,8 @@ try {
     [System.IO.File]::WriteAllText($statePath, $stateBody, $utf8)
 
     $pyDirOnPath = Split-Path -Parent $pythonExe
-    $env:PATH = $pyDirOnPath + ";" + $bin + ";" + $env:PATH
+    # The pinned compiler first: the folder of the player's Python may hold another gcc or its libraries.
+    $env:PATH = $bin + ";" + $pyDirOnPath + ";" + $env:PATH
     $env:PYTHONUTF8 = "1"
     # CMake reads these from the environment. Forward slashes only.
     $env:TERRASMASH_CC = Convert-FwdPath $gcc
@@ -958,10 +1056,10 @@ try {
     Write-BuildLog ("prebuilt Dawn " + $script:AuroraDawnUrl)
     Write-BuildLog ("prebuilt SDL3 " + $script:AuroraSdl3Url)
     Write-BuildLog ("prebuilt nod " + $script:AuroraNodUrl)
-    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
 
     $ninjaFile = Join-Path $buildWin "build.ninja"
-    if (-not (Test-Path -LiteralPath $ninjaFile)) {
+    if (-not (Test-ConfigureDone $buildWin)) {
+        if (Test-Path -LiteralPath $ninjaFile) { Write-BuildLog "The CMake configure of an earlier run was not confirmed complete. Configuring again." }
         Write-BuildLog "=== cmake"
         $cmakeArgs = @(
             "-S", (Convert-FwdPath $melee),
@@ -985,8 +1083,9 @@ try {
             }
             throw "STOP: cmake failed.`n$(Get-TextTail $cmakeBlob 40)"
         }
+        [System.IO.File]::WriteAllText((Join-Path $buildWin ".terrasmash-configured"), $script:MeleeCommit + "`n", $utf8)
     } else {
-        Write-BuildLog "cmake reused (build.ninja already exists)"
+        Write-BuildLog "cmake reused (the configure of an earlier run finished)"
     }
 
     Test-AuroraArchives -Root $buildWin -FileName "dawn-windows-amd64.tar.gz" -Sha $dawnSha -Label "Dawn" -CacheFile $cacheOf["dawn_prebuilt"]
@@ -1015,7 +1114,6 @@ try {
         Write-BuildLog "libaurora_mtx.a copied to extern\aurora"
     }
 
-    Ensure-TerrasmashWritable -Path $dataRoot -Subdirs @("native", "toolchain", "build") -MinFreeBytes $script:MinFreeBytes
     $bridge = Join-Path $build "bridge-src"
     Copy-BridgeSource -Repo $RepoRoot -Dest $bridge
     $bdir = Join-Path $build "b"
@@ -1063,6 +1161,8 @@ try {
     }
     $shaLine = $result.Sha256 + "  melee_core.dll`n"
     [System.IO.File]::WriteAllText((Join-Path $nativeDir "melee_core.sha256"), $shaLine, $utf8)
+    # Setup compares this with the fingerprint of the checkout it runs from and rebuilds when they differ.
+    [System.IO.File]::WriteAllText((Join-Path $nativeDir "melee_core.build-id"), $buildId + "`n", $utf8)
     $short = "BUILD OK`r`n" +
         "commit " + $script:MeleeCommit + "`r`n" +
         "gcc: " + $gccLine + "`r`n" +
@@ -1070,7 +1170,7 @@ try {
         "exports " + $result.ExportCount + "`r`n" +
         "bytes " + $result.Bytes + "`r`n" +
         "sha256 " + $result.Sha256 + "`r`n" +
-        "To uninstall, delete toolchain, build and native\melee_core.dll (plus melee_core.dll.bak, melee_core.sha256 and melee_core.build.log) inside the data folder. Do not delete files. Do not uninstall WSL. There is no entry in Add or remove programs.`r`n"
+        "To uninstall, delete toolchain, build and native\melee_core.dll (plus melee_core.dll.bak, melee_core.sha256, melee_core.build-id and melee_core.build.log) inside the data folder. Do not delete files. Do not uninstall WSL. There is no entry in Add or remove programs.`r`n"
     [System.IO.File]::WriteAllText((Join-Path $nativeDir "melee_core.build.log"), $short, $utf8)
     Write-BuildLog "BUILD OK"
     Write-BuildLog ("DLL " + $finalDll)
@@ -1080,7 +1180,9 @@ try {
     $m = [string]$_.Exception.Message
     if (-not $m) { $m = [string]$_ }
     if ($m -notmatch 'STOP:') { $m = "STOP: " + $m }
-    if (-not $script:SubstLetter -and $m -notmatch 'short folder') {
+    # The advice about the folder only when the folder is one that tools can stumble on (long, spaces, symbols).
+    $oddPath = $dataRoot -and ($dataRoot.Length -gt 60 -or $dataRoot -match '[^A-Za-z0-9:\\_.\-]')
+    if (-not $script:SubstLetter -and $oddPath -and $m -notmatch 'short folder') {
         $m = $m + "`nIf the path is long or has unusual characters, choose a short folder with -ChangeRoot, for example D:\Terrasmash."
     }
     Write-Host $m

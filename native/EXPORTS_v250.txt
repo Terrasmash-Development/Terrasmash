@@ -63,9 +63,11 @@ mtb_read_heal_state
 mtb_read_heart_receipt
 mtb_read_hit_stats
 mtb_read_hit_stats_slot
+mtb_read_hit_stats_sub
 mtb_read_hitboxes
 mtb_read_host_offscreen
 mtb_read_hurtboxes
+mtb_read_hurtboxes_sub
 mtb_read_item_ext
 mtb_read_item_hitboxes
 mtb_read_item_note_stats

@@ -48,6 +48,9 @@ namespace MeleeTerraria.Common.Configs
 		/// <summary>Where the import says what it did (client.log); the synthetic tests collect it. Returns false when the message could not be delivered.</summary>
 		public static Func<string, bool> Log = DefaultLog;
 
+		/// <summary>The text of a config file, or null when it does not exist. A seam for the synthetic tests (they can keep the files in memory).</summary>
+		public static Func<string, string> ReadText = path => File.Exists(path) ? File.ReadAllText(path) : null;
+
 		private static readonly HashSet<string> Told = new();
 
 		/// <summary>The import populates the page it fills, and that populate runs the page's own [OnDeserialized] again: this stops the loop.</summary>
@@ -89,8 +92,8 @@ namespace MeleeTerraria.Common.Configs
 		{
 			try
 			{
-				string path = PathOf(config);
-				return File.Exists(path) ? JObject.Parse(File.ReadAllText(path)) : null;
+				string text = ReadText(PathOf(config));
+				return text != null ? JObject.Parse(text) : null;
 			}
 			catch (Exception)
 			{
@@ -99,10 +102,10 @@ namespace MeleeTerraria.Common.Configs
 		}
 
 		/// <summary>True when the page's own file holds a layout stamp of this layout or a newer one.</summary>
-		public static bool Stamped(string ownConfig, int layout = Layout)
+		public static bool Stamped(string ownConfig, int layout = Layout, string key = LayoutKey)
 		{
 			JObject own = Read(ownConfig);
-			return own != null && own.TryGetValue(LayoutKey, StringComparison.OrdinalIgnoreCase, out JToken stamp)
+			return own != null && own.TryGetValue(key, StringComparison.OrdinalIgnoreCase, out JToken stamp)
 				&& stamp.Type == JTokenType.Integer && (long)stamp >= layout;
 		}
 
@@ -115,6 +118,14 @@ namespace MeleeTerraria.Common.Configs
 			=> TakeVersion(page, ownConfig, Layout, sources);
 
 		public static bool TakeVersion<T>(T page, string ownConfig, int layout, params (string From, string[] Keys)[] sources) where T : ModConfig
+			=> TakeStamped(page, ownConfig, LayoutKey, layout, sources);
+
+		/// <summary>
+		/// <see cref="TakeVersion"/> with the page's own stamp key: a move of options that must not disturb the page's
+		/// <see cref="LayoutKey"/> (other pages read that one, e.g. AimConfig reads HitBridgeConfig's). The caller saves the key with
+		/// DefaultValueHandling.Include, like the layout stamp.
+		/// </summary>
+		public static bool TakeStamped<T>(T page, string ownConfig, string stampKey, int layout, params (string From, string[] Keys)[] sources) where T : ModConfig
 		{
 			if (_importing)
 				return false;
@@ -126,7 +137,7 @@ namespace MeleeTerraria.Common.Configs
 				T live = ModContent.GetInstance<T>();
 				if (live != null && !ReferenceEquals(live, page))
 					return false;   // the Mod Configuration screen's pending copy (or any other clone made later): never imports
-				if (Stamped(ownConfig, layout))
+				if (Stamped(ownConfig, layout, stampKey))
 					return false;
 				_importing = true;
 				foreach (var source in sources)
@@ -142,6 +153,131 @@ namespace MeleeTerraria.Common.Configs
 			{
 				_importing = false;
 			}
+		}
+
+		/// <summary>
+		/// True when <paramref name="config"/>'s file was last written while that page still OWNED the keys of a move: it carries
+		/// <paramref name="ownedLayout"/> (<see cref="LayoutKey"/>) and not yet <paramref name="sinceKey"/>, the stamp a page saves once it
+		/// has stopped owning them. In such a file a key that is absent was at its default (tModLoader's Ignore|Populate omits a value equal
+		/// to its default). In a file that already carries <paramref name="sinceKey"/> an absent key says nothing: that page never held the
+		/// key, so only a key that is PRESENT there (kept in its extension data) is a value.
+		/// </summary>
+		public static bool WrittenWhileOwning(string config, int ownedLayout, string sinceKey)
+			=> Stamped(config, ownedLayout) && !Stamped(config, 1, sinceKey);
+
+		/// <summary>
+		/// For options that went BACK to a page whose own file may still carry a stale copy of them (the page saved them before they
+		/// left, and its extension data kept them): until the page's <paramref name="stampKey"/> is saved, the value comes from where it
+		/// lived last, the donor page. A donor key present wins over the stale one; a donor key absent from a donor file
+		/// <see cref="WrittenWhileOwning"/> (stamped <paramref name="donorLayout"/>, no <paramref name="donorSinceKey"/> yet) was a
+		/// default tModLoader omitted, so the member takes its default; a donor file that no longer owned the keys, or no donor file,
+		/// leaves what was read. Returns true when it ran (the caller then sets its stamp field). Nothing is written here.
+		/// </summary>
+		public static bool TakeFromDonor<T>(T page, string ownConfig, string stampKey, int layout, string donor, int donorLayout, string donorSinceKey, params (string Key, object Default)[] keys) where T : ModConfig
+		{
+			if (_importing)
+				return false;
+			try
+			{
+				T live = ModContent.GetInstance<T>();
+				if (live != null && !ReferenceEquals(live, page))
+					return false;
+				if (Stamped(ownConfig, layout, stampKey))
+					return false;
+				_importing = true;
+				JObject from = Read(donor);
+				if (from == null)
+					return true;
+				bool donorOwned = WrittenWhileOwning(donor, donorLayout, donorSinceKey);
+				var settings = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
+				foreach (var (key, fallback) in keys)
+				{
+					JToken value = null;
+					if (from.TryGetValue(key, StringComparison.OrdinalIgnoreCase, out JToken found) && found != null && found.Type != JTokenType.Null)
+						value = found;
+					else if (donorOwned)
+						value = JToken.FromObject(fallback);
+					if (value == null)
+						continue;
+					try
+					{
+						JsonConvert.PopulateObject(new JObject(new JProperty(key, value)).ToString(Formatting.None), page, settings);
+					}
+					catch (Exception e)
+					{
+						Say($"[config] {ownConfig}: the saved value of '{key}' in {donor} could not be read ({e.GetType().Name}); it keeps what was read and the old file is untouched");
+					}
+				}
+				return true;
+			}
+			catch (Exception e)
+			{
+				Say($"[config] {ownConfig}: the import stopped ({e.GetType().Name}: {e.Message}); defaults stay and no file is changed");
+				return false;
+			}
+			finally
+			{
+				_importing = false;
+			}
+		}
+
+		/// <summary>
+		/// For a page that has STOPPED owning keys (they moved to another page that has not saved them yet): if its file was written
+		/// while it owned them (<see cref="WrittenWhileOwning"/>), the keys that file omits were at their default; they are written into
+		/// the page's extension data as explicit values, so the next save of this page (which stamps <paramref name="sinceKey"/>, after
+		/// which an absent key is no longer read as "default") keeps that fact. Only adds what is missing; nothing is written to disk here.
+		/// </summary>
+		public static void KeepOmitted(ref Dictionary<string, JToken> otherKeys, string ownConfig, int ownedLayout, string sinceKey, params (string Key, object Default)[] keys)
+		{
+			try
+			{
+				if (!WrittenWhileOwning(ownConfig, ownedLayout, sinceKey))
+					return;
+				foreach (var (key, fallback) in keys)
+				{
+					if (Has(otherKeys, key))
+						continue;
+					(otherKeys ??= new Dictionary<string, JToken>())[key] = JToken.FromObject(fallback);
+				}
+			}
+			catch (Exception e)
+			{
+				Say($"[config] {ownConfig}: keeping the omitted defaults stopped ({e.GetType().Name}: {e.Message}); no file is changed");
+			}
+		}
+
+		/// <summary>
+		/// For a page that stopped owning <paramref name="key"/> while it moved from the retired page <paramref name="fromConfig"/> to
+		/// another one: the retired page's value goes into this page's extension data (unless this page's own file already had the key),
+		/// so saving this page writes it down. Without it, a save of this page would stamp it as "saved", the retired page would not be
+		/// read for the new owner any more, and the value would be lost. Nothing is written to disk here; a missing or malformed file
+		/// carries nothing.
+		/// </summary>
+		public static void Carry(ref Dictionary<string, JToken> otherKeys, string ownConfig, string fromConfig, string key)
+		{
+			try
+			{
+				if (Has(otherKeys, key))
+					return;
+				JObject old = Read(fromConfig);
+				if (old == null || !old.TryGetValue(key, StringComparison.OrdinalIgnoreCase, out JToken value) || value == null || value.Type == JTokenType.Null)
+					return;
+				(otherKeys ??= new Dictionary<string, JToken>())[key] = value.DeepClone();
+			}
+			catch (Exception e)
+			{
+				Say($"[config] {ownConfig}: carrying '{key}' from {fromConfig} stopped ({e.GetType().Name}: {e.Message}); no file is changed");
+			}
+		}
+
+		private static bool Has(Dictionary<string, JToken> keys, string key)
+		{
+			if (keys == null)
+				return false;
+			foreach (string k in keys.Keys)
+				if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase))
+					return true;
+			return false;
 		}
 
 		/// <summary>

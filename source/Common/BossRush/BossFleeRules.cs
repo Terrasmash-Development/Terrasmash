@@ -628,8 +628,8 @@ namespace MeleeTerraria.Common.BossRush
 	/// Always night during a boss rush (user request: "los que se hacen fuertes por ser día ... como si fuera de noche siempre"),
 	/// without changing the world's time for good: the match environment already saves the clock when the world pauses and
 	/// writes it back exactly when the match ends (MatchEnvironmentSystem.Begin / End); the run only writes night over the
-	/// paused clock after that save, so the restore returns the real time. A game closed mid-run keeps the saved clock in the
-	/// world data (BossRushSystem.SaveWorldData) and restores it at the next load (PostWorldLoad: WorldJournal). Terraria-free.
+	/// paused clock after that save, so the restore returns the real time. A save mid-run writes the
+	/// real clock in the world file (MatchEnvironmentSystem.SaveRealClock), so a game closed mid-run loads with it. Terraria-free.
 	/// </summary>
 	public static class NightRules
 	{

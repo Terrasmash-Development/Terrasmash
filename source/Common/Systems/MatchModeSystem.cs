@@ -110,9 +110,30 @@ namespace MeleeTerraria.Common.Systems
 					layer.Active = false;
 		}
 
+		private static readonly SmartCursorRestore SmartCursor = new SmartCursorRestore();
+
+		private static void ApplySmartCursor(SmartCursorWants? wants)
+		{
+			if (!wants.HasValue)
+				return;
+			Main.SmartCursorWanted_Mouse = wants.Value.Mouse;
+			Main.SmartCursorWanted_GamePad = wants.Value.GamePad;
+		}
+
 		public override void PostUpdateEverything()
 		{
-			if (!MatchActive || Input.MeleeCursorSystem.Active)
+			// F8's UI cursor ends when the fighter is gone. GamepadCapture already stops
+			// when MatchActive is false, unless a screen still holds the controllers;
+			// those holds belong to the open screen and stay.
+			if (!MatchActive)
+				Input.MeleeCursorSystem.Release();
+
+			// Save the Smart Cursor wants on the first suppressed tick and hand them back
+			// the tick suppression ends (F8, the Terrarian, or the match ending). This runs
+			// before the return: returning first used to leave them forced off.
+			bool suppress = MatchActive && !Input.MeleeCursorSystem.Active;
+			ApplySmartCursor(SmartCursor.Step(suppress, Main.SmartCursorWanted_Mouse, Main.SmartCursorWanted_GamePad));
+			if (!suppress)
 				return;
 
 			// Opening the inventory in the middle of a match freezes the fight and shows
@@ -125,11 +146,17 @@ namespace MeleeTerraria.Common.Systems
 
 			}
 			Main.mapFullscreen = false;
+		}
 
-			// Smart cursor and the gamepad's lock-on both draw into the world, not just
-			// the interface, so turning the layers off is not enough.
-			Main.SmartCursorWanted_Mouse = false;
-			Main.SmartCursorWanted_GamePad = false;
+		public override void OnWorldUnload()
+		{
+			ApplySmartCursor(SmartCursor.Release());
+			Input.MeleeCursorSystem.Release();
+		}
+
+		public override void Unload()
+		{
+			ApplySmartCursor(SmartCursor.Release());
 		}
 	}
 

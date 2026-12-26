@@ -61,6 +61,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		{
 			_forcedPending = false;
 			_deadMask &= ~1;
+			_immediateMask &= ~1;
 			_searches[0] = null;
 			_retry[0] = 0;
 			_retryTick[0] = -1;

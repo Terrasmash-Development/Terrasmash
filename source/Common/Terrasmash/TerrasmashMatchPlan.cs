@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using MeleeTerraria.Common.Multiplayer;
+using MeleeTerraria.Common.UI.Css;
 using BR = MeleeTerraria.Common.BossRush;
 
 namespace MeleeTerraria.Common.Terrasmash
@@ -13,7 +14,7 @@ namespace MeleeTerraria.Common.Terrasmash
 	///
 	/// ONLINE HOOK (docs/ONLINE_ROLLBACK.md, "Requisitos del usuario para el online", parked): this is the state a host
 	/// would share with the players who join, so that all of them see the select screen as the host sees it; when the
-	/// host picks an original mode, TERRASMASH! is locked for the joiners (<see cref="LockedForJoiners"/>). It serialises
+	/// host picks an original mode, Terrasmash is locked for the joiners (<see cref="LockedForJoiners"/>). It serialises
 	/// to flat fields (<see cref="ToFields"/>) for a future ModPacket. Nothing is sent today.
 	/// </summary>
 	public sealed class TerrasmashMatchPlan
@@ -22,6 +23,8 @@ namespace MeleeTerraria.Common.Terrasmash
 
 		public TerrasmashMode Mode = TerrasmashModes.Default;
 		public readonly PortKind[] Kinds = new PortKind[PortCount];
+		/// <summary>Melee fighter, the Terrarian (P1 only, no CharacterKind), or nobody. Missing on an old plan: inferred from <see cref="CharKinds"/>.</summary>
+		public readonly MatchParticipant[] Role = new MatchParticipant[PortCount];
 		/// <summary>The select screen's cell of each port (-1 = none).</summary>
 		public readonly int[] Cells = { -1, -1, -1, -1 };
 		/// <summary>Melee's CharacterKind to create for each port (-1 = none; 0x13 = Sheik).</summary>
@@ -46,7 +49,34 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary>The port that pressed Start (whose pad holds A for the Sheik rule).</summary>
 		public int StartedBy;
 
-		/// <summary>The arena anchor tile (the original modes), or -1 (TERRASMASH!: the whole world).</summary>
+		/// <summary>
+		/// "Direct Controller Input" as it stood when the plan began (null until <see cref="LatchDirectInput"/>). Integration 1022, low item
+		/// of the bug review (finding 6): a plan with local humans on P2-P4 was made with the option ON (the select screen lets none of them
+		/// join with it off), and LocalPads feeds their controllers only while the option is on, so switching it off in the middle of the
+		/// match would freeze them. A plan with such humans keeps the value it began with (<see cref="DirectInputNow"/>); a plan
+		/// without them follows the live option as before, so a single player still sees the change at once.
+		/// </summary>
+		public bool? DirectInput;
+
+		/// <summary>True when a human other than P1 plays this plan (the ports that read their controller through LocalPads).</summary>
+		public bool HasLocalGuests
+		{
+			get
+			{
+				for (int i = 1; i < PortCount; i++)
+					if (Kinds[i] == PortKind.Human && CharKinds[i] >= 0)
+						return true;
+				return false;
+			}
+		}
+
+		/// <summary>Records the option once, when the plan begins. A plan derived from a running match (its own copy of the latch) keeps the first value.</summary>
+		public void LatchDirectInput(bool option) => DirectInput ??= option;
+
+		/// <summary>The option as this plan reads it: the latched value while local guests play, else <paramref name="liveOption"/>.</summary>
+		public bool DirectInputNow(bool liveOption) => HasLocalGuests && DirectInput.HasValue ? DirectInput.Value : liveOption;
+
+		/// <summary>The arena anchor tile (the original modes), or -1 (Terrasmash: the whole world).</summary>
 		public int AnchorTileX = -1, AnchorTileY = -1;
 		/// <summary>Final Destination is built at the anchor (only when the anchor's box is empty).</summary>
 		public bool CreateFd;
@@ -67,43 +97,134 @@ namespace MeleeTerraria.Common.Terrasmash
 				if (Kinds[i] == PortKind.Cpu)
 				{
 					Kinds[i] = PortKind.Closed;
+					Role[i] = MatchParticipant.None;
 					Cells[i] = CharKinds[i] = PadOf[i] = -1;
 					CpuLevels[i] = 0;
 				}
 		}
 
 		/// <summary>
+		/// cpu-focus phase A: the character screen opened with the Experimental option "CPUs vs enemies" captured on and the engine's CPU
+		/// AI present, so Terrasmash keeps the CPU ports (P2-P4) of this plan and creates them with Melee's Versus AI. False (every older
+		/// plan, a plan from fields without it, the option off): Terrasmash has no CPU, as before. Read live at Start too
+		/// (TerrasmashSystem.Begin clears it when the option was turned off in between).
+		/// </summary>
+		public bool TerrasmashCpus;
+		public bool TerrarianPvp;
+
+		/// <summary>
 		/// Terrasmash has no CPU. A CPU port carried from Stock, Time or Stamina is closed; a human port is left as it is.
 		/// Stock, Time, Stamina and Boss Rush are unchanged (Boss Rush has <see cref="ExcludeBossRushCpus"/>).
+		/// cpu-focus phase A: with <see cref="TerrasmashCpus"/> and a fighter on P1 the CPU ports stay. P1 as Terrarian needs the separate PvP permission.
 		/// </summary>
 		public void ExcludeTerrasmashCpus()
 		{
 			if (Mode != TerrasmashMode.Terrasmash) return;
+			if (Port0IsTerrarian ? TerrarianPvp && Kinds[0] == PortKind.Human : TerrasmashCpus) return; // cpu-focus-plan
 			for (int i = 0; i < PortCount; i++)
 				if (Kinds[i] == PortKind.Cpu)
 				{
 					Kinds[i] = PortKind.Closed;
+					Role[i] = MatchParticipant.None;
 					Cells[i] = CharKinds[i] = PadOf[i] = -1;
 					CpuLevels[i] = 0;
 				}
 		}
 
+		/// <summary>Drops a Terrarian that is not a P1 human in a mode that allows one. A melee portrait is unchanged.</summary>
+		public void SanitizeTerrarian()
+		{
+			for (int i = 0; i < PortCount; i++)
+				TerrarianPick.Clean(i, Kinds, Cells, CharKinds, Role, Mode, TerrarianPvp);
+		}
+
 		public bool HasAnchor => AnchorTileX >= 0 && AnchorTileY >= 0;
 
-		/// <summary>Ports that play (a kind other than Closed with a fighter).</summary>
+		/// <summary>
+		/// The Terrasmash pause menu's "Start boss fight here": a Boss Rush plan with the players of <paramref name="from"/> (the match
+		/// in progress, or the last Start; their ports, fighters, controllers and costumes), the boss choice and rules of the picker,
+		/// and the arena anchor on the feet tile with no stage built (the current world as it is; no stage select, no time of day).
+		/// CPU ports are closed (R29, <see cref="ExcludeBossRushCpus"/>). Team battle as on the Boss Rush character screen (user rule of
+		/// 2026-10-15, on by default): every door on team 0 (red, CssSession.BossRushTeam), all the fighters against the bosses; when
+		/// <paramref name="from"/> is already a Boss Rush, its players' own choice (on or off, and the teams) is kept. Without a
+		/// plan, or when P1 has no fighter in it, P1 is the local human with <paramref name="localCharKind"/> (the saved fighter).
+		/// </summary>
+		public static TerrasmashMatchPlan BossRushHere(TerrasmashMatchPlan from, BR.BossRushPlan run, int tileX, int tileY, int localCharKind, int localCell,
+			bool keepArena = false)
+		{
+			var p = new TerrasmashMatchPlan
+			{
+				Mode = TerrasmashMode.BossRush,
+				BossRush = run,
+				Stocks = run?.Stock ?? BR.BossRushRules.DefaultStock,   // v2: the run's own lives (CssSystem.OnStarted does the same)
+				AnchorTileX = tileX,
+				AnchorTileY = tileY,
+				CreateFd = false,
+				StageTimeSet = false,
+				Teams = from?.Mode != TerrasmashMode.BossRush || from.Teams,   // TeamOf stays 0 (red) unless a Boss Rush's is kept below
+				FriendlyFire = from?.FriendlyFire ?? false,
+				StartedBy = 0,
+			};
+			// Grok review: from a match with an arena the Boss Rush runs on THAT arena (its anchor tile and stage; its Final Destination, if any,
+			// is already standing and is neither built nor removed), instead of a new anchor at the feet.
+			if (keepArena && from != null && from.HasAnchor)
+			{
+				p.AnchorTileX = from.AnchorTileX;
+				p.AnchorTileY = from.AnchorTileY;
+				p.Stage = from.Stage;
+			}
+			if (from != null)
+			{
+				Array.Copy(from.Kinds, p.Kinds, PortCount);
+				Array.Copy(from.Role, p.Role, PortCount);
+				Array.Copy(from.Cells, p.Cells, PortCount);
+				Array.Copy(from.CharKinds, p.CharKinds, PortCount);
+				Array.Copy(from.CpuLevels, p.CpuLevels, PortCount);
+				Array.Copy(from.PadOf, p.PadOf, PortCount);
+				Array.Copy(from.Costumes, p.Costumes, PortCount);
+				Array.Copy(from.OwnCostumes, p.OwnCostumes, PortCount);
+				p.StartedBy = Math.Clamp(from.StartedBy, 0, PortCount - 1);
+				p.DirectInput = from.DirectInput;   // the same players go on: the option they began with holds
+				if (from.Mode == TerrasmashMode.BossRush)
+					Array.Copy(from.TeamOf, p.TeamOf, PortCount);
+			}
+			// terrarian-p1: the Terrarian does not play a Boss Rush in this phase (CssSystem.StartBossRushHere refuses before a plan of its
+			// own is used); a source plan's Terrarian P1 counts here as P1 without a fighter.
+			if (p.Role[0] == MatchParticipant.Terrarian)
+			{
+				p.Role[0] = MatchParticipant.None;
+				p.Cells[0] = p.CharKinds[0] = -1;
+			}
+			if ((p.Kinds[0] != PortKind.Human || p.CharKinds[0] < 0) && localCharKind >= 0)
+			{
+				p.Kinds[0] = PortKind.Human;
+				p.Role[0] = MatchParticipant.MeleeFighter;
+				p.CharKinds[0] = localCharKind;
+				p.Cells[0] = localCell;
+				p.PadOf[0] = -1;
+			}
+			p.ExcludeBossRushCpus();
+			p.SanitizeTerrarian();
+			return p;
+		}
+
+		/// <summary>P1 is the Terrarian, so engine slot 0 stays port 0 even though <see cref="CharKinds"/> is -1 there.</summary>
+		public bool Port0IsTerrarian => Role[0] == MatchParticipant.Terrarian;
+
+		/// <summary>Ports that play (a kind other than Closed with a fighter, or the Terrarian).</summary>
 		public int Participants
 		{
 			get
 			{
 				int n = 0;
 				for (int i = 0; i < PortCount; i++)
-					if (Kinds[i] != PortKind.Closed && CharKinds[i] >= 0)
+					if (Kinds[i] != PortKind.Closed && (CharKinds[i] >= 0 || Role[i] == MatchParticipant.Terrarian))
 						n++;
 				return n;
 			}
 		}
 
-		/// <summary>ONLINE HOOK: a host in an original mode locks TERRASMASH! for the joiners (they play the host's mode).</summary>
+		/// <summary>ONLINE HOOK: a host in an original mode locks Terrasmash for the joiners (they play the host's mode).</summary>
 		public bool LockedForJoiners => TerrasmashModes.Arena(Mode) == ArenaKind.MapAnchor;
 
 		/// <summary>Flat fields, for the world log, the lab and a future sync packet.</summary>
@@ -111,6 +232,7 @@ namespace MeleeTerraria.Common.Terrasmash
 		{
 			["mode"] = (int)Mode,
 			["kinds"] = Array.ConvertAll(Kinds, k => (int)k),
+			["role"] = Array.ConvertAll(Role, r => (int)r),
 			["cells"] = (int[])Cells.Clone(),
 			["charKinds"] = (int[])CharKinds.Clone(),
 			["cpuLevels"] = (int[])CpuLevels.Clone(),
@@ -122,6 +244,8 @@ namespace MeleeTerraria.Common.Terrasmash
 			["friendlyFire"] = FriendlyFire,
 			["teamOf"] = (int[])TeamOf.Clone(),
 			["startedBy"] = StartedBy,
+			["terrasmashCpus"] = TerrasmashCpus,
+			["terrarianPvp"] = TerrarianPvp,
 			["anchorX"] = AnchorTileX,
 			["anchorY"] = AnchorTileY,
 			["createFd"] = CreateFd,
@@ -153,6 +277,10 @@ namespace MeleeTerraria.Common.Terrasmash
 					p.Kinds[i] = (PortKind)Math.Clamp(kinds[i], 0, 2);
 					p.Cells[i] = cells[i];
 					p.CharKinds[i] = ck[i];
+					if (f.TryGetValue("role", out object roleObj) && roleObj is int[] roles && i < roles.Length)
+						p.Role[i] = (MatchParticipant)Math.Clamp(roles[i], 0, 2);
+					else
+						p.Role[i] = p.CharKinds[i] >= 0 ? MatchParticipant.MeleeFighter : MatchParticipant.None;
 					p.CpuLevels[i] = cl[i];
 					if (f.TryGetValue("costumes", out object co) && co is int[] cs && i < cs.Length)
 						p.Costumes[i] = Math.Max(0, cs[i]);
@@ -169,6 +297,9 @@ namespace MeleeTerraria.Common.Terrasmash
 				if (f.TryGetValue("timeLimitSeconds", out object tl))
 					p.TimeLimitSeconds = Convert.ToInt32(tl);
 				p.StartedBy = Convert.ToInt32(f["startedBy"]);
+				if (f.TryGetValue("terrasmashCpus", out object tcp))
+					p.TerrasmashCpus = Convert.ToBoolean(tcp);
+				if (f.TryGetValue("terrarianPvp", out object duel)) p.TerrarianPvp = Convert.ToBoolean(duel);
 				p.AnchorTileX = Convert.ToInt32(f["anchorX"]);
 				p.AnchorTileY = Convert.ToInt32(f["anchorY"]);
 				p.CreateFd = Convert.ToBoolean(f["createFd"]);
@@ -190,14 +321,16 @@ namespace MeleeTerraria.Common.Terrasmash
 					p.BossRush.Songs.Random = f.TryGetValue("bossRushSongRandom", out object bsr) && Convert.ToBoolean(bsr);
 					p.BossRush.Songs.SetFiles(bss as string);
 				}
-				// One player per PC: TERRASMASH! never carries P2-P4, whatever the fields say.
+				// One player per PC: Terrasmash never carries P2-P4, whatever the fields say.
 				if (!TerrasmashModes.AllowsMultiplayer(p.Mode))
 					for (int i = 1; i < PortCount; i++)
 					{
 						p.Kinds[i] = PortKind.Closed;
+						p.Role[i] = MatchParticipant.None;
 						p.Cells[i] = -1;
 						p.CharKinds[i] = -1;
 					}
+				p.SanitizeTerrarian();
 				return p;
 			}
 			catch (Exception)
@@ -211,7 +344,9 @@ namespace MeleeTerraria.Common.Terrasmash
 			var sb = new System.Text.StringBuilder(TerrasmashModes.Name(Mode));
 			for (int i = 0; i < PortCount; i++)
 				if (Kinds[i] != PortKind.Closed)
-					sb.Append($"; P{i + 1} {Kinds[i]} kind {CharKinds[i]}");
+					sb.Append(Role[i] == MatchParticipant.Terrarian
+						? $"; P{i + 1} {Kinds[i]} Terrarian"
+						: $"; P{i + 1} {Kinds[i]} kind {CharKinds[i]}");
 			if (HasAnchor)
 				sb.Append($"; anchor tile ({AnchorTileX}, {AnchorTileY}){(CreateFd ? " + " + FinalDestinationShape.TitleOf(Stage) : "")}");
 			if (StageTimeSet)
@@ -220,27 +355,5 @@ namespace MeleeTerraria.Common.Terrasmash
 				sb.Append("; boss rush " + BossRush);
 			return sb.ToString();
 		}
-	}
-
-	/// <summary>
-	/// The TERRARIA GUY cell (task T-css-terraria-guy adds it to the grid) and what the modes do with it:
-	///  - in TERRASMASH! it means playing as your own Terraria character, with nothing of this mod (online you would
-	///    still see your friends' Smash fighters: ONLINE HOOK, parked);
-	///  - in an original Smash mode it is NOT playable yet (no fighter version of the Terrarian exists; it would break the
-	///    match): the screen refuses the pick there and says so.
-	/// The cell index is registered by that task (<see cref="TerrariaGuyCell"/> stays -1 until then), so nothing here
-	/// depends on the grid's layout.
-	/// </summary>
-	public static class TerrariaGuyRule
-	{
-		/// <summary>The grid index of the TERRARIA GUY cell, or -1 while it does not exist.</summary>
-		public static int TerrariaGuyCell = -1;
-
-		public static bool IsTerrariaGuy(int cell) => cell >= 0 && cell == TerrariaGuyCell;
-
-		/// <summary>True when the cell can be picked in the mode.</summary>
-		public static bool CellAllowed(int cell, TerrasmashMode mode) => !IsTerrariaGuy(cell) || mode == TerrasmashMode.Terrasmash;
-
-		public const string RefusedNotice = "TERRARIA GUY plays Terrasmash only";
 	}
 }

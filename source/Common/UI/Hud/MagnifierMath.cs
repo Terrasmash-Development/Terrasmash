@@ -66,6 +66,8 @@ namespace MeleeTerraria.Common.UI.Hud
 			/// <summary>The arrow joint's rotation about z: atan2 of the direction to the fighter (screen pixels, y up).</summary>
 			public float ArrowRadians;
 			public Edge Side;
+			/// <summary>Where the fighter is, HUD units (the host placement only): the arrow keeps pointing at it if the bubble slides.</summary>
+			public float TargetHudX, TargetHudY;
 			public override string ToString() => $"({HudX:F3}, {HudY:F3}) HUD units, arrow {ArrowRadians * 180f / MathF.PI:F1} deg, {Side}";
 		}
 

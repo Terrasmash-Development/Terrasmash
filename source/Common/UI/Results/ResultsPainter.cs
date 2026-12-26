@@ -33,6 +33,26 @@ namespace MeleeTerraria.Common.UI.Results
 			_ => new CssColor(60, 190, 80),
 		};
 
+		/// <summary>A team's colour (0 red, 1 blue, 2 green, as the select screen's costumes; 3 yellow): the port colours of
+		/// the same name.</summary>
+		public static CssColor TeamColor(int team) => team switch
+		{
+			0 => PortColor(0, false),
+			1 => PortColor(1, false),
+			2 => PortColor(3, false),
+			3 => PortColor(2, false),
+			_ => new CssColor(90, 90, 90),
+		};
+
+		/// <summary>The tint of the results' background and winner picture: in teams the winning TEAM's colour, whatever the port
+		/// or kind of the player it is taken from (grey for a tie); else the winner's port colour (grey for a CPU).</summary>
+		private static CssColor WinnerColor(ResultsFlow f, ResultPlayer win)
+		{
+			if (win == null || (f.Teams && f.Draw))
+				return new CssColor(90, 90, 90);
+			return f.Teams ? TeamColor(win.Team) : PortColor(win.Port, !win.Human);
+		}
+
 		public static void DrawSign(ICssCanvas c, ResultsFlow f, CssView v)
 		{
 			if (f == null || f.Phase != ResultsPhase.Sign)
@@ -82,9 +102,9 @@ namespace MeleeTerraria.Common.UI.Results
 				return;
 			c.Rect(0, 0, backW, backH, new CssColor(0, 0, 0));
 			ResultPlayer win = f.Winner >= 0 && f.Winner < f.Players.Length ? f.Players[f.Winner] : null;
-			CssColor wc = win != null ? PortColor(win.Port, !win.Human) : new CssColor(90, 90, 90);
+			CssColor wc = WinnerColor(f, win);
 			c.Gradient(v.X, v.Y, v.Width, v.Height, Dim(wc, 0.35f), new CssColor(6, 6, 10));
-			if (win != null && !f.Draw)
+			if (win != null && win.CharKind >= 0 && !f.Draw)
 			{
 				// agent:ans-camera (row 24): the 16:9 picture keeps its proportions; in a 4:3 view the clip shows its middle
 				var pic = v.WidePicture;
@@ -114,9 +134,14 @@ namespace MeleeTerraria.Common.UI.Results
 			for (int i = 0; i < f.Players.Length; i++)
 				if (f.Players[i].Present && f.Players[i].Rank == 0)
 				{
-					pics?.Draw(4 + i, v.X, v.Y, v.Width, v.Height);
+					if (f.Players[i].CharKind >= 0)
+						pics?.Draw(4 + i, v.X, v.Y, v.Width, v.Height);
 					winners++;
 				}
+			// The Terrarian has no converted pose: the name goes over the pictures of the team mates who won too.
+			foreach (ResultPlayer p in f.Players)
+				if (p.Present && p.Rank == 0 && p.CharKind < 0)
+					c.Text("TERRARIAN", v.X + v.Width * 0.5f, v.Y + v.Height * 0.4f, v.Height / 16f, CssColor.White, 0.5f, true);
 			if (winners == 0)
 				return;
 			// fades in over the first frames, as the scene's light comes up
@@ -156,7 +181,7 @@ namespace MeleeTerraria.Common.UI.Results
 					string place = f.Draw && p.Rank == 0 ? "DRAW" : shown >= 1 && shown <= 4 ? Ordinal[shown - 1] : shown.ToString();
 					c.Text(place, b.X + b.W * 0.5f, y + b.H * 0.52f, s * 3.2f, p.Place == 0 ? new CssColor(255, 230, 90) : CssColor.White, 0.5f, true);
 				}
-				string name = Name(p.CharKind);
+				string name = p.CharKind < 0 ? "TERRARIAN" : Name(p.CharKind);
 				bool run = f.BossRush != null;   // br-rounds-results: the name sits higher and the pages start higher (nine rows of the run fit)
 				c.Text($"P{port + 1}{(p.Human ? "" : " CPU")}", b.X + b.W * 0.06f, y + b.H * 0.012f + s * 0.3f, s * 0.9f, CssColor.White, 0f, true);
 				c.Text(name, b.X + b.W * 0.5f, y + b.H * (run ? 0.525f : 0.64f), s * 1.05f, CssColor.White, 0.5f, true);
@@ -176,7 +201,7 @@ namespace MeleeTerraria.Common.UI.Results
 			if (f.State == 2)
 				c.Text("PRESS ANY BUTTON", v.CenterX, v.Y + v.Height * 0.955f, v.Height * 0.03f, CssColor.White, 0.5f, true);
 			else if (f.State >= 3 && f.PagesLive)
-				c.Text(pageHint ?? MenuButtonHints.Results(ButtonMap.Default), v.CenterX, v.Y + v.Height * 0.955f, v.Height * 0.026f, new CssColor(220, 220, 220), 0.5f, true);
+				CssPrompt.Text(c, pageHint ?? MenuButtonHints.Results(ButtonMap.Default), v.CenterX, v.Y + v.Height * 0.955f, v.Height * 0.026f, new CssColor(220, 220, 220), 0.5f, true, v.Width * 0.96f);
 		}
 
 		private static string Name(int charKind)

@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <!-- pause-menu: the Terrasmash pause menu, its option steps, the flow it hands its screens to, the boss picker alone and the
+       "boss fight here" plan. Terraria-free; the mod's files compiled as they are. -->
+  <ItemGroup>
+    <Compile Include="../../Common/Configs/DiscData.cs"/><Compile Include="../../Common/Configs/StageDiscArchive.cs"/><Compile Include="DiscDataTestHost.cs"/><Compile Include="PauseMenuTests.cs" />
+    <Compile Include="../../Common/Terrasmash/PauseMenu.cs" />
+    <Compile Include="../../Common/Terrasmash/AnchorFlow.cs" />
+    <Compile Include="../../Common/Terrasmash/AnchorChord.cs" />
+    <Compile Include="../../Common/Terrasmash/MainMenuButtonBehavior.cs" />
+    <Compile Include="../../Common/Terrasmash/TerrasmashMatchPlan.cs" />
+    <Compile Include="../../Common/UI/Css/TerrarianPick.cs" />
+    <Compile Include="../../Common/Terrasmash/TerrasmashModes.cs" />
+    <Compile Include="../../Common/Terrasmash/BossFightHere.cs" />
+    <Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs" />
+    <Compile Include="../../Common/Terrasmash/StageSelectSession.cs" />
+    <Compile Include="../../Common/UI/Css/CssPrompt.cs" />
+    <Compile Include="../../Common/UI/Prompts/PromptText.cs" />
+    <Compile Include="../../Common/Engine/WorldBorder.cs"/>
+    <Compile Include="../../Common/Terrasmash/FinalDestinationPlacement.cs" />
+    <Compile Include="../../Common/Terrasmash/FinalDestinationBuild.cs" />
+    <Compile Include="../../Common/Terrasmash/ArenaSpace.cs" />
+    <Compile Include="../../Common/Physics/MeleeUnits.cs" />
+    <Compile Include="../../Common/Multiplayer/IMeleeMatchSetup.cs" />
+    <Compile Include="../../Common/Multiplayer/WidescreenMath.cs" />
+    <Compile Include="../../Common/Input/MeleePad.cs" />
+    <Compile Include="../../Common/Input/KeyboardFighter.cs" />
+    <Compile Include="../../Common/Input/GamepadSample.cs" />
+    <Compile Include="../../Common/Input/GamepadMapping.cs" />
+    <Compile Include="../../Common/Input/MenuButtonHints.cs" />
+    <Compile Include="../../Common/Input/MenuButtonMaps.cs" />
+    <Compile Include="../../tools/bossrush/CssStubs.cs" />
+    <Compile Include="../../Common/UI/Css/CssMenu.cs" />
+    <Compile Include="../../Common/UI/Css/CssMenuLabel.cs" />
+    <Compile Include="../../Common/UI/Css/CssGeometry.cs" />
+    <Compile Include="../../Common/UI/Css/FightMusic.cs" />
+    <Compile Include="../../Common/BossRush/BossRushMenu.cs" />
+    <Compile Include="../../Common/BossRush/BossRushMenuPainter.cs" />
+    <Compile Include="../../Common/BossRush/BossRushRules.cs" />
+    <Compile Include="../../Common/BossRush/BossRushRoster.cs" />
+    <Compile Include="../../Common/BossRush/ModdedBosses.cs" />
+    <Compile Include="../../Common/BossRush/ArenaFloor.cs" />
+    <Compile Include="../../Common/BossRush/WorldJournal.cs" />
+    <Compile Include="../../Common/Modes/MatchEnvironment.cs" />
+  </ItemGroup>
+</Project>

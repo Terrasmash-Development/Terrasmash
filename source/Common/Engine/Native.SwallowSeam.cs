@@ -213,8 +213,16 @@ namespace MeleeTerraria.Common.Engine
 			q.Size = HealSize;
 			q.Version = HealVersion;
 			q.Reserved = 0;
-			return _heal(ref q);
+			if (!TileCollision.LabArmed) // at-p3-inert-healq
+				return _heal(ref q);
+			int rc = _heal(ref q);
+			if (rc >= 0)
+				HealsQueued++;
+			return rc;
 		}
+
+		/// <summary>Heals the DLL accepted. Read only by the lab autotest host: a percent drop with a heal is not D14.</summary>
+		public static int HealsQueued;
 
 		public static int ReadStats(out MtbSwallowStats stats)
 		{

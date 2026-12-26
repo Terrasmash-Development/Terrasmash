@@ -74,30 +74,6 @@ function Test-SkipFileName {
     }
 }
 
-function Get-NewestSourceTime {
-    param([string]$From)
-    $newest = [datetime]::MinValue
-    $stack = New-Object System.Collections.Stack
-    $stack.Push($From)
-    while ($stack.Count -gt 0) {
-        $dir = $stack.Pop()
-        foreach ($sub in [System.IO.Directory]::GetDirectories($dir)) {
-            $name = [System.IO.Path]::GetFileName($sub)
-            if (Test-SkipDirName $name) { continue }
-            $stack.Push($sub)
-        }
-        foreach ($file in [System.IO.Directory]::GetFiles($dir)) {
-            $name = [System.IO.Path]::GetFileName($file)
-            if (Test-SkipFileName $name) { continue }
-            $ext = [System.IO.Path]::GetExtension($file).ToLowerInvariant()
-            if ($ext -in @('.dll', '.exe', '.tmod', '.wav', '.hps', '.dat', '.iso', '.bin', '.pdb', '.obj')) { continue }
-            $when = [System.IO.File]::GetLastWriteTimeUtc($file)
-            if ($when -gt $newest) { $newest = $when }
-        }
-    }
-    return $newest
-}
-
 function Copy-ModTree {
     param([string]$From, [string]$To)
     $stack = New-Object System.Collections.Stack
@@ -129,8 +105,11 @@ function Ensure-PlayerTargets {
     if (Test-Path -LiteralPath $TargetsPath) {
         $text = [System.IO.File]::ReadAllText($TargetsPath)
         $m = [regex]::Match($text, 'Import\s+Project="([^"]+)"')
-        if ($m.Success -and (Test-Path -LiteralPath $m.Groups[1].Value)) {
-            $imported = [System.IO.File]::ReadAllText($m.Groups[1].Value)
+        # Only kept when it imports the targets of the install found now, not those of another tModLoader.
+        $path = ''
+        if ($m.Success) { $path = $m.Groups[1].Value.Replace('&quot;', '"').Replace('&lt;', '<').Replace('&amp;', '&') }
+        if ($path -eq $TmlTargets -and (Test-Path -LiteralPath $path)) {
+            $imported = [System.IO.File]::ReadAllText($path)
             if ($imported -match 'Target\s+Name\s*=\s*"BuildMod"') { $write = $false }
         }
     }
@@ -191,19 +170,16 @@ function Invoke-BuildTerrasmash {
     $generated = [System.IO.Path]::Combine($data, 'build', 'generated')
 
     $tmod = Join-Path $install.ModsDir 'MeleeTerraria.tmod'
-    if ((Test-Path -LiteralPath $tmod) -and $SkipIfCurrent -and -not $Rebuild) {
-        $newest = Get-NewestSourceTime $tree
-        if (Test-Path -LiteralPath $generated) {
-            $genNewest = Get-NewestSourceTime $generated
-            if ($genNewest -gt $newest) { $newest = $genNewest }
-        }
-        $built = [System.IO.File]::GetLastWriteTimeUtc($tmod)
-        if ($built -ge $newest) {
-            Write-Step "Already done: $tmod is newer than the code. Step skipped. Use -Rebuild to repeat."
-            Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria. This script does not modify enabled.json.'
-            return 0
-        }
+    $fingerprintFile = [System.IO.Path]::Combine($data, 'build', 'mod-fingerprint.txt')
+    $fingerprint = Get-ModFingerprint $tree $generated $install
+    if ($SkipIfCurrent -and -not $Rebuild -and (Test-ModUpToDate $tmod $fingerprint $fingerprintFile)) {
+        Write-Step "Already done: $tmod was packed from this same code. Step skipped. Use -Rebuild to repeat."
+        Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria. This script does not modify enabled.json.'
+        return 0
     }
+
+    # The record is deleted before the build and written after it: a build cut off after it wrote the .tmod must not leave a record that matches.
+    if ([System.IO.File]::Exists($fingerprintFile)) { [System.IO.File]::Delete($fingerprintFile) }
 
     if (Test-Path -LiteralPath $tmod) {
         $item = Get-Item -LiteralPath $tmod
@@ -214,8 +190,10 @@ function Invoke-BuildTerrasmash {
 
     $sdk = Get-DotNetSdk $install.DotNet
     if (-not $sdk) {
-        throw 'There is no .NET 8 SDK. The dotnet that ships with tModLoader is only the runtime. Without the SDK the mod is not packaged: the BuildMod target needs dotnet build and then -eac and -define. Install the .NET 8 SDK (the same net8.0 TargetFramework as tMLMod.targets) and run again.'
+        throw ((Get-DotNetSdkReport $install.DotNet) + ' Without the SDK the mod is not created. Install the .NET 8 SDK (x64) from Microsoft, https://dotnet.microsoft.com/download/dotnet/8.0 , and run again.')
     }
+    $sdkNote = Get-DotNetSdkNote $sdk
+    if ($sdkNote) { Write-Step $sdkNote }
 
     if (Test-Path -LiteralPath $dest) {
         Remove-Item -LiteralPath $dest -Recurse -Force
@@ -254,6 +232,7 @@ function Invoke-BuildTerrasmash {
     if (-not (Test-Path -LiteralPath $tmod)) {
         throw "The build finished but $tmod is missing. Check the tModLoader message above."
     }
+    Write-ModStamp $fingerprintFile $fingerprint $tmod
     Write-Step ''
     Write-Step "Done: $tmod"
     Write-Step 'Open tModLoader, go to Mods and enable Melee Terraria (the internal name is MeleeTerraria).'

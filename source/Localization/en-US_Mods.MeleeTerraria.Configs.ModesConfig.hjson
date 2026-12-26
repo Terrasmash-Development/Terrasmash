@@ -17,17 +17,17 @@ PercentKOThreshold: {
 
 StaminaHp: {
 	Label: Stamina HP
-	Tooltip: Starting HP in stamina mode. Melee uses 150; other values are an extension of the mod.
+	Tooltip: Starting HP in stamina mode. Melee uses 150; other values are an extension of the mod. A change applies from the next match start.
 }
 
 Stocks: {
 	Label: Arena stocks
-	Tooltip: Stocks of a match with the arena anchor (key G).
+	Tooltip: Stocks of a match with the arena anchor. A change applies from the next match start.
 }
 
 TimeLimitSeconds: {
 	Label: Arena time limit (seconds)
-	Tooltip: 0 = no timer. Stored in the arena match rules.
+	Tooltip: 0 = no timer. Stored in the arena match rules. A change applies from the next match start.
 }
 
 AnchorKeyFallback: {

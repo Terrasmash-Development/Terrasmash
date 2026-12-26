@@ -4,6 +4,8 @@ using Terraria;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
+using MeleeTerraria.Common.Engine;
+using MeleeTerraria.Common.Players;
 
 namespace MeleeTerraria.Common.Combat
 {
@@ -33,9 +35,13 @@ namespace MeleeTerraria.Common.Combat
 
 		public override bool ImmuneTo(PlayerDeathReason damageSource, int cooldownCounter, bool dodgeable)
 		{
+			// A held P1 (EngineDriver.HoldLocal) is out of the fight while the partners go on: no hit on his body, so no life spent.
+			if (EngineDriver.LocalHeld && Player.whoAmI == Main.myPlayer && Player.GetModPlayer<MeleePlayer>().HostOwnsMovement)
+				return true;
 			if (!HitBridge.Owns(Player))
 				return false;
-			if (HitBridgeSystem.TakePending(Player, out int damage, out int hitDirection, out float knockback))
+			if (HitBridgeSystem.TakePending(Player, out int damage, out int hitDirection, out float knockback)
+			    && !BossRush.BossRushSystem.LocalOut)   // a fighter out of the run takes nothing (its player may be standing in for a partner)
 				HitBridge.OnHurtAttempt(Player, damageSource, cooldownCounter, damage, hitDirection, knockback);
 			return true;
 		}

@@ -285,7 +285,7 @@ class P {
   static readonly string[] All = { "Ca", "Dk", "Fx", "Gw", "Kb", "Kp", "Lk", "Lg", "Mr", "Ms", "Mt", "Ns", "Pe", "Pk", "Pp", "Nn", "Pr", "Ss", "Ys", "Zd", "Sk", "Fc", "Cl", "Dr", "Fe", "Pc", "Gn" };
   /// <summary>Every colour suffix a Pl??Xx.dat costume file uses on the disc (the Nr body is converted above).</summary>
   static readonly string[] CostumeSuffixes = { "Re", "Bu", "Gr", "Ye", "Bk", "Wh", "Gy", "Or", "La", "Aq", "Pi" };
-  static string J(object o) => o switch {
+  internal static string J(object o) => o switch {
     null => "null", string s => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\"", bool b => b ? "true" : "false",
     double d => d.ToString("R", CultureInfo.InvariantCulture), float f => f.ToString("R", CultureInfo.InvariantCulture),
     int or long or uint => System.Convert.ToString(o, CultureInfo.InvariantCulture),
@@ -295,11 +295,13 @@ class P {
     if (a.Length > 0 && a[0] == "--kirby-copies") return KirbyCopies(a.Skip(1).ToArray());
     // agent:w1-effects: the effect banks (Effects.cs); the fighter path below is unchanged.
     if (a.Length > 0 && a[0] == "--effects") return FxConv.Run(a.Skip(1).ToArray());
+    // items, chain links, accessory and texture-animation images (Articles.cs, TexAnim.cs).
+    if (a.Length > 0 && a[0] == "--articles") return Articles.Run(a.Skip(1).ToArray());
     // g8-lifecycle R03: the respawn platform of the common fighter file (PlCo.dat) -> <out_dir>/Co/PlCo_rebirth.mtbm.
     if (a.Length > 0 && a[0] == "--common") return CommonConv(a.Skip(1).ToArray());
     // agent:melee-ui: --costumes-only writes only the Pl??Xx.mtbm colour files (never the Nr body nor the articles).
     bool costumesOnly = a.Length > 0 && a[0] == "--costumes-only"; if (costumesOnly) a = a.Skip(1).ToArray();
-    if (a.Length < 2) { Console.WriteLine("usage: MeleeModelConvert [--costumes-only] <files_dir> <out_dir> [Mr Lk ...]\n       MeleeModelConvert --effects <files_dir> <out_dir> [EfCoData EfMrData ...]\n       MeleeModelConvert --common <files_dir> <out_dir>\n       MeleeModelConvert --kirby-copies <files_dir> <out_dir>"); return 2; }
+    if (a.Length < 2) { Console.WriteLine("usage: MeleeModelConvert [--costumes-only] <files_dir> <out_dir> [Mr Lk ...]\n       MeleeModelConvert --effects <files_dir> <out_dir> [EfCoData EfMrData ...]\n       MeleeModelConvert --common <files_dir> <out_dir>\n       MeleeModelConvert --kirby-copies <files_dir> <out_dir>\n       MeleeModelConvert --articles <files_dir> <out_dir>"); return 2; }
     string files = a[0], outRoot = a[1]; var codes = a.Length > 2 ? a.Skip(2).ToArray() : All; int fails = 0;
     foreach (var c in codes) {
       string od = Path.Combine(outRoot, c); Directory.CreateDirectory(od); var rep = new Dictionary<string, object> { ["fighter"] = c };

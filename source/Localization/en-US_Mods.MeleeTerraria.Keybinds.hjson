@@ -2,3 +2,5 @@ MeleeAutoAim.DisplayName: Toggle projectile auto aim
 MeleeAimLeft.DisplayName: Select target to the left
 MeleeAimRight.DisplayName: Select target to the right
 BossRushNextRound.DisplayName: Boss Rush: next round
+DebugBlastZones.DisplayName: Debug: Blast zones off
+DebugSwordsman.DisplayName: Debug: Spawn Enchanted Sword

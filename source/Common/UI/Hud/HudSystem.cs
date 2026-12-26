@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.ModLoader;
+using Terraria.UI;
+using MeleeTerraria.Common.BossRush;
 using MeleeTerraria.Common.Engine;
 using MeleeTerraria.Common.Modes;
 using MeleeTerraria.Common.Multiplayer;
@@ -40,10 +42,14 @@ namespace MeleeTerraria.Common.UI.Hud
 
 		public static HudLayout Layout => _assets?.Layout ?? DefaultLayout;
 
-		internal static void ReleaseLocal()
+		/// <summary>P1's slot changed hands in a match that goes on. <paramref name="joined"/>: a fighter took it, and his creation must not
+		/// restart the others' panels. When P1 leaves (the Terrarian's start takes the stand-in out right after creating the partners),
+		/// a creation still waiting for its first step is the new match's: the panels and the timer start over.</summary>
+		internal static void ReleaseLocal(bool joined)
 		{
 			Remove(0);
-			_creationPending = false;
+			if (joined)
+				_creationPending = false; // hud-release-joined
 		}
 
 		internal static void ReleaseFighter()
@@ -65,12 +71,21 @@ namespace MeleeTerraria.Common.UI.Hud
 				return;
 			EngineDriver.AfterStep += OnAfterStep;
 			EngineDriver.FighterCreating += OnFighterCreating;
+			On_Main.DrawInvasionProgress += NoteInvasionBar;
+		}
+
+		private static void NoteInvasionBar(On_Main.orig_DrawInvasionProgress orig)
+		{
+			orig();
+			if (Main.invasionProgress != -1 && Main.invasionProgressAlpha > 0f)
+				BossBarClearance.NoteInvasion(Main.screenWidth, Main.screenHeight, Main.UIScaleMatrix.M22);
 		}
 
 		public override void Unload()
 		{
 			EngineDriver.AfterStep -= OnAfterStep;
 			EngineDriver.FighterCreating -= OnFighterCreating;
+			On_Main.DrawInvasionProgress -= NoteInvasionBar;
 			DisposeAssets(now: true);
 			Players.Clear();
 			Ordered.Clear();
@@ -141,7 +156,7 @@ namespace MeleeTerraria.Common.UI.Hud
 
 		/// <summary>A creation: decided after its first step (TickEngine), when MeleeModes.CarriedSlots says whether it only
 		/// re-created the life in progress (a resync, a fighter change, an arena recovery: the panels and the timer go on) or
-		/// started a fresh one (a new match, TERRASMASH!'s respawn, a DLL without the modes exports: everything starts over).</summary>
+		/// started a fresh one (a new match, Terrasmash's respawn, a DLL without the modes exports: everything starts over).</summary>
 		private static void OnFighterCreating(int kind) => _creationPending = true;
 
 		// ------------------------------------------------------------------------------------------- engine slot -> Melee port
@@ -186,7 +201,7 @@ namespace MeleeTerraria.Common.UI.Hud
 			}
 			for (int s = 0; s < HudPorts.Count; s++)
 				Recorded[s] = CpuDummies.PortOfSlot(s);
-			int[] map = HudPorts.PortOfSlot(cpu, kinds, Recorded);
+			int[] map = HudPorts.PortOfSlot(cpu, kinds, Recorded, plan != null && plan.Port0IsTerrarian);
 			bool changed = false;
 			for (int s = 0; s < HudPorts.Count; s++)
 			{
@@ -361,7 +376,7 @@ namespace MeleeTerraria.Common.UI.Hud
 			{
 				_creationPending = false;
 				if (MeleeModes.CarriedSlots <= 0)
-					_newMatch = true;   // a fresh life: a new match (or TERRASMASH!'s respawn); a carried one goes on as it was
+					_newMatch = true;   // a fresh life: a new match (or Terrasmash's respawn); a carried one goes on as it was
 			}
 			bool fresh = _newMatch;
 			_newMatch = false;
@@ -370,13 +385,14 @@ namespace MeleeTerraria.Common.UI.Hud
 				Players.Clear();
 				Array.Fill(LastState, -1);
 				var mc = ModContent.GetInstance<ModesConfig>();
-				int limit = MeleeModes.AppliedRules == MatchRules.Smash && !Results.ResultsSystem.SuddenDeathRunning ? Math.Clamp(mc?.TimeLimitSeconds ?? 0, 0, 5999) : 0;
+				int limit = MeleeModes.AppliedRules == MatchRules.Smash && !Results.ResultsSystem.SuddenDeathRunning ? Math.Clamp(MatchNumbers.TimeLimit(mc?.TimeLimitSeconds ?? 0), 0, 5999) : 0;
 				Clock.Start((uint)limit);
 				Clock.UpdateTimers();
 				ArmTimer(s);
 			}
 			else if (TimerRuns(s))
 				Clock.Tick();   // fn_8016CD98 runs from GO's end (hud_enabled); the engine does not run it
+			bool bossRushStamina = TerrasmashSystem.Mode == TerrasmashMode.BossRush && BossRushSystem.StaminaMode;
 			for (int slot = 0; slot < 4; slot++)
 			{
 				if (slot == 0 && s.LocalDetached) { Remove(0); continue; }
@@ -392,6 +408,15 @@ namespace MeleeTerraria.Common.UI.Hud
 				}
 				else
 					hasState = MeleeCore.ReadStateSlot(slot, out st) >= 0 && st.Exists != 0;
+				// A human's slot spec can outlast its body during a KO.
+				bool runLives = bossRushStamina && (slot == 0 || s.OtherSpec(slot)?.Human == true);
+				int stocks = runLives ? BossRushSystem.LivesOf(slot) : hasMatch ? sm.StocksLeft : 1; // hud-run-lives
+				if (runLives && !hasMatch) // hud-keep-ko-row
+				{
+					if (Players.TryGetValue(slot, out HudPlayer waiting))
+						waiting.Stocks.Update(stocks);
+					continue;
+				}
 				if (!hasMatch && !hasState)
 				{
 					Remove(slot);
@@ -402,7 +427,7 @@ namespace MeleeTerraria.Common.UI.Hud
 				{
 					Value = hasMatch ? (stamina ? sm.HpLeft : sm.DamageInt) : (int)st.Percent,
 					Stamina = stamina,
-					Stocks = hasMatch ? sm.StocksLeft : 1,
+					Stocks = stocks,
 					State = hasMatch ? sm.PlayerState : HudSlotDriver.StateAlive,
 					StaminaDead = hasMatch && sm.StaminaDead != 0,
 				};
@@ -521,6 +546,9 @@ namespace MeleeTerraria.Common.UI.Hud
 			return new HudView(r.X, r.Y, r.Width, r.Height);
 		}
 
+		/// <summary>Runs before any interface layer draws: only a boss bar drawn in THIS frame raises the panels.</summary>
+		public override void ModifyInterfaceLayers(List<GameInterfaceLayer> layers) => BossBarClearance.Reset();
+
 		/// <summary>From MeleeHUD.Draw, inside the interface layer's SpriteBatch (UI or None scale type: both are handled).</summary>
 		public static void Draw(SpriteBatch sb)
 		{
@@ -553,7 +581,11 @@ namespace MeleeTerraria.Common.UI.Hud
 			Ordered.Sort(ByPort);   // the game makes and draws the panels in player (port) order
 			var placement = HudConfig.Get?.PanelPlacement == HudConfig.HudPanelPlacement.ByPlayerCount
 				? HudPainter.Placement.ByPlayerCount : HudPainter.Placement.Versus;
-			HudPainter.Draw(_canvas, assets.Layout, View(bw, bh), Ordered, Clock, placement);
+			HudView view = View(bw, bh);
+			float lift = HudPainter.PanelLift(assets.Layout, view, Ordered, placement, BossBarClearance.Take());   // above a boss life bar
+			var (barLeft, barTop) = BossBarClearance.TakeInvasion();
+			lift = Math.Max(lift, HudPainter.CornerLift(assets.Layout, view, Ordered, placement, barLeft, barTop)); // oo6-lift
+			HudPainter.Draw(_canvas, assets.Layout, view, Ordered, Clock, placement, lift);
 		}
 	}
 }

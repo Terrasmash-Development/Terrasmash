@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn></PropertyGroup>
 <ItemGroup>
-<Compile Include="CpuAiTests.cs"/>
+<Compile Include="../../Common/Configs/DiscData.cs"/><Compile Include="../../Common/Configs/StageDiscArchive.cs"/><Compile Include="DiscDataTestHost.cs"/><Compile Include="CpuAiTests.cs"/>
 <Compile Include="../../Common/Engine/CpuAiGate.cs"/>
 <Compile Include="../../Common/Terrasmash/TerrasmashModes.cs"/>
 <Compile Include="../../Common/Terrasmash/TerrasmashMatchPlan.cs"/>
+<Compile Include="../../Common/UI/Css/TerrarianPick.cs"/>
 <Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs"/>
 <Compile Include="../../Common/Physics/MeleeUnits.cs"/>
 <Compile Include="../../Common/Multiplayer/IMeleeMatchSetup.cs"/>
@@ -14,6 +15,7 @@
 <Compile Include="../../Common/Input/GamepadSample.cs"/>
 <Compile Include="../../Common/Input/GamepadMapping.cs"/>
 <Compile Include="../../Common/Input/MenuButtonHints.cs"/>
+<Compile Include="../../Common/UI/Prompts/PromptText.cs" />
 <Compile Include="../../Common/UI/Css/FightMusic.cs"/>
 <Compile Include="../../Common/BossRush/BossRushRules.cs"/>
 <Compile Include="../../Common/BossRush/BossRushRoster.cs"/>

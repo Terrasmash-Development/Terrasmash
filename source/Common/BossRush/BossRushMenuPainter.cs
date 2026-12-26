@@ -88,9 +88,10 @@ namespace MeleeTerraria.Common.BossRush
 					CssColor hint = lit ? EdgeSelected : NameOn;
 					float hs = size * 0.6f, room = w * 0.27f;
 					string left = $"{m.TabKey(-1)} < {m.TabTitle(-1)}", right = $"{m.TabTitle(1)} > {m.TabKey(1)}";
-					float ls = c.TextWidth(left, hs) > room ? hs * room / c.TextWidth(left, hs) : hs, rs = c.TextWidth(right, hs) > room ? hs * room / c.TextWidth(right, hs) : hs;
-					c.Text(left, x + w * 0.015f, y + (h - ls) * 0.5f, ls, hint, 0f, true);
-					c.Text(right, x + w * 0.985f, y + (h - rs) * 0.5f, rs, hint, 1f, true);
+					float lw = CssPrompt.Width(c, left, hs), rw = CssPrompt.Width(c, right, hs);   // button-icons: LB / RB (Q / E) show their pictures
+					float ls = lw > room ? hs * room / lw : hs, rs = rw > room ? hs * room / rw : hs;
+					CssPrompt.Text(c, left, x + w * 0.015f, y + (h - ls) * 0.5f, ls, hint, 0f, true);
+					CssPrompt.Text(c, right, x + w * 0.985f, y + (h - rs) * 0.5f, rs, hint, 1f, true);
 					c.Text($"{m.SectionIndex + 1} / {m.Sections.Count}", x + w * 0.5f, y + h * 0.04f, size * 0.42f, NameOff, 0.5f, true);
 				}
 			}

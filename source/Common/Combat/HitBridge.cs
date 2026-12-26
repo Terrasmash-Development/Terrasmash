@@ -37,11 +37,19 @@ namespace MeleeTerraria.Common.Combat
 	/// dummy's Melee body and offers them here with VictimSlot = its slot. Every victim has its own arbiter (HitVictimSet);
 	/// direction A also reads the hit capsules of slots 1..3.
 	///
-	/// R29 (InteractionPolicy, wired by InteractionPolicyHost): a CPU fighter and a Terraria enemy never interact. Direction A
-	/// reads only human slots' capsules and items no CPU ever owned; direction B offers a CPU fighter the environment only.
+	/// R29 (InteractionPolicy, wired by InteractionPolicyHost): a CPU fighter and a Terraria enemy never interact, unless this
+	/// Terrasmash session captured TerrasmashCpuEnemies (ExperimentalConfig, "3. Experimental"). That capture opens strike, item, contact, projectile and status both
+	/// ways. Grabs, detection capsules and defense stay on the human rule, and so do targeting, healing and loot.
 	/// </summary>
-	public static class HitBridge
+	public static partial class HitBridge
 	{
+		static HitBridge()
+		{
+			// Strike confirms for an authorized CPU. A closed session makes this false, so the contact mask stays the human one.
+			// Detection, grabs and defense do not read it (they keep the human rule).
+			InstallStrikeConfirm();
+		}
+
 		/// <summary>Melee units -> pixels (MeleeUnits.ToPixels), the same factor the drawing and the collision use.</summary>
 		private const float Px = MeleeUnits.ToPixels;
 
@@ -63,6 +71,7 @@ namespace MeleeTerraria.Common.Combat
 		private sealed class ActHits
 		{
 			public readonly HashSet<int> Npcs = new();
+			public uint PlayerLife;
 			public uint LastSeenStep;
 		}
 
@@ -75,11 +84,11 @@ namespace MeleeTerraria.Common.Combat
 
 		// Direction B: one hit per Terraria tick (the arbiter), and one per enemy swing, per projectile instance, per spike window
 		// (the arbiter's spent memory, which only a hit that landed fills). One arbiter per victim slot (agent:bridge-dummies).
-		private static readonly HitVictimSet _victims = new(Main.maxNPCs + 1) { CounteredOf = DeflectBridge.CounteredOf };   // d2d-reflect: Fate.Countered
+		private static readonly HitVictimSet _victims = new(Main.maxNPCs + 1) { CounteredOf = CounteredOfVictim };   // d2d-reflect: Fate.Countered
 		private static readonly HitTickBrain.ApplyHitFn _apply = HitEffectSources.Apply;
 		private static readonly HitVictimSet.StatsFn _readStats = ReadStatsFor;
-		private static readonly HitTickBrain.FlushResult[] _results = new HitTickBrain.FlushResult[HitVictimSet.Slots];
-		private static readonly HitTickBrain.Fate[] _fates = new HitTickBrain.Fate[HitVictimSet.Slots];
+		private static readonly HitTickBrain.FlushResult[] _results = new HitTickBrain.FlushResult[HitVictimSet.Victims];
+		private static readonly HitTickBrain.Fate[] _fates = new HitTickBrain.Fate[HitVictimSet.Victims];
 		private static readonly Predicate<(int WhoAmI, uint Serial, int Penetrate)> _projectileGone = ProjectileGone;
 		private static uint _seq;
 		private static EngineSession _protectionSession;
@@ -96,7 +105,7 @@ namespace MeleeTerraria.Common.Combat
 		private static uint _shieldLogFrame;
 		/// <summary>The local fighter's arbiter (slot 0): offered / queued / superseded / fates, for the log line and the bench.</summary>
 		public static HitTickBrain Brain => _victims.Brains[0];
-		/// <summary>Every victim's arbiter (slot 0 = the local fighter, 1..3 = CPU dummies).</summary>
+		/// <summary>Every victim's arbiter (0 = the local fighter, 1..3 = CPU dummies, 4..7 = the slots' Nanas).</summary>
 		public static HitVictimSet Victims => _victims;
 		private static MtbHitStats _lastStats;
 		private static uint _lastStatsLogStep;
@@ -155,6 +164,7 @@ namespace MeleeTerraria.Common.Combat
 			InteractionPolicyHost.Reset();
 			NpcSwallow.Reset();   // d2c-swallow: before NpcGrab's (they borrow its phantom)
 			NpcBury.Reset();
+			TerrarianGrab.Cancel();
 			NpcGrab.Reset();
 			DeflectBridge.Reset();   // d2d-reflect: the bubbles and the engine's counter flag
 			Strikes = Queued = Refused = ShieldBlocked = 0;
@@ -162,9 +172,17 @@ namespace MeleeTerraria.Common.Combat
 			_itemDirThreshold = -1f;
 		}
 
-		/// <summary>The counters of victim <paramref name="slot"/> (MTB v2.22), or the engine's global ones for a slot &lt; 0.</summary>
-		private static int ReadStatsFor(int slot, out MtbHitStats st)
-			=> slot < 0 ? HitBridgeNative.ReadStats(out st) : HitBridgeVictimNative.ReadStatsSlot(slot, out st);
+		/// <summary>The counters of victim index <paramref name="victim"/> (MTB v2.22; a partner's: v2.50 r4), or the engine's global ones below 0.</summary>
+		private static int ReadStatsFor(int victim, out MtbHitStats st)
+			=> victim < 0 ? HitBridgeNative.ReadStats(out st)
+				: HitVictimSet.IsPartner(victim) ? HitBridgeVictimNative.ReadPartnerStats(HitVictimSet.SlotOf(victim), out st)
+				: HitBridgeVictimNative.ReadStatsSlot(victim, out st);
+
+		/// <summary>The engine counts the counters of the main fighters only, and Nana has none of her own.</summary>
+		private static uint CounteredOfVictim(int victim) => HitVictimSet.IsPartner(victim) ? 0u : DeflectBridge.CounteredOf(victim);
+
+		private static string NameOf(int victim)
+			=> HitVictimSet.IsPartner(victim) ? $"slot {HitVictimSet.SlotOf(victim)}'s Nana" : $"slot {victim}";
 
 		/// <summary>True when the DLL gives each victim's counters (all victims can have a hit in the same step).</summary>
 		private static bool PerSlot => HitBridgeVictimNative.HasSlotStats;
@@ -174,29 +192,64 @@ namespace MeleeTerraria.Common.Combat
 		/// answer to every Terraria source with ONE timer, NpcHitInvulnerabilityFrames; a CPU dummy keeps the original rule (R29: nothing
 		/// new for a CPU fighter from Terraria's side).
 		/// </summary>
-		private static void ConfigureBrain(int slot, EngineSession s, HitBridgeConfig cfg)
+		private static void ConfigureBrain(int victim, EngineSession s, HitBridgeConfig cfg)
 		{
-			HitTickBrain b = _victims.Brains[slot];
+			int slot = HitVictimSet.SlotOf(victim);
+			HitTickBrain b = _victims.Brains[victim];
 			b.NpcHitInvulnerabilityFrames = cfg.NpcHitInvulnerabilityFrames;
-			b.ProtectsAllSources = cfg.AnyTerrariaDamageGrantsInvulnerability && IsHumanVictim(slot, s);
+			b.ProtectsAllSources = cfg.AnyTerrariaDamageGrantsInvulnerability && PveVictim(slot, s);
 		}
 
 		private static bool IsHumanVictim(int slot, EngineSession s) => slot == 0 || (s != null && s.IsHuman(slot));
+
+		/// <summary>Humans, and an authorized CPU, share the human recovery window and shield read. Cheats stay on <see cref="IsHumanVictim"/>.</summary>
+		private static bool PveVictim(int slot, EngineSession s)
+			=> IsHumanVictim(slot, s) || InteractionPolicyHost.Permissions(s, slot).AllowsIncoming(InteractionPolicy.Operation.Contact);
+
+		/// <summary>
+		/// pause-menu task (General - Cheats &gt; Immune To Everything): a human victim (the local fighter, a local human P2-P4) takes
+		/// nothing from Terraria. CPU fighters never get it (R29). Hits between Melee fighters are the engine's and are not touched.
+		/// Works only in Terrasmash (user rule 2026-10-22): Melee's original modes ignore the option. This is the one gate: the hit
+		/// bridge and the lava both ask here.
+		/// </summary>
+		internal static bool CheatImmune(int slot) => Configs.CheatsConfig.Immune
+			&& global::MeleeTerraria.Common.Terrasmash.TerrasmashModes.TerrasmashOnlyAllowed(global::MeleeTerraria.Common.Terrasmash.TerrasmashSystem.Mode)
+			&& IsHumanVictim(slot, EngineDriver.Session);
 
 		/// <summary>
 		/// R19: is this victim's shield bubble up right now (after the last engine step; the same flag the engine tests when it drains the
 		/// next one)? Only for the local fighter and the local humans: a CPU fighter is never read (R29), so it keeps the engine's rule.
 		/// </summary>
-		internal static bool ShieldRaised(int slot)
+		internal static bool ShieldRaised(int slot) => Raised(slot, false);
+
+		/// <summary>True while no attack of the Terrarian can reach this slot's fighter, now and <paramref name="ahead"/> frames later: after a
+		/// hit on his body or on his shield.</summary>
+		internal static bool Recovering(EngineSession s, int slot, uint ahead)
+		{
+			uint frame = s.State.Frame + ahead;
+			HitTickBrain b = _victims.Brains[slot];
+			return b.IsNpcProtected(frame) || b.IsShieldWindow(frame);
+		}
+		private static bool Raised(int slot, bool duel)
 		{
 			EngineSession s = EngineDriver.Session;
-			if (s == null || !IsHumanVictim(slot, s))
+			if (s == null || (!duel && !PveVictim(slot, s)))
 				return false;
 			if (slot == 0)
 				return s.HasFighter && !s.LocalDetached
 				       && ShieldRule.IsRaised(s.State.Exists != 0, s.State.FighterKind, s.State.ActionState, s.State.ShieldHealth);
 			MtbFighterState st = s.OtherStates[slot];
 			return ShieldRule.IsRaised(st.Exists != 0, st.FighterKind, st.ActionState, st.ShieldHealth);
+		}
+
+		/// <summary>nana-hits: the same for one victim index; a partner's shield is her own, never Popo's.</summary>
+		private static bool ShieldRaisedOn(int victim, bool duel)
+		{
+			int slot = HitVictimSet.SlotOf(victim);
+			if (!HitVictimSet.IsPartner(victim))
+				return Raised(slot, duel);
+			return (duel || PveVictim(slot, EngineDriver.Session)) && NativeNana.ReadStateSub(slot, NativeNana.SubPartner, out MtbFighterState st) == 0
+			       && ShieldRule.IsRaised(st.Exists != 0, st.FighterKind, st.ActionState, st.ShieldHealth);
 		}
 
 		// ================================================================ direction A
@@ -211,6 +264,7 @@ namespace MeleeTerraria.Common.Combat
 				HitBridgeLava.Disown();   // and the engine keeps no lava from the last owned step
 				NpcSwallow.Disown();   // d2c-swallow: a swallowed / egged / buried enemy comes out where it is
 				NpcBury.Disown();
+				TerrarianGrab.Cancel();
 				NpcGrab.Disown();   // R16: a held enemy is let go, the phantom parked, no bodies
 				DeflectBridge.Disown();   // d2d-reflect: nothing is reflected or absorbed for a player the bridge lost
 				return;
@@ -224,10 +278,10 @@ namespace MeleeTerraria.Common.Combat
 			}
 			_stepFrame = s.State.Frame;
 			var cfg = HitBridgeConfig.Instance;
-			for (int v = 0; v < HitVictimSet.Slots; v++) ConfigureBrain(v, s, cfg);
+			for (int v = 0; v < HitVictimSet.Victims; v++) ConfigureBrain(v, s, cfg);
 			bool contactSeam = ContactFeedback.Active(cfg.EnableContactFeedback, Log);
 			if (contactSeam)
-				ContactFeedback.SyncSlots(s, Log);   // D2a: the human slots the engine may run on-hit logic for (R29)
+				ContactFeedback.SyncSlots(s, Log);   // D2a: human slots, plus an authorized CPU when this session captured combat (R29)
 			DeflectBridge.AfterEngineStep(s, cfg, Log, slotsSynced: contactSeam);   // d2d-reflect (MTB v2.47): the human fighters' bubbles, the counter flag
 			ResolveInFlight(cfg);
 			NpcDamageProfile.Snapshot();
@@ -236,6 +290,7 @@ namespace MeleeTerraria.Common.Combat
 			NpcSwallow.AfterEngineStep(p, s, cfg, Log);   // R15 / U05 / U08 (task d2c-swallow): the swallowed enemies follow the phantom
 			NpcBury.AfterEngineStep(s, cfg, Log);         // U12 (task d2c-swallow): the buried enemy follows the phantom
 
+			TerrarianGrab.Step(p, s);
 			int n = s.LocalDetached ? 0 : HitBridgeNative.ReadHitboxes(0, _hb);
 			if (n < 0)
 				LogOnce($"mtb_read_hitboxes: {HitBridgeNative.Describe(n)}");
@@ -243,15 +298,21 @@ namespace MeleeTerraria.Common.Combat
 				TryStrike(p, s, in _hb[i], cfg);
 
 			// agent:bridge-dummies: the hit capsules of slots 1..3 strike enemies by the same rule (one victim list per owner slot,
-			// group and activation). R29 (InteractionPolicy): only a human fighter's; a CPU dummy's or the lab rival's capsules are
-			// not even read, so no damage, launch, status, item reaction or log line ever comes from them.
+			// group and activation). R29: a human fighter's, and a CPU's when this session captured combat. A closed session does
+			// not read a CPU dummy or the lab rival, so nothing of theirs is struck, launched or logged.
 			for (int slot = 1; slot < MeleeCore.MaxSlots; slot++)
 			{
-				if (!s.HasOther(slot) || !InteractionPolicyHost.MeetsNpcs(s, slot, InteractionPolicy.Operation.Strike))
+				if (!s.HasOther(slot)) continue;
+				bool npcs = InteractionPolicyHost.MeetsNpcs(s, slot, InteractionPolicy.Operation.Strike);
+				bool duel = TerrarianDuel.Allows(p, s, slot);
+				if (!npcs && !duel)
 					continue;
 				n = HitBridgeNative.ReadHitboxes(slot, _hb);
 				for (int i = 0; i < n && i < _hb.Length; i++)
-					TryStrike(p, s, in _hb[i], cfg);
+				{
+					if (duel) TryStrikePlayer(p, s, in _hb[i]);
+					if (npcs && !TerrarianGrab.Owns(slot)) TryStrike(p, s, in _hb[i], cfg);
+				}
 			}
 
 			n = HitBridgeNative.ReadItemHitboxes(HitBridgeNative.AllItems, _hb);
@@ -262,6 +323,8 @@ namespace MeleeTerraria.Common.Combat
 			{
 				// N7: every item that hits fighters, owned by any slot or by none (ownerless: slot -1, keyed by its uid);
 				// R29: never one a CPU (or the lab rival) owned at any time, nor an untraced one while such a fighter is in the match
+				if (HitBridgeLogic.ItemMayStrike(in _hb[i]) && TerrarianDuel.Allows(p, s, _hb[i].OwnerSlot))
+					TryStrikePlayer(p, s, in _hb[i]);
 				if (HitBridgeLogic.ItemMayStrike(in _hb[i]) && InteractionPolicyHost.ItemMayStrike(s, in _hb[i]))
 					TryStrike(p, s, in _hb[i], cfg);
 			}
@@ -280,8 +343,11 @@ namespace MeleeTerraria.Common.Combat
 
 		private static void TryStrike(Player p, EngineSession s, in MtbHitbox h, HitBridgeConfig cfg)
 		{
-			// R29: body and item capsules owned by a CPU never interact with NPCs.
-			if (!NpcStunHits.MayAffectNpc(h.OwnerSlot, s.IsHuman(h.OwnerSlot))) return;
+			// R29: body and item capsules owned by a CPU never interact with NPCs, unless this Terrasmash session captured the option.
+			// Grabs and detection stay on the old human rule (legacy): a CPU's catch capsule does not open a grab.
+			// Deal, grab, detection and the PvE curve are DecideStrike's; a confusion catch still falls through to damage below.
+			CapsuleGate gate = DecideStrike(s, in h);
+			if (!gate.Deal) return;
 			bool known = TryOwnerMotion(s, h.OwnerSlot, out int fighter, out int motion);
 			bool confusion = known && NpcStunHits.IsConfusion(h.OwnerKind, fighter, motion, h.Element);
 			bool statusOnly = confusion || NpcStunHits.IsSleep(h.Element);
@@ -293,16 +359,18 @@ namespace MeleeTerraria.Common.Combat
 			if (h.OwnerKind == HitBridgeNative.OwnerFighter && (h.Flags & HitBridgeNative.HbCatch) != 0 && !confusion
 			    && ((h.Flags & HitBridgeNative.HbSub) == 0 || GrabSeamNative.PoolAvailable))
 			{
-				NpcGrab.TryCatch(p, s, in h, cfg, Hittable, Log);
+				if (gate.Grab)
+					NpcGrab.TryCatch(p, s, in h, cfg, Hittable, Log);
 				return;
 			}
 			// Bench finding BRIDGE_MISS 3 (task d2e-native, MTB v2.45): a DETECTION capsule (Inert, damage 0: Captain Falcon's and
 			// Ganondorf's side-B start, Peach's bomber) touching an eligible enemy is reported to the engine (mtb_notify_contact with
 			// MTB_CONTACT_DETECT); the engine takes the branch it takes for a fighter victim (the uppercut 349 -> 350, the explosion
-			// 360 -> 359) and the follow-up damage reaches the enemy through this bridge as usual. Humans only (R29).
+			// 360 -> 359) and the follow-up damage reaches the enemy through this bridge as usual. Detection stays human (R29).
 			if (h.OwnerKind == HitBridgeNative.OwnerFighter && (h.Flags & HitBridgeNative.HbInert) != 0 && (h.Flags & (HitBridgeNative.HbSub | HitBridgeNative.HbThrown)) == 0)
 			{
-				TryDetect(p, s, in h, cfg);
+				if (gate.Detect)
+					TryDetect(p, s, in h, cfg);
 				return;
 			}
 			// Bench finding BRIDGE_MISS 1: hit_grabbed_victim_only capsules (HbGrabOnly) hit anyone while the fighter holds nobody
@@ -353,10 +421,10 @@ namespace MeleeTerraria.Common.Combat
 					hits.Npcs.Add(NpcDamageProfile.VictimKey(npc));
 					continue;
 				}
-				int damage = NpcDamageProfile.NormalizedDamage(npc, h.Damage, cfg, HumanBalance.Applies(s, h.OwnerSlot));
+				int damage = NpcDamageProfile.NormalizedDamage(npc, h.Damage, cfg, gate.Pve);
 				if (damage < 1) continue;
 				int victimKey = NpcDamageProfile.VictimKey(npc);
-				Strike(p, s, npc, in h, b, cfg, damage, suppressLaunch, itemKind);
+				Strike(p, s, npc, in h, b, cfg, damage, suppressLaunch, itemKind, gate.Pve);
 				hits.Npcs.Add(victimKey);   // Shared-health worms consume one hit for the whole enemy, even if the root died.
 			}
 		}
@@ -427,10 +495,10 @@ namespace MeleeTerraria.Common.Combat
 		/// <summary>Enemies, bosses and trap targets; never friendly, town or untouchable NPCs (design section 3.6), never a held enemy (R16).</summary>
 		internal static bool Hittable(Player p, NPC npc)
 		{
-			if (npc.friendly || npc.dontTakeDamage || npc.immortal || npc.townNPC)
-				return false;
 			int t = npc.type;
-			if (NpcDamageProfile.TypeFlag(NPCID.Sets.ActsLikeTownNPC, t) || NpcDamageProfile.TypeFlag(NPCID.Sets.IsTownPet, t) || NpcDamageProfile.TypeFlag(NPCID.Sets.IsTownSlime, t) || NpcDamageProfile.TypeFlag(NPCID.Sets.IsTownChild, t))
+			if (Excluded(npc.friendly, npc.dontTakeDamage, npc.immortal, npc.townNPC,
+				NpcDamageProfile.TypeFlag(NPCID.Sets.ActsLikeTownNPC, t), NpcDamageProfile.TypeFlag(NPCID.Sets.IsTownPet, t),
+				NpcDamageProfile.TypeFlag(NPCID.Sets.IsTownSlime, t), NpcDamageProfile.TypeFlag(NPCID.Sets.IsTownChild, t)))
 				return false;
 			if (NpcGrab.IsHeld(npc.whoAmI))
 				return false;   // the engine hits the phantom instead; NpcGrab mirrors that damage (no double hit)
@@ -438,7 +506,7 @@ namespace MeleeTerraria.Common.Combat
 			return mp.Grab.Target != npc.whoAmI;
 		}
 
-		private static void Strike(Player p, EngineSession s, NPC npc, in MtbHitbox h, Vector2 hitPos, HitBridgeConfig cfg, int damage, bool suppressLaunch, int itemKind)
+		private static void Strike(Player p, EngineSession s, NPC npc, in MtbHitbox h, Vector2 hitPos, HitBridgeConfig cfg, int damage, bool suppressLaunch, int itemKind, bool pve)
 		{
 			// U06: Melee launches away from the ATTACKER'S BODY (or along a fast item), not away from the capsule, which in a
 			// dash attack has often passed the enemy's centre by the time the host sees the contact (NpcLaunchDirection).
@@ -463,16 +531,18 @@ namespace MeleeTerraria.Common.Combat
 			// seam serves the MAIN fighter only, like the grab seam (integration with v2.45: never a sub-fighter's HbSub capsule).
 			bool buried = NpcBury.IsBuried(npc.whoAmI) && !NpcBury.HitWhileBuried(npc, h.NpcKb, cfg, Log);
 			if (!buried && !suppressLaunch && npc.life > 0
+			    && (h.OwnerSlot == 0 || s.IsHuman(h.OwnerSlot))
 			    && SwallowPolicy.BuryTrigger(h.Element, npc.velocity.Y == 0f, h.OwnerKind == HitBridgeNative.OwnerFighter && (h.Flags & HitBridgeNative.HbSub) == 0)
 			    && TryOwnerMotion(s, h.OwnerSlot, out _, out int buryMotion) && NpcBury.TryBegin(s, npc, in h, buryMotion, angle, dir, cfg, Log))
 				buried = true;
 			if (!suppressLaunch && !buried)
 				NpcMeleeLaunch.Apply(npc, h.Damage, angle, h.BaseKb, h.KbGrowth, h.SetKb, dir);
-			NpcHitEffects.Apply(npc, h.Element, itemKind, human: HumanBalance.Applies(s, h.OwnerSlot));   // a boss's burn converts like this hit
+			NpcHitEffects.Apply(npc, h.Element, itemKind, human: pve);   // a boss's burn converts like this hit (same curve as the damage above)
 			Strikes++;
 			ItemsNpcNote.AfterStrike(in h, npc, hitPos);   // agent:peach-items: the item's own reaction (MTB v2.20)
 			// D2a (task d2-contact-u06): the engine learns that this capsule connected and runs the attacker's own on-hit logic
-			// (hitlag, Link's down-air bounce) inside its next step. Humans only (R29); items are not reported yet.
+			// (hitlag, Link's down-air bounce) inside its next step. Humans, and an authorized CPU (strike confirm only).
+			// Items are not reported yet. Detection stays on the human mask inside TryDetect.
 			int? seam = ContactFeedback.Active(cfg.EnableContactFeedback, Log)
 				? ContactFeedback.Report(s, in h, s.State.Frame, TryOwnerMotion(s, h.OwnerSlot, out _, out int ownerAction) ? ownerAction : null,
 				                         ContactSeamNative.VictimNpc, npc.whoAmI, ElementalNpcIdentity.GetSerial(npc))
@@ -711,7 +781,7 @@ namespace MeleeTerraria.Common.Combat
 			uint frame = s.State.Frame;   // the next step's index (mtb.h: apply_frame)
 			int window = Math.Max(1, cfg.SpikeWindowFrames);
 			src.TryGetCausingEntity(out Entity ent);
-			float percent = cfg.Percent(damage, balanceEnemyHit: HumanBalance.Applies(s, victimSlot) && (ent is NPC || ent is Projectile));
+			float percent = cfg.Percent(damage, balanceEnemyHit: HumanBalance.Pve(s, victimSlot, InteractionPolicyHost.CpuBalance(s, victimSlot)) && (ent is NPC || ent is Projectile));
 			int angle = cfg.IncomingAngle, growth = cfg.IncomingKnockbackGrowth, baseKb = cfg.IncomingBaseKnockback;
 			uint element = 0;
 			if (ent is NPC npc)
@@ -785,7 +855,7 @@ namespace MeleeTerraria.Common.Combat
 			};
 			if (ent is NPC incomingNpc)
 			{
-				bool human = HumanBalance.Applies(s, victimSlot);
+				bool human = HumanBalance.Pve(s, victimSlot, InteractionPolicyHost.CpuBalance(s, victimSlot));
 				bool shot = DeflectPolicy.ContactShot(DeflectFacts.IsProjectileNpc(incomingNpc), incomingNpc.type);
 				HitBridgeLogic.ApplyReaction(ref request, shot
 					? IncomingHitReactions.ForContactShot(incomingNpc.width, incomingNpc.height, incomingNpc.scale, cfg, human)
@@ -793,7 +863,7 @@ namespace MeleeTerraria.Common.Combat
 			}
 			else if (ent is Projectile incomingProjectile)
 			{
-				HitBridgeLogic.ApplyReaction(ref request, IncomingHitReactions.ForProjectile(incomingProjectile, damage, cfg, human: HumanBalance.Applies(s, victimSlot)));
+				HitBridgeLogic.ApplyReaction(ref request, IncomingHitReactions.ForProjectile(incomingProjectile, damage, cfg, human: HumanBalance.Pve(s, victimSlot, InteractionPolicyHost.CpuBalance(s, victimSlot))));
 				DeerclopsIceLaunch.Stamp(incomingProjectile.type, ref request);
 			}
 			bool offered = OfferTo(victimSlot, id, request, knockback, damage, window, cfg);
@@ -808,14 +878,21 @@ namespace MeleeTerraria.Common.Combat
 		}
 
 		/// <summary>
-		/// Offers one Terraria hit to victim <paramref name="slot"/>'s arbiter (0 = the local fighter, 1..3 = a CPU dummy): skipped
+		/// Offers one Terraria hit to one victim's arbiter (0 = the local fighter, 1..3 = a CPU dummy): skipped
 		/// when its source is spent for that victim, else built (VictimSlot = slot, a new sequence number) and offered. True when
 		/// it was offered. HitBridgeDummies calls it for the dummies with the same rules as <see cref="OnHurtAttempt"/>.
+		/// nana-hits: <paramref name="victim"/> is a <see cref="HitVictimSet"/> index; a slot's Nana (4..7) has her own arbiter and shield, and
+		/// the role, the cheat and the permissions of her slot.
 		/// </summary>
-		public static bool OfferTo(int slot, HitSourceId id, HitBridgeLogic.HitRequest req, float knockback, int damage, int window,
+		public static bool OfferTo(int victim, HitSourceId id, HitBridgeLogic.HitRequest req, float knockback, int damage, int window,
 		                           HitBridgeConfig cfg)
 		{
-			if ((uint)slot >= (uint)HitVictimSet.Slots)
+			if ((uint)victim >= (uint)HitVictimSet.Victims)
+				return false;
+			int slot = HitVictimSet.SlotOf(victim);
+			// pause-menu (Cheats > Immune To Everything): not offered, so not spent and no recovery window either; the source stays
+			// harmless for as long as the cheat is on.
+			if (CheatImmune(slot))
 				return false;
 			// R19: while the victim's shield is up NOTHING from Terraria reaches it, whatever the source (enemy, projectile vanilla or
 			// modded, trap, tile, lava fallback): the native shield only stops what Melee's own rule says (a hazard is never shielded,
@@ -825,26 +902,28 @@ namespace MeleeTerraria.Common.Combat
 			// engine records it on the raised Guard shield (Melee's shield damage and shieldstun, once) or drops it, never damage; then
 			// the brain's 1 s shield window offers nothing more (HitTickBrain.ShieldWindowFrames: one registered attack however many
 			// enemies). Tiles and lava, and any hit with a DLL before v2.49, stay blocked here as before.
-			bool shieldUp = cfg.ShieldBlocksTerrariaDamage && ShieldRaised(slot);
+			bool duel = id.Kind == HitBridgeLogic.KindTerrarian;
+			bool shieldUp = (duel || cfg.ShieldBlocksTerrariaDamage) && ShieldRaisedOn(victim, duel);
 			if (shieldUp && !(HitBridgeNative.ShieldOnlyAvailable && HitBridgeLogic.ShieldTakesHit(id.Kind)))
 			{
 				ShieldBlocked++;
 				if (cfg.LogHits && unchecked(req.ApplyFrame - _shieldLogFrame) >= 60u)   // one line per second at most
 				{
 					_shieldLogFrame = req.ApplyFrame;
-					Log($"[hit bridge] B: shield up, {id} not offered{(slot == 0 ? "" : $" to slot {slot}")} ({ShieldBlocked} blocked so far)");
+					Log($"[hit bridge] B: shield up, {id} not offered{(victim == 0 ? "" : $" to {NameOf(victim)}")} ({ShieldBlocked} blocked so far)");
 				}
 				return false;
 			}
-			HitTickBrain brain = _victims.Brains[slot];
-			ConfigureBrain(slot, EngineDriver.Session, cfg);
+			HitTickBrain brain = _victims.Brains[victim];
+			ConfigureBrain(victim, EngineDriver.Session, cfg);
 			if (brain.IsSpent(id, req.ApplyFrame, window))
 				return false;   // this swing / projectile / spike window already hit this victim
 			// R29/D12 (InteractionPolicy), before anything is offered, spent, queued or sampled: a CPU fighter takes the
 			// environment only (an enemy's contact, its or a Terrarian's projectile and an untraced one never reach it).
-			if (!InteractionPolicyHost.MayOffer(slot, in id))
+			if (duel ? !TerrarianDuel.Allows(Main.LocalPlayer, EngineDriver.Session, slot) : !InteractionPolicyHost.MayOffer(slot, in id))
 				return false;
 			req.VictimSlot = slot;
+			req.VictimSub = HitVictimSet.IsPartner(victim) ? NativeNana.SubPartner : NativeNana.SubMain;
 			req.Seq = ++_seq;
 			if (shieldUp)
 				req.Flags |= HitBridgeNative.HiShieldOnly;
@@ -858,11 +937,11 @@ namespace MeleeTerraria.Common.Combat
 				if (cfg.LogHits && unchecked(req.ApplyFrame - _shieldLogFrame) >= 60u)
 				{
 					_shieldLogFrame = req.ApplyFrame;
-					Log($"[hit bridge] B: shield up, {id} blocked inside the 1 s shield window{(slot == 0 ? "" : $" of slot {slot}")} ({ShieldBlocked} blocked so far)");
+					Log($"[hit bridge] B: shield up, {id} blocked inside the 1 s shield window{(victim == 0 ? "" : $" of {NameOf(victim)}")} ({ShieldBlocked} blocked so far)");
 				}
 			}
 			if (offered && cfg.LogHits)
-				Log($"[hit bridge] B: offered {id}{(slot == 0 ? "" : $" to slot {slot}")}: {damage} damage -> {hit.Damage:0.##} %, knockback {knockback:0.##}" +
+				Log($"[hit bridge] B: offered {id}{(victim == 0 ? "" : $" to {NameOf(victim)}")}: {damage} damage -> {hit.Damage:0.##} %, knockback {knockback:0.##}" +
 					(req.Flinchless ? " (flinchless)" : "") + (shieldUp ? " (shield up: Melee's shield damage and shieldstun only)" : ""));
 			return offered;
 		}
@@ -873,6 +952,7 @@ namespace MeleeTerraria.Common.Combat
 			if ((uint)slot >= (uint)HitVictimSet.Slots)
 				return;
 			_victims.Brains[slot].DiscardCandidates();
+			_victims.Brains[HitVictimSet.PartnerOf(slot)].DiscardCandidates();
 		}
 
 		/// <summary>How many hits are queued for that victim this tick. -1 when the slot is outside the arbiter.</summary>
@@ -900,7 +980,7 @@ namespace MeleeTerraria.Common.Combat
 			var cfg = HitBridgeConfig.Instance;
 			uint frame = s.State.Frame;
 			_victims.Flush(frame, _apply, _readStats, PerSlot, _results);
-			for (int v = 0; v < HitVictimSet.Slots; v++)
+			for (int v = 0; v < HitVictimSet.Victims; v++)
 			{
 				HitTickBrain.FlushResult r = _results[v];
 				if (!r.HadCandidates)
@@ -923,7 +1003,7 @@ namespace MeleeTerraria.Common.Combat
 				if (cfg.LogHits)
 				{
 					string what = r.Queued ? $"queued for step {frame}" : r.Busy ? "dropped (a hit is still in flight)" : HitBridgeNative.Describe(r.Rc);
-					Log($"[hit bridge] B: tick with {r.Candidates} hit(s){(v == 0 ? "" : $" for slot {v}")}: {r.Winner} (knockback {r.WinnerKnockback:0.##}, " +
+					Log($"[hit bridge] B: tick with {r.Candidates} hit(s){(v == 0 ? "" : $" for {NameOf(v)}")}: {r.Winner} (knockback {r.WinnerKnockback:0.##}, " +
 					    $"{r.WinnerDamage} damage) {what}" + (r.Superseded > 0 ? $"; {r.Superseded} other(s) of the tick lost the arbitration" : ""));
 				}
 			}
@@ -936,13 +1016,14 @@ namespace MeleeTerraria.Common.Combat
 			if (!_victims.AnyInFlight)
 				return;
 			_victims.Resolve(_readStats, PerSlot, _fates, _stepFrame);
+			ResolvePlayerAttacks();
 			if (!cfg.LogHits)
 				return;
-			for (int v = 0; v < HitVictimSet.Slots; v++)
+			for (int v = 0; v < HitVictimSet.Victims; v++)
 			{
 				HitTickBrain.Fate fate = _fates[v];
 				if (fate != HitTickBrain.Fate.None && fate != HitTickBrain.Fate.Pending)
-					Log($"[hit bridge] B: the engine's verdict on the queued hit{(v == 0 ? "" : $" for slot {v}")}: {fate}" +
+					Log($"[hit bridge] B: the engine's verdict on the queued hit{(v == 0 ? "" : $" for {NameOf(v)}")}: {fate}" +
 					    (fate == HitTickBrain.Fate.Applied ? "" : fate == HitTickBrain.Fate.Countered ? " -- a counter answered it: spent, no invulnerability"
 					     : fate == HitTickBrain.Fate.ShieldHit ? " -- Melee's shield damage and shieldstun on the raised shield: spent, 1 s shield window" : " -- its swing / projectile can hit again"));
 			}
@@ -971,11 +1052,11 @@ namespace MeleeTerraria.Common.Combat
 			    $"intangible {st.Intangible}, invincible {st.Invincible}, log full {st.LogFull}, expired {st.Expired}, refused {st.Refused}; " +
 			    $"arbiter: offered {b0.Offered}, queued {b0.Queued}, lost the arbitration {b0.Superseded}, queue refused {b0.QueueRefused}, busy {b0.Busy}, " +
 			    $"losers given back {b0.LosersReturned}");
-			for (int v = 1; v < HitVictimSet.Slots; v++)
+			for (int v = 1; v < HitVictimSet.Victims; v++)
 			{
 				HitTickBrain b = _victims.Brains[v];
 				if (b.Offered > 0)
-					Log($"[hit bridge] slot {v} (CPU dummy): offered {b.Offered}, queued {b.Queued}, applied {b.FateCount[(int)HitTickBrain.Fate.Applied]}, " +
+					Log($"[hit bridge] {NameOf(v)}{(HitVictimSet.IsPartner(v) ? "" : " (CPU dummy)")}: offered {b.Offered}, queued {b.Queued}, applied {b.FateCount[(int)HitTickBrain.Fate.Applied]}, " +
 					    $"shielded {b.FateCount[(int)HitTickBrain.Fate.Shielded]}, lost the arbitration {b.Superseded}, busy {b.Busy}; " +
 					    $"{(PerSlot ? "per-victim engine counters" : $"one hit in flight for the whole engine (held back {_victims.HeldBack})")}");
 			}
@@ -1007,6 +1088,9 @@ namespace MeleeTerraria.Common.Combat
 		/// <summary>Row 101: the Melee percent the reflected projectile carries (DeflectPolicy.ReflectedPercent) and the reflecting slot.</summary>
 		public float ReflectedPercent;
 		public int ReflectedSlot;
+
+		/// <summary>The slot that sent a shot of the Terrarian back at him in PvP; 0: none.</summary>
+		public int ReturnedBy;
 
 		/// <summary>Row 101: a reflected projectile never hits a held enemy and never one the conversion gives 0 damage (as the bridge's own hits).</summary>
 		public override bool? CanHitNPC(Projectile projectile, NPC target)
@@ -1051,7 +1135,10 @@ namespace MeleeTerraria.Common.Combat
 				SpawnTimeLeft = projectile.timeLeft;
 			}
 			DeflectBridge.ProjectilePostAI(projectile, this);
+			HitBridgeDummies.PlayerShot(projectile, this);
 		}
+
+		internal static uint LastSerial => _next;
 
 		public override void OnSpawn(Projectile projectile, IEntitySource source)
 		{
@@ -1060,7 +1147,7 @@ namespace MeleeTerraria.Common.Combat
 			_lifeTaken = false;
 			DeflectedBy = 0;
 			Reflected = false;
-			ReflectedPercent = 0f; ReflectedSlot = -1;
+			ReflectedPercent = 0f; ReflectedSlot = -1; ReturnedBy = 0;
 			InteractionPolicy.Spawn spawn = InteractionSpawn.Of(source, out Projectile parentProjectile);
 			Origin = parentProjectile == null ? InteractionPolicy.SpawnOrigin(spawn)
 				: InteractionPolicy.SpawnOrigin(spawn, parentProjectile.TryGetGlobalProjectile<HitBridgeProjectile>(out var parentOrigin) ? parentOrigin.Origin : InteractionPolicy.Origin.Unknown, parentProjectile.trap);

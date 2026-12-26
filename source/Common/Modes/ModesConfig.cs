@@ -11,6 +11,7 @@ namespace MeleeTerraria.Common.Modes
 	/// The damage-mode options (docs/DAMAGE_MODES.md section 13), "Advanced - Damage Modes" in Mod Configuration since U04. Client-side: the engine drives the local player only.
 	/// Every change applies at the NEXT fighter creation (the arena anchor, a fighter pick, a resync), never to the life in
 	/// progress: an 80 % is never turned into HP or the other way round (section 12).
+	/// During a match, Stocks, TimeLimitSeconds and StaminaHp are the ones it started with (Terrasmash.MatchNumbers).
 	/// </summary>
 	public class ModesConfig : ModConfig
 	{

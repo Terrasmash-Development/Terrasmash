@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TML>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TML>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="HeartLootSitesTests.cs"/>
+    <Compile Include="../../Common/Combat/HeartLootSites.cs"/>
+    <Compile Include="../../Common/Combat/HostileHeartPolicy.cs"/>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>TML</_Parameter1><_Parameter2>$(TML)</_Parameter2></AssemblyAttribute>
+    <Reference Include="Mono.Cecil"><HintPath>$(TML)/Libraries/mono.cecil/0.11.6/lib/netstandard2.0/Mono.Cecil.dll</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+</Project>

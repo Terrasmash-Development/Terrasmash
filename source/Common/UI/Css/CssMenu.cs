@@ -66,7 +66,7 @@ namespace MeleeTerraria.Common.UI.Css
 	/// <summary>The menus before the character screen, as Melee lays them out: VS. Mode's list, Special Melee's and Custom Rules.</summary>
 	public enum MenuScreen
 	{
-		/// <summary>TERRASMASH / Melee / Special Melee / Custom Rules.</summary>
+		/// <summary>TERRASMASH / Melee / Special Melee / Custom Rules / Controllers.</summary>
 		Top,
 		/// <summary>Stamina Mode, Boss Rush (g16).</summary>
 		Special,
@@ -93,6 +93,27 @@ namespace MeleeTerraria.Common.UI.Css
 		public bool TabPrev, TabNext;
 		/// <summary>br-music-font: this frame's keys came from a controller / from the keyboard (the tab hint names the device the player uses).</summary>
 		public bool PadActive, KeyActive;
+
+		/// <summary>
+		/// One controller's buttons, read through <paramref name="map"/> (menu-ab: the MENU map of that controller, <see cref="MenuButtonMaps.ForMenus"/>, so accept is its
+		/// printed A and back its printed B, whatever the fight's layout is). A and Start confirm, B cancels, the D-pad and the left stick move, LB / RB are the tabs.
+		/// Added to what the keyboard gave (a pad never takes a press away).
+		/// </summary>
+		public void AddPad(in GamepadSample sample, in ButtonMap map)
+		{
+			MeleePad pad = GamepadMapping.ToMeleePad(sample, map);
+			Up |= pad.StickY > 40 || (pad.Buttons & PadButton.DPadUp) != 0;
+			Down |= pad.StickY < -40 || (pad.Buttons & PadButton.DPadDown) != 0;
+			Left |= pad.StickX < -40 || (pad.Buttons & PadButton.DPadLeft) != 0;
+			Right |= pad.StickX > 40 || (pad.Buttons & PadButton.DPadRight) != 0;
+			Confirm |= (pad.Buttons & (PadButton.A | PadButton.Start)) != 0;
+			Cancel |= (pad.Buttons & PadButton.B) != 0;
+			// br-music-font: LB / RB as the controller itself reports them (not through the player's Melee button map): the boss tabs
+			TabPrev |= sample.Held(GamepadButtons.LeftShoulder);
+			TabNext |= sample.Held(GamepadButtons.RightShoulder);
+			PadActive |= pad.StickX < -40 || pad.StickX > 40 || pad.StickY < -40 || pad.StickY > 40 || pad.Buttons != 0
+			             || sample.Held(GamepadButtons.LeftShoulder) || sample.Held(GamepadButtons.RightShoulder);
+		}
 	}
 
 	/// <summary>
@@ -140,6 +161,23 @@ namespace MeleeTerraria.Common.UI.Css
 
 		public bool RequireModeChoice { get; set; }
 
+		/// <summary>
+		/// The Terrasmash pause menu's "Start boss fight here": the session opens on the Boss Rush screen and is only that screen.
+		/// Its Start finishes with <see cref="TerrasmashMode.BossRush"/> (the host starts the fight where the player stands, no
+		/// character screen, no stage select); B or Escape on its main page leaves (<see cref="Picked"/> null) instead of going to
+		/// Special Melee.
+		/// </summary>
+		public bool BossOnly { get; private set; }
+
+		/// <summary>Turns this new session into the boss picker alone (<see cref="BossOnly"/>).</summary>
+		public void OpenBossOnly()
+		{
+			BossOnly = true;
+			BossRush.StartsHere = true;
+			Screen = MenuScreen.BossRush;
+			Cursor = 0;
+		}
+
 		/// <summary>Set when <see cref="Finished"/>: the mode to open the character screen in, or null = back out of the menus.</summary>
 		public TerrasmashMode? Picked { get; private set; }
 
@@ -163,7 +201,7 @@ namespace MeleeTerraria.Common.UI.Css
 			Cursor = _topCursor;
 		}
 
-		public const int TopCount = 4, SpecialCount = 2, RulesCount = 7;
+		public const int TopCount = 5, SpecialCount = 2, RulesCount = 7;
 
 		/// <summary>
 		/// U16: bars on screen at once. Custom Rules (7 rows with the music ones) and the song lists scroll in a window of this
@@ -171,8 +209,20 @@ namespace MeleeTerraria.Common.UI.Css
 		/// </summary>
 		public const int MaxVisibleRows = 4;
 
-		/// <summary>Rows of the top screen, in Melee's VS. Mode order with TERRASMASH first.</summary>
-		public enum TopRow { Terrasmash = 0, Melee = 1, SpecialMelee = 2, CustomRules = 3 }
+		/// <summary>
+		/// Rows of the top screen, in Melee's VS. Mode order with TERRASMASH first; controllers-screen: "Controllers" last, where Melee's own
+		/// list has its fifth row (Name Entry).
+		/// </summary>
+		public enum TopRow { Terrasmash = 0, Melee = 1, SpecialMelee = 2, CustomRules = 3, Controllers = 4 }
+
+		/// <summary>
+		/// controllers-screen: A on "Controllers" asks the host for the Controllers screen (ControllersScreen; the host runs it and comes back to
+		/// this list on that row). The session stays on the top screen meanwhile; the host clears the request when it opens the screen.
+		/// </summary>
+		public bool ControllersRequested { get; set; }
+
+		/// <summary>The words the mode menu draws in Melee's own letters (CssAssets composes them from the user's disc): key, word.</summary>
+		public static readonly (string Key, string Word)[] ComposedWords = { ("menu/label/controllers", "Controllers") };
 
 		/// <summary>Rows of Special Melee: Melee's Stamina Mode, and the mod's Boss Rush (g16).</summary>
 		public enum SpecialRow { Stamina = 0, BossRush = 1 }
@@ -192,8 +242,8 @@ namespace MeleeTerraria.Common.UI.Css
 		/// <summary>The first row on screen (Custom Rules and a song list scroll; the other screens show all their rows).</summary>
 		public int FirstRow => Screen == MenuScreen.SongList ? Music.ListTop : Screen == MenuScreen.Rules ? _rulesTop : 0;
 
-		/// <summary>Rows on screen, drawn at bars 0.. from <see cref="FirstRow"/>.</summary>
-		public int VisibleRowCount => Math.Min(MaxVisibleRows, RowCount);
+		/// <summary>Rows on screen, drawn at bars 0.. from <see cref="FirstRow"/>. The top screen shows its five (Melee's VS. Mode list has five bars too).</summary>
+		public int VisibleRowCount => Screen == MenuScreen.Top ? RowCount : Math.Min(MaxVisibleRows, RowCount);
 
 		/// <summary>A U16 music row of Custom Rules: its row of <see cref="FightMusicMenu"/>, else -1.</summary>
 		private int MusicRow(int row) => Screen == MenuScreen.Rules && row >= (int)RulesRow.FightMusic ? row - (int)RulesRow.FightMusic : -1;
@@ -209,7 +259,7 @@ namespace MeleeTerraria.Common.UI.Css
 			switch (Screen)
 			{
 				case MenuScreen.Top:
-					return row switch { 0 => CssMenuLabel.Word, 1 => "Melee", 2 => "Special Melee", 3 => "Custom Rules", _ => "" };
+					return row switch { 0 => CssMenuLabel.Word, 1 => "Melee", 2 => "Special Melee", 3 => "Custom Rules", 4 => "Controllers", _ => "" };
 				case MenuScreen.Special:
 					return row switch { 0 => "Stamina Mode", 1 => "Boss Rush", _ => "" };
 				case MenuScreen.BossRush:
@@ -232,7 +282,7 @@ namespace MeleeTerraria.Common.UI.Css
 			switch (Screen)
 			{
 				case MenuScreen.Top:
-					return row switch { 0 => "menu/label/terrasmash", 1 => "menu/label/melee", 2 => "menu/label/special", 3 => "menu/label/rules", _ => null };
+					return row switch { 0 => "menu/label/terrasmash", 1 => "menu/label/melee", 2 => "menu/label/special", 3 => "menu/label/rules", 4 => "menu/label/controllers", _ => null };
 				case MenuScreen.Special:
 					// "menu/label/bossrush" has no converted picture (Melee has no such label): the text is drawn
 					return row == 0 ? "menu/label/stamina" : "menu/label/bossrush";
@@ -255,6 +305,7 @@ namespace MeleeTerraria.Common.UI.Css
 							1 => "A standard Smash battle for 1 to 4 players.",
 							2 => "A melee with special rules.",
 							3 => "Change the melee rules here.",
+							4 => "Choose which controller plays as P1 to P4.",
 							_ => "",
 						};
 					case MenuScreen.Special:
@@ -363,6 +414,11 @@ namespace MeleeTerraria.Common.UI.Css
 				Sounds.AddRange(BossRush.Sounds);
 				if (BossRush.Started)
 					Finish(TerrasmashMode.BossRush);
+				else if (BossRush.WentBack && BossOnly)
+				{
+					Finished = true;   // the pause menu's picker: B on its main page leaves it
+					Picked = null;
+				}
 				else if (BossRush.WentBack)
 				{
 					Screen = MenuScreen.Special;
@@ -496,6 +552,10 @@ namespace MeleeTerraria.Common.UI.Css
 							Cursor = _specialCursor;
 							Sounds.Add(1);
 							return;
+						case TopRow.Controllers:
+							ControllersRequested = true; // controllers-row
+							Sounds.Add(1);
+							return;
 						default:
 							Screen = MenuScreen.Rules;
 							Cursor = _rulesCursor;
@@ -541,7 +601,12 @@ namespace MeleeTerraria.Common.UI.Css
 				// hotfix-bossrush (item 4): Escape goes one page back inside Boss Rush (its songs, its rules) before it leaves the screen
 				bool left = BossRush.Back();
 				Sounds.AddRange(BossRush.Sounds);
-				if (left)
+				if (left && BossOnly)
+				{
+					Finished = true;   // the pause menu's picker: Escape on its main page leaves it
+					Picked = null;
+				}
+				else if (left)
 				{
 					Screen = MenuScreen.Special;
 					Cursor = _specialCursor;
@@ -584,6 +649,19 @@ namespace MeleeTerraria.Common.UI.Css
 			Sounds.Add(1);
 		}
 
+		/// <summary>
+		/// controllers-screen: back from a screen the host ran over this one (Controllers): whatever is held now is not a press here, so the B
+		/// that left that screen, or an A a joining player still holds, does nothing on this list.
+		/// </summary>
+		public void Prime(in MenuInput input)
+		{
+			_prevUp = input.Up; _prevDown = input.Down; _prevLeft = input.Left; _prevRight = input.Right;
+			_prevConfirm = input.Confirm; _prevCancel = input.Cancel; _prevClick = input.Click;
+			_prevTabPrev = input.TabPrev; _prevTabNext = input.TabNext;
+			_holdDir = 0;
+			_holdFrames = 0;
+		}
+
 		/// <summary>Leave the menus without picking (Escape from the keyboard).</summary>
 		public void Leave()
 		{
@@ -606,7 +684,7 @@ namespace MeleeTerraria.Common.UI.Css
 
 	/// <summary>
 	/// The pixel mapping of the mode menu: the 16:9 view (<see cref="CssView"/>, the same letterbox as the character
-	/// screen) with the main menu scene's camera height (half height 19.34 units) instead of the character screen's.
+	/// screen) with the main menu scene's camera height instead of the character screen's.
 	/// </summary>
 	public readonly struct MenuView
 	{
@@ -739,14 +817,14 @@ namespace MeleeTerraria.Common.UI.Css
 
 			// The description, under the bars (Melee's grey description line); under the boss grid on the Boss Rush screen.
 			var (dx, dy) = v.ToScreen(ModeMenuSession.BarLeft + 1f,
-				s.Screen == MenuScreen.BossRush ? -ModeMenuSession.HalfHeight + 3.6f : ModeMenuSession.BarBox(3).Bottom - 1.6f);
-			c.Text(s.Description, dx, dy, v.Scale * 1.25f, new CssColor(190, 196, 215), 0f, true);
+				s.Screen == MenuScreen.BossRush ? -ModeMenuSession.HalfHeight + 3.6f : ModeMenuSession.BarBox(Math.Max(3, s.VisibleRowCount - 1)).Bottom - 1.6f);
+			CssPrompt.Text(c, s.Description, dx, dy, v.Scale * 1.25f, new CssColor(190, 196, 215), 0f, true, view.X + view.Width - dx - v.Scale);   // button-icons: "A: toggle." shows the A
 
 			int hintAlpha = s.Frame < HintFrames ? 200 : Math.Max(0, 200 - (s.Frame - HintFrames) * 2);
 			if (!string.IsNullOrEmpty(hint) && hintAlpha > 0)
 			{
 				var (hx, hy) = v.ToScreen(0f, -ModeMenuSession.HalfHeight + 1.3f);
-				c.Text(hint, hx, hy, Math.Max(10f, v.Scale * 0.8f), new CssColor(190, 196, 220, hintAlpha), 0.5f, true);
+				CssPrompt.Text(c, hint, hx, hy, Math.Max(10f, v.Scale * 0.8f), new CssColor(190, 196, 220, hintAlpha), 0.5f, true, view.Width * 0.96f);
 			}
 			c.Unclip();
 		}

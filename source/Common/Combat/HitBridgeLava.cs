@@ -220,10 +220,13 @@ namespace MeleeTerraria.Common.Combat
 			_sentRects = false;
 		}
 
-		/// <summary>R19 / R10: no lava rectangles near this victim for the next step: its shield is up. Row 19: shared damage immunity never removes lava.</summary>
+		/// <summary>
+		/// R19 / R10: no lava rectangles near this victim for the next step: its shield is up. Row 19: shared damage immunity never
+		/// removes lava. pause-menu: General - Cheats &gt; Immune To Everything removes it for the human victims (the cheat, not a window).
+		/// </summary>
 		private static bool Suspended(int slot, HitBridgeConfig cfg)
 		{
-			return cfg.ShieldBlocksTerrariaDamage && HitBridge.ShieldRaised(slot); // No shared damage-immunity window for lava.
+			return HitBridge.CheatImmune(slot) || cfg.ShieldBlocksTerrariaDamage && HitBridge.ShieldRaised(slot); // No shared damage-immunity window for lava.
 		}
 
 		/// <summary>The fighter's position in Melee units and its percent, false when the slot has no body now.</summary>

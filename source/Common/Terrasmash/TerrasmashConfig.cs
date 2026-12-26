@@ -2,7 +2,7 @@
 using Terraria.ModLoader;
 namespace MeleeTerraria.Common.Terrasmash
 {
-	/// <summary>Options of TERRASMASH! and the stage select (client side).</summary>
+	/// <summary>Options of Terrasmash and the stage select (client side).</summary>
 	public class TerrasmashConfig : Terraria.ModLoader.Config.ModConfig
 	{
 		// Keep moved keys when this old page is saved before their destination.

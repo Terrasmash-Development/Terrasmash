@@ -5,6 +5,9 @@
     <Compile Include="Stubs.cs" />
     <Compile Include="../../../Common/Combat/AutoAimNpcIdentity.cs" Link="AutoAimNpcIdentity.cs" />
     <Compile Include="../../../Common/Combat/AutoAimSystem.cs" Link="AutoAimSystem.cs" />
+    <Compile Include="../../../Common/Combat/AutoAimSystem.CpuFocus.cs" Link="AutoAimSystem.CpuFocus.cs" />
+    <Compile Include="../../../Common/Combat/CpuEnemyFocus.cs" Link="CpuEnemyFocus.cs" />
+    <Compile Include="../../../Common/Combat/CpuEnemyPolicy.cs" Link="CpuEnemyPolicy.cs" />
     <Compile Include="../../../Common/Combat/AutoAimTargeting.cs" Link="AutoAimTargeting.cs" />
     <Compile Include="../../../Common/Combat/InteractionPolicy.cs" Link="InteractionPolicy.cs" />
     <Compile Include="../../../Common/Combat/AutoAimAssistPlayer.cs" Link="AutoAimAssistPlayer.cs" />

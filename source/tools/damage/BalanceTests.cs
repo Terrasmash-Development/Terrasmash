@@ -84,16 +84,18 @@ HitBridgeConfig legacy=null; string boom="";
 try { legacy=JsonConvert.DeserializeObject<HitBridgeConfig>("{\"FighterToNpcDamageScale\":5,\"EnableKnockbackWhenSmashMode\":true,\"NpcKnockbackScale\":3}",settings); }
 catch (Exception e) { boom=e.GetType().Name; }
 if (legacy==null) legacy=new HitBridgeConfig();
-Check(boom==""&&legacy.NormalEnemyKnockback==K.Legacy&&legacy.ProjectileKnockback==K.Legacy&&legacy.ExpertIncomingDamageScale==.75f,"old config missing fields");
+var legacyAdv=JsonConvert.DeserializeObject<HitBridgeAdvancedConfig>("{}",settings);
+Check(boom==""&&legacyAdv.NormalEnemyKnockback==K.Legacy&&legacyAdv.ProjectileKnockback==K.Legacy&&legacyAdv.ExpertIncomingDamageScale==.75f,"old config missing fields (the moved options are read on the Advanced page; the shared instance is not used because earlier checks change it)");
 Check(boom==""&&legacy.FighterToNpcDamageScale==5&&legacy.NpcKnockbackScale==3&&legacy.FullMeleeKnockbackWithAnchor&&new HitBridgeConfig().FullMeleeKnockbackWithAnchor,"old EnableKnockbackWhenSmashMode true is ignored and does not throw; the anchor option defaults on (the override lists moved to HitBridgeAdvancedConfig: ConfigTests covers them)");
 var ignoredOff=JsonConvert.DeserializeObject<HitBridgeConfig>("{\"EnableKnockbackWhenSmashMode\":false}",settings);
 var explicitOff=JsonConvert.DeserializeObject<HitBridgeConfig>("{\"FullMeleeKnockbackWithAnchor\":false,\"EnableKnockbackWhenSmashMode\":true}",settings);
 Check(ignoredOff!=null&&ignoredOff.FullMeleeKnockbackWithAnchor&&explicitOff!=null&&!explicitOff.FullMeleeKnockbackWithAnchor,"a saved EnableKnockbackWhenSmashMode false is ignored; an explicit FullMeleeKnockbackWithAnchor false stays off");
-Check(JsonConvert.DeserializeObject<HitBridgeConfig>("{\"ProjectileKnockback\":1}",settings).ProjectileKnockback==K.None,"numeric legacy None preserved");
+Check(JsonConvert.DeserializeObject<HitBridgeAdvancedConfig>("{\"ProjectileKnockback\":1}",settings).ProjectileKnockback==K.None,"numeric legacy None preserved (ProjectileKnockback lives on the Advanced page)");
 foreach(K k in Enum.GetValues<K>()){
- legacy.ProjectileKnockback=k;
- var round=JsonConvert.DeserializeObject<HitBridgeConfig>(JsonConvert.SerializeObject(legacy,settings),settings);
- Check(round.ProjectileKnockback==k&&round.FighterToNpcDamageScale==5,"JSON roundtrip "+k);
+ var adv=new HitBridgeAdvancedConfig{ProjectileKnockback=k};
+ var round=JsonConvert.DeserializeObject<HitBridgeAdvancedConfig>(JsonConvert.SerializeObject(adv,settings),settings);
+ var roundGeneral=JsonConvert.DeserializeObject<HitBridgeConfig>(JsonConvert.SerializeObject(legacy,settings),settings);
+ Check(round.ProjectileKnockback==k&&roundGeneral.FighterToNpcDamageScale==5,"JSON roundtrip "+k);
 }
 c.ExpertIncomingDamageScale=.75f;c.MasterIncomingDamageScale=.6f;
 Terraria.Main.GameModeInfo.IsJourneyMode=true;

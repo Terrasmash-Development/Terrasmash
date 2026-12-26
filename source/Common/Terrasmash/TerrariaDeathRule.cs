@@ -6,7 +6,7 @@ namespace MeleeTerraria.Common.Terrasmash
 	{
 		/// <summary>Not the mod's to answer: another client's player, or no world (the main menu). Terraria's own death runs.</summary>
 		Allow,
-		/// <summary>TERRASMASH! (and whenever no original-mode match is on): the instant respawn at the safe spot, full HP.</summary>
+		/// <summary>Terrasmash (and whenever no original-mode match is on): the instant respawn at the safe spot, full HP.</summary>
 		Respawn,
 		/// <summary>An original mode's match (STOCK, TIME, STAMINA) is on: the match ends (TerrasmashSystem.MatchOver).</summary>
 		EndMatch,
@@ -26,7 +26,7 @@ namespace MeleeTerraria.Common.Terrasmash
 	{
 		/// <param name="localPlayer">The dying player is this client's own (Player.whoAmI == Main.myPlayer).</param>
 		/// <param name="inWorld">A world is being played (!Main.gameMenu).</param>
-		/// <param name="mode">The mode of the match in progress (TerrasmashSystem.Mode: TERRASMASH! outside a match).</param>
+		/// <param name="mode">The mode of the match in progress (TerrasmashSystem.Mode: Terrasmash outside a match).</param>
 		/// <param name="meleeSelected">A Melee fighter is selected, even if its movement is temporarily owned by Terraria.</param>
 		public static TerrariaDeathAnswer Answer(bool localPlayer, bool inWorld, TerrasmashMode mode, bool meleeSelected = true)
 		{

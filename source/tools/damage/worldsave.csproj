@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TML>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TML>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Common/Configs/DiscData.cs"/>
+    <Compile Include="../../Common/Configs/StageDiscArchive.cs"/>
+    <Compile Include="DiscDataTestHost.cs"/>
+    <Compile Include="WorldSaveTests.cs"/>
+    <Compile Include="WorldSaveStubs.cs"/>
+    <Compile Include="../../tools/bossrush/CssStubs.cs"/>
+    <Compile Include="../../Common/Modes/MatchEnvironmentSystem.cs"/>
+    <Compile Include="../../Common/Modes/MatchEnvironment.cs"/>
+    <Compile Include="../../Common/Terrasmash/TerrasmashWorld.cs"/>
+    <Compile Include="../../Common/Terrasmash/FinalDestinationBuild.cs"/>
+    <Compile Include="../../Common/Engine/WorldBorder.cs"/>
+    <Compile Include="../../Common/Terrasmash/FinalDestinationPlacement.cs"/>
+    <Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs"/>
+    <Compile Include="../../Common/Terrasmash/FloorCellReader.cs"/>
+    <Compile Include="../../Common/Terrasmash/ArenaSpace.cs"/>
+    <Compile Include="../../Common/Terrasmash/TerrasmashModes.cs"/>
+    <Compile Include="../../Common/Terrasmash/StageSelectSession.cs"/>
+    <Compile Include="../../Common/BossRush/ArenaFloor.cs"/>
+    <Compile Include="../../Common/BossRush/WorldJournal.cs"/>
+    <Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+    <Compile Include="../../Common/UI/Css/CssPrompt.cs"/>
+    <Compile Include="../../Common/UI/Css/CssGeometry.cs"/>
+    <Compile Include="../../Common/UI/Prompts/PromptText.cs"/>
+    <Compile Include="../../Common/Input/MenuButtonHints.cs"/>
+    <Compile Include="../../Common/Input/GamepadMapping.cs"/>
+    <Compile Include="../../Common/Input/GamepadSample.cs"/>
+    <Compile Include="../../Common/Input/MeleePad.cs"/>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>TML</_Parameter1><_Parameter2>$(TML)</_Parameter2></AssemblyAttribute>
+    <Reference Include="Mono.Cecil"><HintPath>$(TML)/Libraries/mono.cecil/0.11.6/lib/netstandard2.0/Mono.Cecil.dll</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+</Project>

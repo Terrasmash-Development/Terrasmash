@@ -4,6 +4,7 @@ using MeleeTerraria.Common.Engine;
 using MeleeTerraria.Common.Input;
 using MeleeTerraria.Common.Multiplayer;
 using MeleeTerraria.Common.Terrasmash;
+using MeleeTerraria.Common.UI.Prompts;
 
 namespace MeleeTerraria.Common.UI.Css
 {
@@ -129,6 +130,18 @@ namespace MeleeTerraria.Common.UI.Css
 		/// BACK are in it: their stand-ins are skipped).</summary>
 		private static bool _full;
 
+		/// <summary>
+		/// The loaded player's head, in screen pixels of the Terrarian cell (x, y, width, height). The host sets it for
+		/// one frame; tests leave it null. The converted background does not include this cell, so it is drawn either way.
+		/// </summary>
+		public static Action<float, float, float, float> PaintTerrarianHead;
+
+		/// <summary>
+		/// controllers-screen (round 2): a hand that is not drawn this frame (it still acts): P1's hand without a controller is the mouse's, shown
+		/// only while the menus' mouse hand is (CssSystem sets it). Null (the tests): every hand is drawn, as before.
+		/// </summary>
+		public static Func<CssPort, bool> HandHidden;
+
 		/// <summary>One frame. <paramref name="backbufferW"/> x <paramref name="backbufferH"/> is filled black around the view.</summary>
 		public static void Draw(ICssCanvas c, CssSession s, CssView v, int backbufferW, int backbufferH, string hint = null, ButtonMap? buttons = null)
 		{
@@ -148,6 +161,8 @@ namespace MeleeTerraria.Common.UI.Css
 					DrawCell(c, s, v, i);
 				DrawRandomCorners(c, s, v);
 			}
+			// The side cell is not in the converted background, and it is not one of the 25 portraits.
+			DrawTerrarianCell(c, s, v);
 			for (int p = 0; p < CssSession.PortCount; p++)
 				DrawPanel(c, s, v, s.Ports[p]);
 			// Placed tokens under the hands, carried ones on top.
@@ -160,10 +175,10 @@ namespace MeleeTerraria.Common.UI.Css
 				if (p.Kind != PortKind.Closed && p.CarriedBy >= 0 && s.Ports[p.CarriedBy].Present)
 					DrawToken(c, s, v, p);
 			foreach (CssPort p in s.Ports)
-				if (p.HasHand && p.Present)
+				if (p.HasHand && p.Present && !(HandHidden?.Invoke(p) ?? false))
 					DrawHand(c, s, v, p);
 			foreach (CssPort p in s.Ports)
-				if (p.HasHand && p.Present)
+				if (p.HasHand && p.Present && !(HandHidden?.Invoke(p) ?? false))
 					DrawTooltip(c, s, v, p, map);
 
 			// The controls line: one short line at the bottom, gone after HintFrames (the hands start over it).
@@ -171,7 +186,7 @@ namespace MeleeTerraria.Common.UI.Css
 			if (!string.IsNullOrEmpty(hint) && hintAlpha > 0)
 			{
 				var (hx, hy) = v.ToScreen(0f, -26.9f);
-				c.Text(hint, hx, hy, Math.Max(10f, v.Scale * 0.95f), new CssColor(190, 196, 220, hintAlpha), 0.5f, true);
+				CssPrompt.Text(c, hint, hx, hy, Math.Max(10f, v.Scale * 0.95f), new CssColor(190, 196, 220, hintAlpha), 0.5f, true, v.Width * 0.96f);
 			}
 			c.Unclip();
 		}
@@ -215,7 +230,7 @@ namespace MeleeTerraria.Common.UI.Css
 			// The marquee (the dark box of the top bar, x -12.8..20.3, y 20.9..23.5): Melee writes its one-line rule
 			// phrase there ("An endless KO fest!"); a notice takes its place for a few seconds.
 			var (rx, ry) = v.ToScreen(CssGeometry.RulesCenterX, CssGeometry.RulesCenterY + 0.68f);
-			string notice = s.BlockedReason ?? s.Notice;
+			string notice = s.Marquee;
 			string rules = notice ?? RulesLine(s);
 			float rsize = v.Scale * 1.35f;
 			float maxW = v.Scale * 31f;
@@ -304,7 +319,71 @@ namespace MeleeTerraria.Common.UI.Css
 
 		/// <summary>The name a port's panel shows: SHEIK while a human on Zelda's cell holds A, else the cell's label.</summary>
 		private static string PanelName(CssSession s, CssPort p)
-			=> p.Cell < 0 ? "" : p.Cell == CssGrid.ZeldaIndex && SheikPending(s, p) ? CssGrid.SheikLabel : s.Cells[p.Cell].Label;
+		{
+			if (p.Cell < 0)
+				return "";
+			// Cell 25 is not a slot of Cells (length 25).
+			if (TerrarianPick.IsCell(p.Cell))
+				return TerrarianPick.Label;
+			return p.Cell == CssGrid.ZeldaIndex && SheikPending(s, p) ? CssGrid.SheikLabel : s.Cells[p.Cell].Label;
+		}
+
+		/// <summary>
+		/// The Terrarian cell: stand-in, the player's head, a grey veil only while an incompatible token is on it and no
+		/// eligible token is, then the badge and the name on top of that veil. Tokens are drawn later, so the head does
+		/// not cover a token.
+		/// </summary>
+		private static void DrawTerrarianCell(ICssCanvas c, CssSession s, CssView v)
+		{
+			CssCell cell = CssGrid.Terrarian;
+			var (x, y, w, h) = v.ToScreen(cell.DrawBox, cell.DrawZ);
+			c.Rect(x, y, w, h, new CssColor(28, 36, 28, 235));
+			if (w > 4f && h > 4f)
+				c.Gradient(x + 2, y + 2, w - 4, h - 4, new CssColor(70, 110, 74), new CssColor(24, 40, 30));
+			PaintTerrarianHead?.Invoke(x, y, w, h);
+			HandsOverTerrarian(s, out bool incompatible, out bool eligible);
+			if (TerrarianPick.ShowRefusal(incompatible, eligible))
+				c.Rect(x, y, w, h, new CssColor(12, 12, 16, 137));
+			float badge = Math.Max(8f, h * 0.16f);
+			c.Text(TerrarianPick.Badge, x + w * 0.5f, y + h * 0.06f, badge, new CssColor(255, 214, 96), 0.5f, true);
+			DrawFittedName(c, TerrarianPick.Label, x + w * 0.5f, y + h * 0.72f, w * 0.9f, Math.Max(9f, h * 0.16f));
+		}
+
+		/// <summary>
+		/// A token is over the cell when its point (the carrier's, or an empty present hand's) is strictly inside the hit
+		/// box. A token resting on a portrait does not grey the cell. Eligibility is the token's owner, not the hand.
+		/// </summary>
+		private static void HandsOverTerrarian(CssSession s, out bool incompatible, out bool eligible)
+		{
+			incompatible = false;
+			eligible = false;
+			CssBox hit = CssGrid.Terrarian.Hit;
+			foreach (CssPort p in s.Ports)
+			{
+				if (p.Kind == PortKind.Closed)
+					continue;
+				float x, y;
+				if (p.CarriedBy >= 0)
+				{
+					CssPort carrier = s.Ports[p.CarriedBy];
+					x = carrier.CursorX + CssGeometry.HeldTokenDx;
+					y = carrier.CursorY + CssGeometry.HeldTokenDy;
+				}
+				else if (p.HasHand && p.Present && p.Carrying < 0)
+				{
+					x = p.CursorX + CssGeometry.HeldTokenDx;
+					y = p.CursorY + CssGeometry.HeldTokenDy;
+				}
+				else
+					continue;
+				if (!hit.Contains(x, y))
+					continue;
+				if (TerrarianPick.MayLand(p.Index, p.Kind, TerrarianPick.CellIndex, s.Rules, s.TerrarianPvp))
+					eligible = true;
+				else
+					incompatible = true;
+			}
+		}
 
 		private static void DrawPanel(ICssCanvas c, CssSession s, CssView v, CssPort p)
 		{
@@ -359,7 +438,7 @@ namespace MeleeTerraria.Common.UI.Css
 				}
 			}
 
-			if (p.Kind == PortKind.Cpu && CpuAiGate.VersusAi(s.Rules, s.CpuSupported))
+			if (p.Kind == PortKind.Cpu && s.CpuHasBrain)
 				DrawCpuLevel(c, s, v, p);
 			// HMN / CPU / NA tab, top left of the panel.
 			var (tx, ty, tw, th) = v.ToScreen(CssGeometry.KindTabBox(p.Index), 0.8f);
@@ -482,11 +561,18 @@ namespace MeleeTerraria.Common.UI.Css
 		/// and a CPU's token carried over a portrait. The letters are the physical ones of <paramref name="buttons"/> (null = Nintendo).
 		/// The layout note stays on the screen's bottom line, not on every tooltip. Nothing elsewhere.
 		/// </summary>
-		public static string Tooltip(CssSession s, CssPort p, ButtonMap? buttons = null)
+		public static string Tooltip(CssSession s, CssPort p, ButtonMap? buttons = null) => Tooltip(s, p, buttons, PromptDevice.Both);
+
+		/// <summary>
+		/// menu-ab: the tooltip for one device. A Pad hand names the controller's buttons by the menu map (accept = printed A); the keyboard's (the mouse) names
+		/// CLICK, R-CLICK and Q / E. Both is the old combined wording.
+		/// </summary>
+		public static string Tooltip(CssSession s, CssPort p, ButtonMap? buttons, PromptDevice device)
 		{
 			ButtonMap map = buttons ?? ButtonMap.Default;
-			string select = MenuButtonHints.Select(map), back = MenuButtonHints.Back(map);
-			string color = MenuButtonHints.JumpX(map) + " / " + MenuButtonHints.JumpY(map) + ": COLOR";
+			bool kb = device == PromptDevice.Keyboard;
+			string select = kb ? "CLICK" : MenuButtonHints.Select(map), back = kb ? "R-CLICK" : MenuButtonHints.Back(map);
+			string color = (kb ? "Q / E" : MenuButtonHints.JumpX(map) + " / " + MenuButtonHints.JumpY(map)) + ": COLOR";
 			if (p.Carrying >= 0)
 			{
 				// Melee's carry path: the jump buttons over a portrait recolour the carried token's fighter. Said for a CPU's token only (how
@@ -501,33 +587,53 @@ namespace MeleeTerraria.Common.UI.Css
 				for (int d = 0; d < CssSession.PortCount; d++)
 					if (s.Ports[d].Kind != PortKind.Closed && CssGeometry.TeamButtonHit[d].Contains(x, y))
 						return select + ": CHANGE TEAM";
-			if (p.Index == 0 && s.SharedJoinable && s.MultiplayerAllowed)
+			if (p.Index == 0 && s.SharedJoinable && s.MultiplayerAllowed && !kb)
 				for (int d = 1; d < CssSession.PortCount; d++)
 					if (s.Ports[d].Kind == PortKind.Closed && CssGeometry.KindTabHit[d].Contains(x, y))
 						return "HOLD " + MenuButtonHints.Grab(map) + ": JOIN AS P" + (d + 1);
 			if (p.HasFighter && !s.Teams && CssGeometry.PanelBox(p.Index).Contains(x, y) && CssCostume.Count(s.CellCharKind(p.Cell)) > 1)
 				return color;
 			if (p.CpuSlider >= 0)
-				return p.CpuSliderMouse ? "DRAG  " + back + ": LOWER" : "STICK: SLIDE  " + select + ": LET GO  " + back + ": LOWER";
+				return p.CpuSliderMouse || kb ? "DRAG  " + back + ": LOWER" : "STICK: SLIDE  " + select + ": LET GO  " + back + ": LOWER";
 			var (fx, fy) = p.Fingertip;
 			for (int d = 0; d < CssSession.PortCount; d++)
-				if (s.Ports[d].Kind == PortKind.Cpu && CpuAiGate.VersusAi(s.Rules, s.CpuSupported)
+				if (s.Ports[d].Kind == PortKind.Cpu && s.CpuHasBrain
 				    && (CssGeometry.CpuLevelNotchAt(d, fx, fy) != 0 || CssGeometry.CpuLevelHandleHit(d, s.Ports[d].CpuLevel, fx, fy)))
 					return select + ": NOTCH OR GRAB  " + back + ": LOWER";
 			return null;
 		}
 
+		/// <summary>The map and the device and picture family one hand's prompts use (menu-ab: P1's mouse and P2's DualSense each get their own). Null: the screen's.</summary>
+		public readonly struct PortPromptInfo
+		{
+			public readonly ButtonMap Map;
+			public readonly PromptContext Context;
+
+			public PortPromptInfo(ButtonMap map, PromptContext context)
+			{
+				Map = map;
+				Context = context;
+			}
+		}
+
+		/// <summary>Set by the mod (CssSystem): the prompts of the hand of a port. Null in tests and headless hosts: every hand speaks the screen's.</summary>
+		public static Func<CssPort, PortPromptInfo> PortPrompt;
+
 		private static void DrawTooltip(ICssCanvas c, CssSession s, CssView v, CssPort p, ButtonMap map)
 		{
-			string tip = Tooltip(s, p, map);
+			PortPromptInfo? own = PortPrompt?.Invoke(p);
+			PromptContext? ctx = own?.Context;
+			string tip = Tooltip(s, p, own?.Map ?? map, ctx?.Device ?? PromptStyle.Device);
 			if (tip == null)
 				return;
 			var (fx, fy) = p.Fingertip;
 			var (x, y) = v.ToScreen(fx + 1.2f, fy - 0.6f);
 			float size = Math.Max(10f, v.Scale * 1.05f);
-			float w = c.TextWidth(tip, size) + size * 0.8f, h = size * 1.3f;
+			// menu-ab: a line with pictures is drawn bigger (PromptText.Boost): the box grows with it and the line sits in its middle
+			float line = CssPrompt.LineSize(c, tip, size, ctx);
+			float w = CssPrompt.Width(c, tip, size, ctx) + line * 0.8f, h = line * 1.3f;
 			c.Rect(x, y, w, h, new CssColor(0, 0, 0, 170));
-			c.Text(tip, x + size * 0.4f, y + size * 0.12f, size, new CssColor(255, 240, 170), 0f, false);
+			CssPrompt.Text(c, tip, x + line * 0.4f, y + (h - size) * 0.5f, size, new CssColor(255, 240, 170), 0f, false, 0f, ctx);
 		}
 
 		private static void DrawReadyBanner(ICssCanvas c, CssSession s, CssView v, ButtonMap map)
@@ -544,7 +650,7 @@ namespace MeleeTerraria.Common.UI.Css
 			c.Gradient(x - slide, y + h * 0.1f, w, h * 0.8f, new CssColor(236, 64, 30, 240), new CssColor(170, 20, 20, 240));
 			var (cx, _) = v.ToScreen(0f, 0f);
 			c.Text("READY TO FIGHT", cx - slide, y + h * 0.04f, h * 0.62f, new CssColor(255, 246, 190), 0.5f, true);
-			c.Text(MenuButtonHints.PressStart(map), cx + v.Scale * 21f - slide, y + h * 0.3f, h * 0.36f, new CssColor(255, 255, 255, (int)(150 + 105 * pulse)), 0.5f, true);
+			CssPrompt.Text(c, MenuButtonHints.PressStart(map), cx + v.Scale * 21f - slide, y + h * 0.3f, h * 0.36f, new CssColor(255, 255, 255, (int)(150 + 105 * pulse)), 0.5f, true);
 		}
 	}
 }

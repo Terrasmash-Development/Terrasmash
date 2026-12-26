@@ -85,6 +85,8 @@ namespace MeleeTerraria.Common.UI.Results
 		public ResultPlayer[] Players { get; private set; } = Array.Empty<ResultPlayer>();
 		public int Winner { get; private set; }
 		public bool Draw { get; private set; }
+		/// <summary>The match was played in teams (not a Boss Rush, whose players are one side): the winner is a team.</summary>
+		public bool Teams { get; private set; }
 		public readonly int[] Variant = { 4, 4, 4, 4 };
 		public readonly int[] Page = new int[ResultPlayer.Slots];
 		public readonly bool[] Ready = new bool[ResultPlayer.Slots];
@@ -112,6 +114,7 @@ namespace MeleeTerraria.Common.UI.Results
 			Players = Array.Empty<ResultPlayer>();
 			Why = null;
 			Draw = false;
+			Teams = false;
 			BossRush = null;
 			for (int i = 0; i < ResultPlayer.Slots; i++)
 			{
@@ -162,6 +165,7 @@ namespace MeleeTerraria.Common.UI.Results
 			// br-rounds-results: a Boss Rush has no standing between its players (they are on one side): beaten = they all win (the
 			// victory poses and fanfare), lost = nobody wins (the same scene as a draw: no fanfare, no name, everybody claps)
 			BossRush = bossRush;
+			Teams = teams && bossRush == null;
 			if (bossRush != null)
 				Draw = !bossRush.Won;
 			Why = why ?? Why;

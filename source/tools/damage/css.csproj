@@ -1,12 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn></PropertyGroup>
 <ItemGroup>
-<Compile Include="CssTeamTests.cs"/>
+<Compile Include="NeedsData.cs"/><Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs"/><Compile Include="../../Common/Configs/DiscData.cs"/><Compile Include="../../Common/Configs/StageDiscArchive.cs"/><Compile Include="DiscDataTestHost.cs"/><Compile Include="CssTeamTests.cs"/>
 <Compile Include="CssTestStubs.cs"/>
 <Compile Include="../../Common/UI/Css/CssMenuLabel.cs"/>
 <Compile Include="../../Common/UI/Css/CssSession.cs"/>
+<Compile Include="../../Common/UI/Css/CssInput.cs"/>
+<Compile Include="../../Common/Input/GamepadMapping.cs"/>
 <Compile Include="../../Common/UI/Css/CssGeometry.cs"/>
 <Compile Include="../../Common/UI/Css/CssGrid.cs"/>
+<Compile Include="../../Common/UI/Css/TerrarianPick.cs"/>
 <Compile Include="../../Common/UI/Css/CssCostume.cs"/>
 <Compile Include="../../Common/Fighters/MeleeRoster.cs"/>
 <Compile Include="../../Common/Input/MeleePad.cs"/>

@@ -130,6 +130,15 @@ namespace MeleeTerraria.Common.Combat
 
 		public static DeflectPolicy.Deflect Classify(Projectile p) => DeflectPolicy.Classify(Of(p));
 
+		/// <summary>A shot of the Terrarian that fights the fighters: the same rules as an enemy's shot.</summary>
+		public static DeflectPolicy.Deflect ClassifyDuel(Projectile p)
+		{
+			DeflectPolicy.ProjectileFacts f = Of(p);
+			f.Hostile = true;
+			f.Friendly = false;
+			return DeflectPolicy.Classify(f);
+		}
+
 		/// <summary>A vanilla "projectile NPC" (NPCID.Sets.ProjectileNPC: the casters' orbs, the spits); every other NPC is never deflected.</summary>
 		public static DeflectPolicy.Deflect Classify(NPC npc)
 			=> npc != null && npc.ModNPC == null && npc.type > NPCID.None && npc.type < NPCID.Count && NPCID.Sets.ProjectileNPC[npc.type]

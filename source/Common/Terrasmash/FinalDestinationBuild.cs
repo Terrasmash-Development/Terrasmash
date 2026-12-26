@@ -339,6 +339,13 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary>The spawn after the arena is gone: the recorded one, unchanged. An unknown record (an older journal) stays unknown.</summary>
 		public static ArenaReturnSpawn AfterRemoval(ArenaReturnSpawn recorded) => recorded;
 
+		/// <summary>
+		/// The spawn for whoever enters a world after a crash: their own bed, else the world start (the recorded one when the journal has it).
+		/// The journal's bed is not used: it belongs to the character that was playing, and it does not say which one that was.
+		/// </summary>
+		public static ArenaReturnSpawn ForEntering(ArenaReturnSpawn own, ArenaReturnSpawn journal)
+			=> own.Bed || !journal.Known || journal.Bed ? own : journal;
+
 		/// <summary>True when the tile lies in the stage's blast box (the player, or a spawn point, still points at the removed arena).</summary>
 		public static bool InsideBlast(int tileX, int tileY, int anchorX, int anchorY, FinalDestinationShape stage)
 		{

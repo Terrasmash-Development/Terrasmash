@@ -85,9 +85,5 @@ namespace MeleeTerraria.Common.Combat
 			if (!hostile || !someoneNeeds) return new Decision(true, false, false);
 			return new Decision(true, true, Roll(next, Numerator, denominator));
 		}
-
-		/// <summary>True when this call site's type immediate is the heart item. Mana (184) stays.</summary>
-		public static bool ShouldReplaceNewItem(string callee, int typeImmediate)
-			=> typeImmediate == HeartItemId && callee != null && callee.Contains("Item::NewItem");
 	}
 }

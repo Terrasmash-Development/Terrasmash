@@ -1679,6 +1679,45 @@ MTB_API int32_t mtb_read_hurtboxes(int32_t slot, MtbHurtbox* out, int32_t cap)
     return guarded(call_hurtboxes, &a);
 }
 
+/* v2.50 r4 ("hits on Nana"): the same two reads for one entity of the slot */
+struct hit_stats_sub_args { int32_t slot, sub; MtbHitStats* out; };
+struct hurtbox_sub_args { int32_t slot, sub; MtbHurtbox* out; int32_t cap; };
+static int32_t call_hit_stats_sub(void* ctx) { struct hit_stats_sub_args* a = ctx; return mtbi_read_hit_stats_sub(a->slot, a->sub, a->out); }
+static int32_t call_hurtboxes_sub(void* ctx) { struct hurtbox_sub_args* a = ctx; return mtbi_read_hurtboxes_sub(a->slot, a->sub, a->out, a->cap); }
+
+MTB_API int32_t mtb_read_hit_stats_sub(int32_t slot, int32_t sub, MtbHitStats* out)
+{
+    struct hit_stats_sub_args a = { slot, sub, out };
+    if (slot < 0 || slot >= MTB_MAX_SLOTS) {
+        return MTB_E_SLOT;
+    }
+    if ((sub != MTB_SUB_MAIN && sub != MTB_SUB_PARTNER) || out == NULL || out->size != sizeof(MtbHitStats)) {
+        return MTB_E_ARG;
+    }
+    if (K.faulted) {
+        return MTB_E_FAULTED;
+    }
+    return guarded(call_hit_stats_sub, &a);
+}
+
+MTB_API int32_t mtb_read_hurtboxes_sub(int32_t slot, int32_t sub, MtbHurtbox* out, int32_t cap)
+{
+    struct hurtbox_sub_args a = { slot, sub, out, cap };
+    if (slot < 0 || slot >= MTB_MAX_SLOTS) {
+        return MTB_E_SLOT;
+    }
+    if ((sub != MTB_SUB_MAIN && sub != MTB_SUB_PARTNER) || cap < 0) {
+        return MTB_E_ARG;
+    }
+    if (out == NULL) {
+        a.cap = 0;
+    }
+    if (K.faulted) {
+        return MTB_E_FAULTED;
+    }
+    return guarded(call_hurtboxes_sub, &a);
+}
+
 /* ==== items (v2.20, agent:peach-items): mtb.h "items (v2.20)", game side in mtb_items.c ==== */
 struct item_ext_args {
     uint32_t uid;

@@ -1,8 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
   <ItemGroup>
+    <Compile Include="Program.cs" />
     <Compile Include="../../../Common/Combat/AutoAimNpcIdentity.cs" Link="AutoAimNpcIdentity.cs" />
     <Compile Include="../../../Common/Combat/AutoAimSystem.cs" Link="AutoAimSystem.cs" />
+    <Compile Include="../../../Common/Combat/AutoAimSystem.CpuFocus.cs" Link="AutoAimSystem.CpuFocus.cs" />
+    <Compile Include="../../../Common/Combat/CpuEnemyFocus.cs" Link="CpuEnemyFocus.cs" />
+    <Compile Include="../../../Common/Combat/CpuEnemyPolicy.cs" Link="CpuEnemyPolicy.cs" />
     <Compile Include="../../../Common/Combat/AutoAimTargeting.cs" Link="AutoAimTargeting.cs" />
     <Compile Include="../../../Common/Combat/InteractionPolicy.cs" Link="InteractionPolicy.cs" />
     <Compile Include="../../../Common/Combat/AutoAimAssistPlayer.cs" Link="AutoAimAssistPlayer.cs" />

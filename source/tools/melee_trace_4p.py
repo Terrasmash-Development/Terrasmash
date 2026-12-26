@@ -37,6 +37,7 @@ import faulthandler
 import glob
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -951,10 +952,13 @@ class Guard(threading.Thread):
 def lab_processes():
     """Running Dolphin (any) and tModLoader instances of the lab: we never launch next to them."""
     out = []
+    # the lab's save folder is <MELEE_LAB_ROOT>\\tmlsave; without the variable any folder named tmlsave counts (refusing is the safe side)
+    root = os.environ.get("MELEE_LAB_ROOT", "").rstrip("\\/")
+    lab_save = re.escape(os.path.basename(root) + "\\tmlsave" if root else "tmlsave").replace("'", "''")
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-Command",
                             "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'Dolphin' -or "
-                            "$_.CommandLine -match 'MeleeLab\\\\tmlsave' } | ForEach-Object { \"$($_.ProcessId)|$($_.Name)|$($_.CommandLine)\" }"],
+                            "$_.CommandLine -match '" + lab_save + "' } | ForEach-Object { \"$($_.ProcessId)|$($_.Name)|$($_.CommandLine)\" }"],
                            capture_output=True, text=True, timeout=60)
         for line in r.stdout.splitlines():
             if line.strip():

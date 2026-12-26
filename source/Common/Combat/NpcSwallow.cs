@@ -25,7 +25,7 @@ namespace MeleeTerraria.Common.Combat
 	///   Kirby inside (CaptureKirby / CaptureWaitKirby): the first enemy is pulled with the phantom, then hidden; the others hidden.
 	///     Swallowed (Drink: ThrownCopyStar): every enemy disappears at Kirby's mouth without loot, coins or banner credit but with the
 	///     event credit of a kill (row 128, <see cref="NpcEventCredit"/>: invasions, the Moons, the Old One's Army, the pillars); the engine's
-	///     victim gives the copy the host set (U08, <see cref="SwallowTables"/>; the hats are preloaded after every creation), and
+	///     victim gives the copy the host set (U08, <see cref="SwallowTables"/>; the copy hats are preloaded by KirbyPreloadHost between steps), and
 	///     all consumed enemies, including copies, heal Kirby 25 HP / -10 % each (D05, at most 3, the mode's cap) through mtb_queue_heal.
 	///     Spat (ThrownKirbyStar): the enemies fly with the star; its damage capsule hits the other enemies (as Kirby's hit); they
 	///     land where the star ends. Escaped (Melee's 250-frame timer, a hit on Kirby): they come out at the phantom.
@@ -68,7 +68,7 @@ namespace MeleeTerraria.Common.Combat
 		private static readonly HashSet<uint> _kirbyFed = new();     // D05: serials Kirby already healed from (consumed only)
 		private static readonly MtbHitbox[] _star = new MtbHitbox[16];
 		private static EngineSession _session;
-		private static int _spawns = -1, _preloadedKirbies = -1;
+		private static int _spawns = -1;
 		private static bool _warned;
 		private static uint _seq, _starSerial;
 
@@ -133,7 +133,6 @@ namespace MeleeTerraria.Common.Combat
 			_kirbyFed.Clear();
 			_session = null;
 			_spawns = -1;
-			_preloadedKirbies = -1;
 			Catches = Swallows = Copies = Heals = Spits = Escapes = Eggs = 0;
 		}
 
@@ -154,7 +153,6 @@ namespace MeleeTerraria.Common.Combat
 			_kirbyFed.Clear();
 			_session = s;
 			_spawns = s.Spawns;
-			_preloadedKirbies = -1;
 		}
 
 		// ---------------------------------------------------------------- the catch
@@ -203,8 +201,10 @@ namespace MeleeTerraria.Common.Combat
 				Rectangle rect = npc.getRect();
 				if (rect.Right < minX || rect.Left > maxX || rect.Bottom < minY || rect.Top > maxY)
 					continue;
-				bool grounded = npc.velocity.Y == 0f;
-				if ((h.Flags & (grounded ? HitBridgeNative.HbGrounded : HitBridgeNative.HbAerial)) == 0)
+				// Kirby: the outer inhale wind is ground-only in Melee, and that used to reject flyers (noTileCollide or vel.Y != 0).
+				// Yoshi's egg still requires the matching bit. Damage and grabs keep their own ground test.
+				bool airborne = SwallowPolicy.NpcAirborne(npc.velocity.Y, npc.noTileCollide);
+				if (!SwallowPolicy.CatchCapsuleHits(who, h.Flags, airborne, HitBridgeNative.HbGrounded, HitBridgeNative.HbAerial))
 					continue;
 				if (HitBridge.SegRectDist2(a, b, rect) > r * r)
 					continue;
@@ -274,13 +274,13 @@ namespace MeleeTerraria.Common.Combat
 			}
 			Catches++;
 			if (cfg.LogHits)
-				log?.Invoke($"[swallow] slot {slot} {who} caught {first.TypeName} #{first.whoAmI}{(n > 1 ? $" and {n - 1} more" : "")}: queued for step {g.ApplyFrame}, phantom slot {phantom}, copy {copy}");
+				log?.Invoke($"[swallow] slot {slot} {who} caught {first.TypeName} #{first.whoAmI} type {first.type}{(n > 1 ? $" and {n - 1} more" : "")}: queued for step {g.ApplyFrame}, phantom slot {phantom}, copy {copy}");
 			return true;
 		}
 
 		// ---------------------------------------------------------------- after every engine step
 
-		/// <summary>From HitBridge.AfterEngineStep, after NpcGrab's: the hats' preload, then every swallow follows the phantom.</summary>
+		/// <summary>From HitBridge.AfterEngineStep, after NpcGrab's: every swallow follows the phantom. Copy hats are not loaded here.</summary>
 		public static void AfterEngineStep(Player p, EngineSession s, HitBridgeConfig cfg, Action<string> log)
 		{
 			if (s?.Mesh == null)
@@ -291,7 +291,6 @@ namespace MeleeTerraria.Common.Combat
 				foreach (Lease l in _leases) End(l, null, release: true);
 				return;
 			}
-			Preload(s, cfg, log);
 			for (int slot = 0; slot < _leases.Length; slot++)
 			{
 				Lease l = _leases[slot];
@@ -301,26 +300,6 @@ namespace MeleeTerraria.Common.Combat
 				if (!on) { PhantomPool.Park(l.Phantom, true); End(l, "switched off", release: true); continue; }
 				Follow(p, l, slot, s, cfg, log);
 			}
-		}
-
-		/// <summary>U08: after a creation or a hand-over, the hats of every copy of the table for the human Kirbys (between steps).</summary>
-		private static void Preload(EngineSession s, HitBridgeConfig cfg, Action<string> log)
-		{
-			if (!cfg.EnableKirbySwallow || !cfg.EnableKirbyCopies)
-				return;
-			int kirbies = 0;
-			for (int slot = 0; slot < MeleeCore.MaxSlots; slot++)
-			{
-				bool human = slot == 0 ? s.HasFighter && !s.LocalDetached : s.IsHuman(slot);
-				if (human && NpcGrab.TryFighter(s, slot, out MtbFighterState st) && st.FighterKind == SwallowTables.FtKirby)
-					kirbies |= 1 << slot;
-			}
-			if (kirbies == 0 || kirbies == _preloadedKirbies)
-				return;
-			_preloadedKirbies = kirbies;
-			int rc = SwallowSeamNative.PreloadCopies(SwallowTables.CopyMask);
-			log?.Invoke(rc >= 0 ? $"[swallow] Kirby's copies from enemies: hats loaded for kinds 0x{rc:X} (asked 0x{SwallowTables.CopyMask:X})"
-			                    : $"[swallow] mtb_kirby_preload_copies: {SwallowSeamNative.Describe(rc)}");
 		}
 
 		private static bool TryNpc(Lease l, int k, out NPC npc)

@@ -119,7 +119,9 @@ extern "C" {
  * search never picks one, a logical bury that holds no fighter (MTB_BURY_FLAG_LOGICAL, mtb_read_buries, mtb_bury_release), and
  * the queues apply in a canonical order (apply_frame, owner slot, sub, seq).
  * This combined v2.50 also adds mtb_set_camera_subjects (camera-dead-focus): host-controlled exclusion of real fighters
- * from framing and follow, with rebase. Every layout above is unchanged. */
+ * from framing and follow, with rebase. Every layout above is unchanged.
+ * v2.50 r4 (block "hits on Nana (v2.50 r4)" at the end): MtbIncomingHit.victim_sub 1 = the slot's Nana, mtb_read_hurtboxes_sub,
+ * mtb_read_hit_stats_sub. Additive: the minor stays 50, a host finds it by the two exports; without a sub 1 hit nothing changes. */
 #define MTB_VERSION_MINOR 50u
 #define MTB_UNITS_ID 1u       /* Melee units, +Y up, 60 Hz frames */
 #define MTB_MAX_VERTS 2048    /* src/melee/mp/mplib.c:79-81 */
@@ -809,7 +811,7 @@ typedef struct MtbIncomingHit {
     uint32_t units_id;        /* 12 MTB_UNITS_ID */
     uint32_t apply_frame;     /* 16 the step that applies it: MtbFighterState.frame of the last read (= the next step) */
     int32_t victim_slot;      /* 20 0..3 */
-    int32_t victim_sub;       /* 24 0 = the main fighter (1, Nana, is refused for now) */
+    int32_t victim_sub;       /* 24 0 = the main fighter; 1 = its Nana (v2.50 r4; MTB_E_HIT in a DLL without mtb_read_hurtboxes_sub) */
     float damage;             /* 28 percent the hit adds (the host's normalized curve), (0, 500] */
     int32_t kb_angle;         /* 32 0..360, or 361 (Sakurai angle) */
     uint32_t kb_growth;       /* 36 0..500 */
@@ -2976,4 +2978,19 @@ MTB_API int32_t mtb_set_camera_subjects(uint32_t off_mask);
  * 1..9 = Melee Versus brain 4. Live changes rejected; reset clears config.
  * set_slot of a character clears the level, and closing a slot clears it too. */
 MTB_API int32_t mtb_set_slot_cpu(int32_t slot, int32_t level);
+/* ==== hits on Nana (v2.50 r4) ==== the host's hits on the second Ice Climber. Until now the bridge knew the main fighter only:
+ * victim_sub 1 was refused (MTB_E_HIT), so an enemy that touched just Nana did nothing.
+ *  - mtb_apply_hit / mtb_apply_hit_effect / mtb_apply_elemental_hit take victim_sub MTB_SUB_PARTNER: the slot's partner by
+ *    mtb_nana.c's rule (entity 1 of kind MTB_FTKIND_NANA). MTB_E_NO_FIGHTER when the slot has none (any other fighter, and the
+ *    inactive Zelda / Sheik); any other sub stays MTB_E_HIT.
+ *  - The hit is drained in HER Fighter_procAttackColl by the same rules as the main fighter's: her shield, her intangibility,
+ *    her percent, knockback and hitlag, her KO. The main fighter is never touched by it; a hit on both is two requests. Asleep
+ *    (the Sleep state, after her KO) the game runs no attack collision for her: the hit expires. Held by a fighter: dropped,
+ *    counted in `intangible`.
+ *  - mtb_read_hurtboxes_sub(slot, sub, out, cap) / mtb_read_hit_stats_sub(slot, sub, out): mtb_read_hurtboxes and
+ *    mtb_read_hit_stats_slot for one entity; sub MTB_SUB_MAIN = those two exactly. Without a partner: 0 capsules, zero counters.
+ *    mtb_read_hit_stats_slot keeps counting the main fighter's hits only; mtb_read_hit_stats counts both. PURE.
+ * MTB_E_SLOT, MTB_E_ARG (sub, cap, size), MTB_E_FAULTED. A host that finds both exports may send victim_sub 1. */
+MTB_API int32_t mtb_read_hurtboxes_sub(int32_t slot, int32_t sub, MtbHurtbox* out, int32_t cap);
+MTB_API int32_t mtb_read_hit_stats_sub(int32_t slot, int32_t sub, MtbHitStats* out);
 #endif /* MTB_CONTACT_SEAM_H */

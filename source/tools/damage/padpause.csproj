@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<!-- padpause: the controller's Start and B around Terraria's options window. The REAL GamepadCapture.cs, SmashPauseMenu.cs and controller reader,
+     run frame by frame in Main.DoUpdate's order (PadPauseTests.cs); Terraria itself is stubbed (PadPauseStubs.cs). -->
+<PropertyGroup><TML>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TML><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn></PropertyGroup>
+<ItemGroup>
+<Compile Include="../../Common/Configs/DiscData.cs"/>
+<Compile Include="../../Common/Configs/StageDiscArchive.cs"/>
+<Compile Include="DiscDataTestHost.cs"/>
+<Compile Include="PadPauseTests.cs"/>
+<Compile Include="PadPauseStubs.cs"/>
+<Compile Include="../../Common/Terrasmash/PauseMenu.cs"/>
+<Compile Include="../../Common/Terrasmash/AnchorFlow.cs"/>
+<Compile Include="../../Common/Terrasmash/AnchorChord.cs"/>
+<Compile Include="../../Common/Terrasmash/MainMenuButtonBehavior.cs"/>
+<Compile Include="../../Common/Terrasmash/TerrasmashMatchPlan.cs"/>
+<Compile Include="../../Common/UI/Css/TerrarianPick.cs"/>
+<Compile Include="../../Common/Terrasmash/TerrasmashModes.cs"/>
+<Compile Include="../../Common/Terrasmash/BossFightHere.cs"/>
+<Compile Include="../../Common/Terrasmash/FinalDestinationShape.cs"/>
+<Compile Include="../../Common/Terrasmash/StageSelectSession.cs"/>
+<Compile Include="../../Common/UI/Css/CssPrompt.cs"/>
+<Compile Include="../../Common/UI/Prompts/PromptText.cs"/>
+<Compile Include="../../Common/Engine/WorldBorder.cs"/>
+<Compile Include="../../Common/Terrasmash/FinalDestinationPlacement.cs"/>
+<Compile Include="../../Common/Terrasmash/FinalDestinationBuild.cs"/>
+<Compile Include="../../Common/Terrasmash/ArenaSpace.cs"/>
+<Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+<Compile Include="../../Common/Multiplayer/IMeleeMatchSetup.cs"/>
+<Compile Include="../../Common/Multiplayer/WidescreenMath.cs"/>
+<Compile Include="../../Common/Input/MeleePad.cs"/>
+<Compile Include="../../Common/Input/KeyboardFighter.cs"/>
+<Compile Include="../../Common/Input/GamepadSample.cs"/>
+<Compile Include="../../Common/Input/GamepadMapping.cs"/>
+<Compile Include="../../Common/Input/MenuButtonHints.cs"/>
+<Compile Include="../../Common/Input/MenuButtonMaps.cs"/>
+<Compile Include="../../tools/bossrush/CssStubs.cs"/>
+<Compile Include="../../Common/UI/Css/CssMenu.cs"/>
+<Compile Include="../../Common/UI/Css/CssMenuLabel.cs"/>
+<Compile Include="../../Common/UI/Css/CssGeometry.cs"/>
+<Compile Include="../../Common/UI/Css/FightMusic.cs"/>
+<Compile Include="../../Common/BossRush/BossRushMenu.cs"/>
+<Compile Include="../../Common/BossRush/BossRushMenuPainter.cs"/>
+<Compile Include="../../Common/BossRush/BossRushRules.cs"/>
+<Compile Include="../../Common/BossRush/BossRushRoster.cs"/>
+<Compile Include="../../Common/BossRush/ModdedBosses.cs"/>
+<Compile Include="../../Common/BossRush/ArenaFloor.cs"/>
+<Compile Include="../../Common/BossRush/WorldJournal.cs"/>
+<Compile Include="../../Common/Modes/MatchEnvironment.cs"/>
+<Compile Include="../../Common/Input/MeleeGamepads.cs"/>
+<Compile Include="../../Common/Input/GameCubeUsbPad.cs"/>
+<Compile Include="../../Common/Input/SdlControllerInventory.cs"/>
+<Compile Include="../../Common/Input/ControllerProfiles.cs"/>
+<Compile Include="../../Common/Input/ControllerSetupDevice.cs"/>
+<Compile Include="../../Common/Input/Wup028Reader.cs"/>
+<Compile Include="../../Common/Input/WinUsbGameCubeSource.cs"/>
+<Compile Include="../../Common/Input/PadDevices.cs"/>
+<Compile Include="../../Common/Input/PadIdentity.cs"/>
+<Compile Include="../../Common/Input/PadFaces.cs"/>
+<Compile Include="../../Common/Input/PadFacesOptions.cs"/>
+<Compile Include="../../Common/Input/XInputNative.cs"/>
+<Compile Include="../../Common/Input/ControllerJoinGate.cs"/>
+<Compile Include="../../Common/Input/TerrarianPads.cs"/>
+<Compile Include="../../Common/Input/PauseStickStep.cs"/>
+<Compile Include="../../Common/Input/PadReleaseMask.cs"/>
+<Compile Include="../../Common/Input/GamepadCapture.cs"/>
+<Compile Include="../../Common/Input/ControllerSlots.cs"/>
+<Compile Include="../../Common/Input/ControllerSlotsSystem.cs"/>
+<Compile Include="../../Common/Systems/SmashPauseMenu.cs"/>
+<Reference Include="FNA"><HintPath>$(TML)/Libraries/FNA/1.0.0/FNA.dll</HintPath><Private>true</Private></Reference>
+<Reference Include="Mono.Cecil"><HintPath>$(TML)/Libraries/mono.cecil/0.11.6/lib/netstandard2.0/Mono.Cecil.dll</HintPath><Private>true</Private></Reference>
+<Reference Include="MonoMod.RuntimeDetour"><HintPath>$(TML)/Libraries/monomod.runtimedetour/25.3.2/lib/net8.0/MonoMod.RuntimeDetour.dll</HintPath><Private>true</Private></Reference>
+<Reference Include="MonoMod.Utils"><HintPath>$(TML)/Libraries/monomod.utils/25.0.10/lib/net8.0/MonoMod.Utils.dll</HintPath><Private>true</Private></Reference>
+<Reference Include="MonoMod.Core"><HintPath>$(TML)/Libraries/monomod.core/1.3.2/lib/net8.0/MonoMod.Core.dll</HintPath><Private>true</Private></Reference>
+<Reference Include="MonoMod.Backports"><HintPath>$(TML)/Libraries/monomod.backports/1.1.2/lib/net8.0/MonoMod.Backports.dll</HintPath><Private>true</Private></Reference>
+<Reference Include="MonoMod.ILHelpers"><HintPath>$(TML)/Libraries/monomod.ilhelpers/1.1.0/lib/net8.0/MonoMod.ILHelpers.dll</HintPath><Private>true</Private></Reference>
+</ItemGroup>
+</Project>

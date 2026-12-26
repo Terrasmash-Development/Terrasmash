@@ -247,8 +247,8 @@ namespace MeleeTerraria.Common.UI.Css
 	{
 		/// <summary>
 		/// A fight, for the music (user decision G13/U16): a match of an original Melee mode (Melee: Stock or Time; Special
-		/// Melee: Stamina) started from the Melee menu with a stage, its arena anchor placed. TERRASMASH! is not, with or
-		/// without the key-G arena (its mode stays TERRASMASH!), and neither is the game menu.
+		/// Melee: Stamina) started from the Melee menu with a stage, its arena anchor placed. Terrasmash is not, with or
+		/// without the key-G arena (its mode stays Terrasmash), and neither is the game menu.
 		/// </summary>
 		public static bool IsFight(bool gameMenu, bool anchorActive, bool matchPlanned, TerrasmashMode mode)
 			=> !gameMenu && anchorActive && matchPlanned && TerrasmashModes.Arena(mode) == ArenaKind.MapAnchor;
@@ -638,7 +638,7 @@ namespace MeleeTerraria.Common.UI.Css
 		/// <summary>The line under the list. Its button letters are the physical ones of <paramref name="buttons"/>.</summary>
 		public string Description(bool list, int cursor, in ButtonMap buttons)
 		{
-			string select = MenuButtonHints.Select(buttons), back = MenuButtonHints.Back(buttons); // g58c-songs
+			string select = MenuButtonHints.AcceptWord(buttons), back = MenuButtonHints.BackWord(buttons); // g58c-songs, menu-ab: the device's words
 			if (list && Multi != null)
 			{
 				FightSong row = cursor >= 0 && cursor < List.Count ? List[cursor] : default;

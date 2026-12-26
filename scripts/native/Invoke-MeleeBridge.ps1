@@ -433,8 +433,8 @@ function Test-ExportSet {
         $t = $line.Trim()
         if ($t -and -not $t.StartsWith("#")) { $want.Add($t) }
     }
-    if ($want.Count -ne 128) {
-        throw "STOP: EXPORTS_v250.txt has $($want.Count) names; 128 were expected."
+    if ($want.Count -ne 130) {
+        throw "STOP: EXPORTS_v250.txt has $($want.Count) names; 130 were expected."
     }
     $got = @(Get-DllExportNames $DumpText)
     if ($got.Count -eq 0) {
@@ -451,7 +451,7 @@ function Test-ExportSet {
     if ($missing.Count -gt 0 -or $extra.Count -gt 0 -or $got.Count -ne $want.Count) {
         $ms = ($missing -join " ")
         $xs = ($extra -join " ")
-        throw "STOP: the DLL does not export exactly the 128 names. Missing: $ms Extra: $xs"
+        throw "STOP: the DLL does not export exactly the 130 names. Missing: $ms Extra: $xs"
     }
     return $got.Count
 }

@@ -44,8 +44,8 @@ namespace MeleeTerraria.Tools.Paths
 			Check(auto == Path.Combine(root, "native", "melee_core.dll"), "default dll sits under the data root");
 			string chosen = Path.Combine(save, "explicit", "melee_core.dll");
 			Check(TerrasmashPaths.Resolve(chosen, auto) == chosen, "explicit path wins");
-			// The saved drive letter is assembled so this source file has no personal path literal.
-			string legacy = "H:" + Path.DirectorySeparatorChar + "MeleeLab" + Path.DirectorySeparatorChar + "native" + Path.DirectorySeparatorChar + "melee_core.dll";
+			// A path the player saved earlier, on another drive.
+			string legacy = "D:" + Path.DirectorySeparatorChar + "Saved" + Path.DirectorySeparatorChar + "native" + Path.DirectorySeparatorChar + "melee_core.dll";
 			Check(TerrasmashPaths.Resolve(legacy, auto) == legacy, "saved absolute path still used");
 
 			string pointer = Path.Combine(save, TerrasmashPaths.RootFileName);

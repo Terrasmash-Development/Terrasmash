@@ -1,0 +1,32 @@
+# button-icons: the values of General - Controls > Button icons (ControlsConfig.ButtonIcons).
+Tooltip: ""
+
+Auto: {
+	Label: Auto
+	Tooltip: Draws the controller you are using: Xbox for an Xbox pad and for any pad behind Steam Input, PlayStation or Switch for a pad that says so, Xbox when there is none.
+}
+
+Xbox: {
+	Label: Xbox
+	Tooltip: Xbox pictures for every button.
+}
+
+PlayStation: {
+	Label: PlayStation
+	Tooltip: Cross, circle, square, triangle, L1 / R1, L2 / R2, Options and Share. The bottom button (Xbox A) is the cross.
+}
+
+Switch: {
+	Label: Switch
+	Tooltip: The Switch's letters, L / R, ZL / ZR, plus and minus. The bottom button (Xbox A) is the Switch's B.
+}
+
+GameCube: {
+	Label: GameCube
+	Tooltip: A, B, X, Y, Z, L and R by position on a GameCube pad (the mod's GameCube layout). LB and Start keep their words.
+}
+
+Off: {
+	Label: Off
+	Tooltip: No pictures: the hints name buttons in words, as before.
+}

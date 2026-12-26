@@ -24,6 +24,8 @@ namespace MeleeTerraria.Common.Terrasmash
 		KeyG,
 		/// <summary>The pause menu's "Go back to Terrasmash Main Menu" (U19, g57).</summary>
 		StartMenu,
+		/// <summary>The Terrasmash pause menu (Common/Terrasmash/PauseMenu.cs): Main screen, or Back to character selection.</summary>
+		PauseMenu,
 	}
 
 	/// <summary>What the host does with a press of key G.</summary>
@@ -56,8 +58,8 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary>Key G's Yes: Melee's mode menu (VS. Mode: TERRASMASH / Melee / Special Melee / Custom Rules), as at the world's entry.</summary>
 		ModeMenu,
 		/// <summary>
-		/// The character screen. g57 no longer opens it from the pause row (that row opens <see cref="ModeMenu"/>). The value
-		/// stays so the host can still tell the two apart.
+		/// The character screen. g57 no longer opens it from the pause row (that row opens <see cref="ModeMenu"/>). The Terrasmash
+		/// pause menu's "Back to character selection" opens it in the mode of the match, with the match's ports and picks.
 		/// </summary>
 		TerrasmashCharacterScreen,
 	}
@@ -70,6 +72,8 @@ namespace MeleeTerraria.Common.Terrasmash
 	///        opens, then the fight ends) | No: Idle (an anchor that was placed stays)
 	///   Idle --pause row "Go back to Terrasmash Main Menu"--> Closing --buttons up--> InMenus (the same mode menu;
 	///        the fight in progress ends only once it is up)
+	///   Idle --Terrasmash pause menu: Main screen / Back to character selection--> Closing --buttons up--> InMenus (the mode
+	///        menu, or the character screen with the match's ports; the fight in progress ends only once it is up)
 	///   InMenus --TERRASMASH Start / stage confirmed--> Idle (committed)   InMenus --no Melee screen up any more--> Idle
 	///   any --Invalidate (world left, player dead, the main screen could not open)--> Idle
 	///   InMenus reached, then an end without a commit --> RestoreDue: the host puts back what the screens changed
@@ -104,6 +108,9 @@ namespace MeleeTerraria.Common.Terrasmash
 
 		public int ClosingFrames { get; private set; }
 
+		/// <summary>The screen a pause-menu transaction opens (<see cref="RequestFromPauseMenu"/>).</summary>
+		private FlowScreen _pauseScreen = FlowScreen.ModeMenu;
+
 		/// <summary>How the last transaction ended (for the log): "committed: ...", "rolled back: ...", "invalidated: ...".</summary>
 		public string LastEnd { get; private set; }
 
@@ -129,11 +136,21 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <summary>The world stays paused (single player) while the question or the release guard is up.</summary>
 		public bool PausesWorld => State == AnchorFlowState.Asking || State == AnchorFlowState.Closing;
 
-		/// <summary>The screen this transaction opens. g57: the pause row and Yes both open the mode menu.</summary>
-		public FlowScreen ScreenToOpen => FlowScreen.ModeMenu; // g57-menu: pause row and Yes open the mode menu
+		/// <summary>
+		/// BACK on the screen the pause menu's "Back to character selection" opened leaves the screens (Grok review: it used to go to the mode
+		/// menu, where B at the top of the list does nothing, so the transaction never ended and the next Start threw the snapshot away). The
+		/// screen closes, <see cref="Watch"/> sees no screen up, and the snapshot is put back (<see cref="RestoreDue"/>).
+		/// </summary>
+		public bool BackLeavesScreens => State == AnchorFlowState.InMenus && Origin == AnchorFlowOrigin.PauseMenu && _pauseScreen == FlowScreen.TerrasmashCharacterScreen;
 
-		/// <summary>Yes and the pause row end the fight once that menu is up. Fast anchor never gets here.</summary>
-		public bool EndsFightWhenOpened => Origin == AnchorFlowOrigin.KeyG || Origin == AnchorFlowOrigin.StartMenu; // g57-fight
+		/// <summary>
+		/// The screen this transaction opens. g57: the pause row and Yes both open the mode menu. The Terrasmash pause menu
+		/// opens the screen its entry named.
+		/// </summary>
+		public FlowScreen ScreenToOpen => Origin == AnchorFlowOrigin.PauseMenu ? _pauseScreen : FlowScreen.ModeMenu; // g57-menu: pause row and Yes open the mode menu
+
+		/// <summary>Yes, the pause row and the pause menu's entries end the fight once that screen is up. Fast anchor never gets here.</summary>
+		public bool EndsFightWhenOpened => Origin == AnchorFlowOrigin.KeyG || Origin == AnchorFlowOrigin.StartMenu || Origin == AnchorFlowOrigin.PauseMenu; // g57-fight
 
 		/// <summary>R13: the stage select of this transaction starts on the anchor tile of key G (null: the screen's own default).</summary>
 		public (int X, int Y)? StageStart
@@ -147,13 +164,16 @@ namespace MeleeTerraria.Common.Terrasmash
 		/// <paramref name="anchorActive"/>: an anchor is placed.
 		/// Fast anchor places or removes at once. Main menu asks, even when an anchor is placed: Yes ends that fight,
 		/// No leaves it. When the menu cannot open, the old toggle remains (there is no question to show).
+		/// <paramref name="fastAllowed"/>: the fast anchor works in this mode (Terrasmash only, user rule 2026-10-22). When it does not,
+		/// every press that would place or remove the anchor at once (the Fast anchor key, a Select hold, the pause menu's entry, the
+		/// Fast anchor option, the toggle a Main menu press falls back to when the menus cannot open) is ignored. The question still opens.
 		/// </summary>
-		public KeyGAction KeyG(bool fast, bool anchorActive, bool menusAvailable, int feetTileX, int feetTileY)
+		public KeyGAction KeyG(bool fast, bool anchorActive, bool menusAvailable, int feetTileX, int feetTileY, bool fastAllowed = true)
 		{
 			if (Busy)
 				return KeyGAction.Ignore;
 			if (fast || !menusAvailable)
-				return anchorActive ? KeyGAction.RemoveAnchorNow : KeyGAction.PlaceAnchorNow;
+				return !fastAllowed ? KeyGAction.Ignore : anchorActive ? KeyGAction.RemoveAnchorNow : KeyGAction.PlaceAnchorNow;
 			Origin = AnchorFlowOrigin.KeyG;
 			// Not a "fight here" ring. The next stage select starts where it usually does, as the pause row's does.
 			AnchorTileX = AnchorTileY = -1;
@@ -183,6 +203,24 @@ namespace MeleeTerraria.Common.Terrasmash
 			ChoseYes = true;
 			ClosingFrames = 0;
 			Go(AnchorFlowState.Closing, MainScreenReturn.Label);
+			return true;
+		}
+
+		/// <summary>
+		/// The Terrasmash pause menu's "Main screen" (<see cref="FlowScreen.ModeMenu"/>) or "Back to character selection"
+		/// (<see cref="FlowScreen.TerrasmashCharacterScreen"/>). The menu already waited for its buttons; the release guard runs
+		/// once more anyway (one frame when nothing is held). False when a transaction is running.
+		/// </summary>
+		public bool RequestFromPauseMenu(FlowScreen screen)
+		{
+			if (Busy)
+				return false;
+			Origin = AnchorFlowOrigin.PauseMenu;
+			_pauseScreen = screen;
+			AnchorTileX = AnchorTileY = -1;
+			ChoseYes = true;
+			ClosingFrames = 0;
+			Go(AnchorFlowState.Closing, screen == FlowScreen.TerrasmashCharacterScreen ? "pause menu: back to character selection" : "pause menu: main screen");
 			return true;
 		}
 
@@ -266,6 +304,7 @@ namespace MeleeTerraria.Common.Terrasmash
 			ScreensReached = false;
 			State = AnchorFlowState.Idle;
 			Origin = AnchorFlowOrigin.None;
+			_pauseScreen = FlowScreen.ModeMenu;
 			AnchorTileX = AnchorTileY = -1;
 			ChoseYes = false;
 			ClosingFrames = 0;

@@ -29,6 +29,16 @@ namespace MeleeTerraria.Common.Engine
 				return _collect != null;
 			}
 		}
-		public static int CollectHeart(int slot) => MeleeCore.EnterLive() && Available ? _collect(slot) : MeleeCore.E_UNSUPPORTED;
+		/// <summary>Heals that changed the health (CollectHeart answered 1). Read only by the lab autotest host: a percent drop with a heal is not D14.</summary>
+		public static int Healed;
+		public static int CollectHeart(int slot)
+		{
+			if (!TileCollision.LabArmed) // at-p3-inert-healed
+				return MeleeCore.EnterLive() && Available ? _collect(slot) : MeleeCore.E_UNSUPPORTED;
+			int rc = MeleeCore.EnterLive() && Available ? _collect(slot) : MeleeCore.E_UNSUPPORTED;
+			if (rc > 0)
+				Healed++;
+			return rc;
+		}
 	}
 }

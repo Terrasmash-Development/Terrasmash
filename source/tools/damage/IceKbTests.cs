@@ -28,8 +28,7 @@ static class IceKbTests
 
 	static int Main()
 	{
-		if (!GeneratedTables.TablesPresent("icekb"))
-			return 0;
+		tables = GeneratedTables.TablesPresent("icekb: the knockback values");
 		SpikeLaunches();
 		OthersUnchanged();
 		Console.WriteLine($"ICEKB TESTS {checks - failed}/{checks}, failures {failed}");
@@ -39,6 +38,8 @@ static class IceKbTests
 	// The bug: a small spike is offered with growth 0 and base 0, so Melee knockback is 0. After the stamp the hit
 	// carries angle 80, growth 100, base 20, set 0 (the boss contact's growth and base; the angle is the spike's).
 	// Weight 100 makes the weight term 1, so the 0% result is the bias 18 plus the base 20.
+	static bool tables; // the knockback formula's constants come from the generated table
+
 	static void SpikeLaunches()
 	{
 		Check(DeerclopsIceLaunch.IsIceSpike(DeerclopsIceLaunch.IceSpike), "961 is the ice spike");
@@ -46,7 +47,7 @@ static class IceKbTests
 
 		var hit = Flinchless();
 		float before = KnockbackMath.Knockback(150f, 10f, 100f, hit.BaseKb, hit.Growth, hit.SetKb);
-		Check(before == 0f, "before the stamp a flinchless spike has knockback 0 at 150% (" + before + ")");
+		if (tables) Check(before == 0f, "before the stamp a flinchless spike has knockback 0 at 150% (" + before + ")");
 
 		DeerclopsIceLaunch.Stamp(961, ref hit);
 		Check(hit.Angle == 80, "the spike's angle is 80 (up and away), not 361");
@@ -56,14 +57,17 @@ static class IceKbTests
 		Check(!hit.Flinchless, "the spike is not marked flinchless");
 		Check(hit.Percent == 9.85f, "the stamp does not change the damage percent");
 
-		float atZero = KnockbackMath.Knockback(0f, 10f, 100f, hit.BaseKb, hit.Growth, hit.SetKb);
-		float atHigh = KnockbackMath.Knockback(150f, 10f, 100f, hit.BaseKb, hit.Growth, hit.SetKb);
-		Check(atZero > 0f, "at 0% the spike's knockback is greater than 0 (" + atZero + ")");
-		Check(Math.Abs(atZero - 38f) < 0.25f, "at 0%, weight 100, damage 10: bias 18 + base 20 = 38 (" + atZero + ")");
-		Check(atHigh > atZero, "at 150% the same hit is stronger (" + atHigh + " > " + atZero + ")");
-		Check(Math.Abs(atHigh - 164f) < 0.25f, "at 150%, weight 100, damage 10: 164 (" + atHigh + ")");
-		Check(atHigh > KnockbackMath.TumbleThreshold, "at 150% it is past the tumble threshold 80");
-		Check(KnockbackMath.Hitstun(atHigh) > 0, "hitstun follows that knockback (" + KnockbackMath.Hitstun(atHigh) + " frames)");
+		if (tables)
+		{
+			float atZero = KnockbackMath.Knockback(0f, 10f, 100f, hit.BaseKb, hit.Growth, hit.SetKb);
+			float atHigh = KnockbackMath.Knockback(150f, 10f, 100f, hit.BaseKb, hit.Growth, hit.SetKb);
+			Check(atZero > 0f, "at 0% the spike's knockback is greater than 0 (" + atZero + ")");
+			Check(Math.Abs(atZero - 38f) < 0.25f, "at 0%, weight 100, damage 10: bias 18 + base 20 = 38 (" + atZero + ")");
+			Check(atHigh > atZero, "at 150% the same hit is stronger (" + atHigh + " > " + atZero + ")");
+			Check(Math.Abs(atHigh - 164f) < 0.25f, "at 150%, weight 100, damage 10: 164 (" + atHigh + ")");
+			Check(atHigh > KnockbackMath.TumbleThreshold, "at 150% it is past the tumble threshold 80");
+			Check(KnockbackMath.Hitstun(atHigh) > 0, "hitstun follows that knockback (" + KnockbackMath.Hitstun(atHigh) + " frames)");
+		}
 
 		var alreadyNormal = BossNormal();
 		float percent = alreadyNormal.Percent;

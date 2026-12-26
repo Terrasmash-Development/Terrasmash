@@ -342,6 +342,30 @@ namespace MeleeTerraria.Common.UI.Hud
 
 		// ------------------------------------------------------------------------------------------------- the bubbles
 
+		/// <summary>The bubbles are drawn opaque, one over another: those that would cover each other slide apart along the edge.</summary>
+		private static void SeparateBubbles()
+		{
+			if (_model == null)
+				return;
+			Span<MagnifierMath.Bubble> places = stackalloc MagnifierMath.Bubble[MaxSlots];
+			int n = 0;
+			foreach (Bubble b in Bubbles)
+				if (b.Shown)
+					places[n++] = b.Place;
+			if (n < 2)
+				return;
+			PresentationParameters pp = Main.instance.GraphicsDevice.PresentationParameters;
+			int bw = pp.BackBufferWidth > 0 ? pp.BackBufferWidth : Main.screenWidth, bh = pp.BackBufferHeight > 0 ? pp.BackBufferHeight : Main.screenHeight;
+			HudView hv = HudSystem.View(bw, bh);
+			PixelRect seen = MeleeCameraSystem.VisibleRectFor(bw, bh);
+			HostMagnifierMath.Separate(places.Slice(0, n), 2f * _model.DrawnRadius(), seen.X, seen.Y, seen.Width, seen.Height,
+			                           hv.X, hv.Y, hv.W, hv.H, HudSystem.Layout.HalfHeight);
+			n = 0;
+			foreach (Bubble b in Bubbles)
+				if (b.Shown)
+					b.Place = places[n++];
+		}
+
 		private static bool DrawLayer()
 		{
 			if (_broken || Main.dedServ || !HudUp() || !EngineConfig.Enabled) { Hide(); return true; }
@@ -383,6 +407,7 @@ namespace MeleeTerraria.Common.UI.Hud
 						b.Place = HostMagnifierMath.PlaceInRect((float)px, (float)py, seen.X, seen.Y, seen.Width, seen.Height, hv.X, hv.Y, hv.W, hv.H, HudSystem.Layout.HalfHeight);
 					}
 				}
+				SeparateBubbles();
 			}
 			if (_broken || _model == null || _painter == null)
 				return true;

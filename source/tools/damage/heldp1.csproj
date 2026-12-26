@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<!-- heldp1 (lote GG): Terraria holds a fighter P1. The REAL EngineDriver.Held.cs and MatchLife.cs run against stubs
+     (HeldLocalStubs.cs); the rules in Terraria-bound files are checked in their source (HeldLocalTests.cs). -->
+<PropertyGroup><TML>C:/Program Files (x86)/Steam/steamapps/common/tModLoader</TML><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization><PlatformTarget>x64</PlatformTarget><NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn></PropertyGroup>
+<ItemGroup>
+<Compile Include="HeldLocalTests.cs"/>
+<Compile Include="HeldLocalStubs.cs"/>
+<Compile Include="../../Common/Engine/EngineDriver.Held.cs"/>
+<Compile Include="../../Common/Modes/MatchLife.cs"/>
+<Compile Include="../../Common/Engine/Native.Modes.cs"/>
+<Compile Include="../../Common/Engine/MeleeCore.cs"/>
+<Compile Include="../../Common/Engine/TileCollision.cs"/>
+<Compile Include="../../Common/Engine/Native.Collision.cs"/>
+<Compile Include="../../Common/Physics/MeleeUnits.cs"/>
+<EmbeddedResource Include="../../Common/Players/MeleePlayer.cs" LogicalName="MeleePlayer.cs"/>
+<EmbeddedResource Include="../../Common/Engine/EngineDriver.cs" LogicalName="EngineDriver.cs"/>
+<EmbeddedResource Include="../../Common/Engine/EngineDriver.Selection.cs" LogicalName="EngineDriver.Selection.cs"/>
+<EmbeddedResource Include="../../Common/Engine/EngineSession.cs" LogicalName="EngineSession.cs"/>
+<EmbeddedResource Include="../../Common/Modes/MeleeModes.cs" LogicalName="MeleeModes.cs"/>
+<EmbeddedResource Include="../../Common/Engine/CpuDummies.cs" LogicalName="CpuDummies.cs"/>
+<EmbeddedResource Include="../../Common/Terrasmash/TerrasmashMatch.cs" LogicalName="TerrasmashMatch.cs"/>
+<EmbeddedResource Include="../../Common/BossRush/BossRushSystem.cs" LogicalName="BossRushSystem.cs"/>
+<EmbeddedResource Include="../../Common/Combat/HitBridgePlayer.cs" LogicalName="HitBridgePlayer.cs"/>
+<Reference Include="FNA"><HintPath>$(TML)/Libraries/FNA/1.0.0/FNA.dll</HintPath><Private>true</Private></Reference>
+</ItemGroup>
+</Project>

@@ -1,8 +1,12 @@
 # Compilar `melee_core.dll` en Windows
 
 `Build-MeleeCore.bat` construye `melee_core.dll` en el PC del jugador. No hace falta
-ser administrador, ni tener Git, ni tener MSYS2, ni tener el disco del juego.
-El disco no entra en esta compilación.
+ser administrador, ni tener Git, ni tener MSYS2. Sí hace falta el disco de tu
+propio Melee ya extraído: la compilación verifica unas tablas contra su
+`main.dol` (`<carpeta de datos>\files\main.dol`, que escribe el paso 1 de
+`Setup-Terrasmash.bat`; también vale `MELEE_DOL` apuntando a un `main.dol` fuera
+del repo). Sin él, el script se detiene al empezar, antes de descargar nada, y
+dice qué hacer. El disco no se copia ni sale de tu PC.
 
 El resultado queda en la carpeta de datos del jugador:
 
@@ -13,7 +17,8 @@ Al lado se escriben `melee_core.sha256` y `melee_core.build.log`.
 ## Cómo ejecutarlo
 
 Doble clic en `Build-MeleeCore.bat`. Al terminar, la ventana espera una tecla
-solo si el bat se abrió sin argumentos.
+si el bat se abrió sin argumentos o si terminó con error (código distinto de 0),
+para que se pueda leer el mensaje.
 
 Desde una consola, en la raíz del repo:
 
@@ -21,30 +26,46 @@ Desde una consola, en la raíz del repo:
 Build-MeleeCore.bat
 Build-MeleeCore.bat -Root D:\Terrasmash
 Build-MeleeCore.bat -ChangeRoot
+Build-MeleeCore.bat -Rebuild
 Build-MeleeCore.bat -Clean
 ```
 
 `-Root` elige la carpeta y no pregunta. Si la ruta tiene espacios, va entre
-comillas. `-ChangeRoot` vuelve a preguntar. `-Clean` borra `build\` y la DLL
-(más `melee_core.dll.bak`, `melee_core.dll.tmp`, el log y el sha256) y deja
-el toolchain ya descargado. No se detiene ahí: sigue con el configure y la
-compilación.
+comillas. `-ChangeRoot` vuelve a preguntar. `-Rebuild` compila todo otra vez
+con el compilador y las fuentes que ya están extraídos: borra la compilación de
+melee-pc (`build-win`) y la del puente, y la DLL actual se queda hasta que la
+nueva está lista. `-Clean` empieza la parte nativa de cero: borra además el
+árbol de melee-pc, el compilador extraído (`toolchain\winlibs` y
+`toolchain\python`), `toolchain\pins.state` y la DLL con sus ficheros
+(`melee_core.dll.bak`, `.tmp`, el log, el sha256 y `melee_core.build-id`). Se
+quedan las descargas (`toolchain\downloads`), `HSDRaw.dll` y todo lo que escribe
+Setup (`build\stamps`, los conversores y los ficheros convertidos). Ni
+`-Rebuild` ni `-Clean` se detienen ahí: siguen con el configure y la
+compilación. Estas carpetas se borran donde viven el compilador y la
+compilación, que no es la carpeta de datos si su ruta tiene espacios (arriba).
+Antes de borrar nada se comprueba que existe `main.dol`: sin él, ni `-Clean` ni
+`-Rebuild` tocan la DLL que funciona.
 
-Con argumentos, el bat no hace pausa al final.
+Con argumentos, el bat solo hace pausa si terminó con error. Un script que lo
+llame puede poner `TERRASMASH_NO_PAUSE=1` para que nunca espere.
 
 ## Carpeta de datos
 
 La primera vez el script pregunta dónde guardar los datos.
 
 - Enter deja la carpeta predeterminada:
-  `%USERPROFILE%\Documents\My Games\Terraria\tModLoader\Terrasmash`
+  `Documents\My Games\Terraria\tModLoader\Terrasmash` (la carpeta Documentos real
+  del usuario, aunque OneDrive la tenga en otro sitio). Si esa ruta tiene acentos,
+  es demasiado larga, está en un recurso de red o dentro de OneDrive (se subirían
+  varios GB), se ofrece `C:\Terrasmash` en su lugar (`C:\TerrasmashData` si el
+  propio repo está en `C:\Terrasmash`). El puntero sigue en la carpeta de tModLoader.
 - Una ruta absoluta escrita a mano también vale.
 - `*` abre el selector de carpetas.
 - Sin consola interactiva y sin `-Root`, se usa la predeterminada.
 
 La elección se guarda en una sola línea UTF-8 en:
 
-`%USERPROFILE%\Documents\My Games\Terraria\tModLoader\Terrasmash.root.txt`
+`Documents\My Games\Terraria\tModLoader\Terrasmash.root.txt` (la misma carpeta Documentos)
 
 Las veces siguientes se reutiliza. `-ChangeRoot` la cambia.
 
@@ -52,9 +73,14 @@ Dentro de esa carpeta el script crea `native\`, `toolchain\` y `build\`.
 Comprueba que puede escribir y que hay espacio libre. La carpeta no puede ser
 el propio código fuente ni una subcarpeta suya.
 
-Las rutas con espacios o con caracteres no ASCII se trabajan a través de una
-letra de unidad (`subst`) para que el compilador vea una ruta corta. Al
-terminar, el script suelta esa letra. No crea un enlace ni borra la carpeta real.
+La ruta de la carpeta de datos tiene que ser ASCII normal y de 150 caracteres
+como máximo (el motor no abre otra cosa); si no, el script se detiene al
+empezar y propone `C:\Terrasmash`. El enlazador de MinGW parte las rutas por los
+espacios: si la ruta de datos los tiene, el compilador y la compilación
+(`toolchain\`, `build\melee-pc`) se ponen en `%LOCALAPPDATA%\Terrasmash\work` y
+la DLL sigue yendo a `native\` de la carpeta de datos. En todos los casos el
+compilador ve ese trabajo a través de una letra de unidad (`subst`) para que la
+ruta sea corta. Al terminar, el script suelta esa letra. No crea un enlace ni borra la carpeta real.
 El log y `melee_core.build.log` imprimen la DLL dentro de la carpeta de datos
 real (`native\melee_core.dll`), no la letra. Si esa letra cambia respecto a la
 guardada en `toolchain\pins.state`, se borra `build-win` y el configure se hace
@@ -62,7 +88,9 @@ otra vez.
 
 ## Qué descarga
 
-Todo queda bajo la carpeta de datos. Nada se instala en Archivos de programa.
+Todo queda bajo la carpeta de datos (o, si su ruta tiene espacios, lo del
+compilador y la compilación bajo `%LOCALAPPDATA%\Terrasmash\work`). Nada se
+instala en Archivos de programa.
 
 - WinLibs GCC 16.2.0 posix UCRT r2, en zip.
   Tamaño `273613326` bytes.
@@ -118,7 +146,20 @@ definitivo solo aparece cuando el tamaño pineado (si el pin trae uno) y el
 SHA-256 cuadran. Si el fichero completo no cuadra, se borra el parcial y se
 para. Un corte de red no borra el parcial.
 
-`-Clean` no borra `toolchain\` ni `files\`.
+Un compilador (o el Python de reserva) ya extraído solo se reutiliza si la
+extracción terminó: lo último que se escribe es `.terrasmash-extracted`, con el
+SHA-256 del zip fijado. Sin ese fichero, o con otro hash, se extrae otra vez
+(gcc.exe está entre los primeros archivos del zip y las cabeceras entre los
+últimos, así que "hay un gcc.exe" no dice nada). Con el configure de CMake
+pasa lo mismo: `build-win\.terrasmash-configured` se escribe cuando `cmake`
+terminó con 0; sin él, `cmake` se ejecuta otra vez aunque exista `build.ninja`.
+
+`-Clean` no borra `toolchain\downloads` ni `files\`.
+
+La DLL guarda `native\melee_core.build-id`: un SHA-256 de `native\`,
+`scripts\native\` y los pines (con las variables de entorno que los cambian).
+Setup lo compara con el de su copia del repo y vuelve a ejecutar este bat si
+no coincide.
 
 Actualizar es volver a ejecutar el bat. Si el commit, el hash de WinLibs, el
 minor 50 y los tres SHA de Aurora (Dawn, SDL3 y nod) no cambiaron, `ninja`
@@ -130,7 +171,7 @@ todas las comprobaciones.
 ## Comprobaciones
 
 La DLL tiene que ser un PE x64, con base de imagen `0x10000000`, sin
-`DYNAMIC_BASE` ni `HIGH_ENTROPY_VA`, y exportar exactamente los 128 nombres de
+`DYNAMIC_BASE` ni `HIGH_ENTROPY_VA`, y exportar exactamente los 130 nombres de
 `native\EXPORTS_v250.txt`. El tamaño tiene que estar entre 1 MB y 800 MB.
 El minor leído de `native\src\mtb.h` tiene que ser
 `50u`. Si un parche dice `STOP:`, `upstream changed?` o `statement expected`,
@@ -146,12 +187,19 @@ anterior a `melee_core.dll`. Si no puede, el `STOP` incluye la ruta de
 Los mensajes de parada empiezan por `STOP:`.
 
 - No hay red: vuelve a ejecutar el bat. Un zip que ya pasó el hash se reutiliza.
-- Poco espacio: el script pide unos 8 GB libres en el disco de la carpeta de
-  datos. Esa cifra no está medida en una build limpia; es un margen. Se puede
-  cambiar con la variable de entorno `TERRASMASH_MIN_FREE_BYTES` (bytes).
+- Poco espacio: la comprobación se hace una sola vez, al empezar y antes de
+  descargar nada, y es la misma que hace Setup: unos 8 GiB libres en el disco de
+  la carpeta de datos, restando lo que esa carpeta ya contiene. Esa cifra no está
+  medida en una build limpia; es un margen (el compilador con sus descargas y la
+  compilación ocupan unos 1,7 GB medidos; el disco extraído, 1,46 GB). Si el
+  compilador y la compilación están en otro disco (ruta con espacios), se piden
+  además 3 GiB libres en ese disco. Se puede cambiar con la variable de entorno
+  `TERRASMASH_MIN_FREE_BYTES` (bytes).
 - El antivirus pone `gcc.exe` en cuarentena o lo deja abierto: restaura el
-  fichero, excluye la carpeta de datos y vuelve a ejecutar. El script no
-  reintenta un hash distinto ni un fichero en cuarentena.
+  fichero, excluye la carpeta de datos y vuelve a ejecutar, o ejecuta
+  `Build-MeleeCore.bat -Clean` para extraer el compilador otra vez desde el zip
+  descargado. El script no reintenta un hash distinto ni un fichero en
+  cuarentena.
 - Windows no es x64, o PowerShell es de 32 bits: no se produce la DLL.
 - La ruta es demasiado larga: el script intenta una letra de unidad. Si no
   puede, el mensaje pide una carpeta corta, por ejemplo `D:\Terrasmash`.
@@ -159,11 +207,15 @@ Los mensajes de parada empiezan por `STOP:`.
 ## Desinstalar
 
 Borra, dentro de la carpeta de datos, `toolchain\`, `build\` y
-`native\melee_core.dll`, más `melee_core.dll.bak`, `melee_core.sha256` y
-`melee_core.build.log`.
+`native\melee_core.dll`, más `melee_core.dll.bak`, `melee_core.sha256`,
+`melee_core.build-id` y `melee_core.build.log`. Si la ruta de datos tenía
+espacios, borra también `%LOCALAPPDATA%\Terrasmash\work`. `toolchain\` guarda tu
+`HSDRaw.dll` si lo pusiste ahí, y `build\` lo que escribe Setup (marcas,
+conversores, copia del mod): si solo quieres rehacer la parte nativa, usa
+`-Clean`.
 
-No borres `files\` si ahí está el disco que tú extraíste: eso es otro paso y
-este bat no lo crea. No desinstales WSL. No hay una entrada en Agregar o
+No borres `files\` si ahí está el disco que tú extraíste: lo escribe el paso 1
+de Setup, no este bat. No desinstales WSL. No hay una entrada en Agregar o
 quitar programas.
 
 La licencia de WinLibs (`COPYING` y textos junto a ella) se queda dentro del

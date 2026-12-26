@@ -2,10 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.GameContent.Events;
 using Terraria.ID;
+using Terraria.IO;
 using Terraria.ModLoader;
 using MeleeTerraria.Common.Physics;
 using MeleeTerraria.Common.Terrasmash;
@@ -15,14 +17,15 @@ namespace MeleeTerraria.Common.Modes
 	/// <summary>
 	/// The original modes' match environment in Terraria (user decision D-user-original-mode-env; docs/TERRASMASH_MODES.md,
 	/// "Entorno de los modos originales"). While a STOCK / TIME / STAMINA match is on (TerrasmashSystem.Mode has a map
-	/// anchor and the anchor is placed; TERRASMASH! is never touched):
+	/// anchor and the anchor is placed; Terrasmash is never touched):
 	///  - the clock stops: Main.UpdateTime is not run (it advances Main.time by Main.dayRate at IL_038F..IL_03A0 and, every
 	///    tick, rolls rain / slime rain (IL_01FA..IL_034B), runs the Lunatic Cultist, party, lantern night, sandstorm, Old
 	///    One's Army and credits clocks (IL_03A5..IL_03C8), counts the Moon Lord down (IL_04BD), spawns the Eye of Cthulhu
 	///    (IL_06A5..IL_071E), the mechanical bosses (IL_0734..IL_0863) and Deerclops (IL_0873..IL_093F) at night, drops the
 	///    meteor (HandleMeteorFall), starts the next day / night (UpdateTime_StartDay: eclipse, goblins, pirates...;
 	///    UpdateTime_StartNight: blood moon, Eye and mechanical boss flags, lantern night) and moves town NPCs in), so
-	///    nothing time-driven happens; the clock is saved at the start and written back exactly at the end;
+	///    nothing time-driven happens; the clock is saved at the start and written back exactly at the end (a world save
+	///    during the match writes the real clock too: SaveRealClock);
 	///  - no NPC spawns: NPC.SpawnNPC is not run (it spawns the slime rain's slimes at IL_0171, BEFORE the tModLoader
 	///    spawn-rate hook at IL_175A, so EditSpawnRate alone cannot stop them), plus maxSpawns = 0 in EditSpawnRate for any
 	///    other caller (the vanilla and modded spawn pool, NPCLoader.ChooseSpawn at IL_2942, sits behind the
@@ -98,6 +101,10 @@ namespace MeleeTerraria.Common.Modes
 			On_Main.startPumpkinMoon += HoldPumpkinMoon;
 			On_Main.startSnowMoon += HoldFrostMoon;
 			On_DD2Event.StartInvasion += HoldOldOnesArmy;
+			On_WorldFile.SetTempToOngoing += SaveRealClock;
+			On_WorldFile.SetTempToCache += SaveRealClockFromCache;
+			if (TempTime == null || TempDayTime == null)
+				Log("WorldFile._tempTime / _tempDayTime not found: a world saved during a match keeps the match's clock");
 		}
 
 		public override void Unload()
@@ -112,6 +119,8 @@ namespace MeleeTerraria.Common.Modes
 			On_Main.startPumpkinMoon -= HoldPumpkinMoon;
 			On_Main.startSnowMoon -= HoldFrostMoon;
 			On_DD2Event.StartInvasion -= HoldOldOnesArmy;
+			On_WorldFile.SetTempToOngoing -= SaveRealClock;
+			On_WorldFile.SetTempToCache -= SaveRealClockFromCache;
 			ResetAll();
 			_mod = null;
 		}
@@ -401,7 +410,7 @@ namespace MeleeTerraria.Common.Modes
 
 		/// <summary>
 		/// Why an original match cannot start now (English, for the stage select), or null: a boss fight is on somewhere in
-		/// the world, or the Moon Lord is about to come (ArenaCleanup.StartRefusal). Never refused in TERRASMASH!.
+		/// the world, or the Moon Lord is about to come (ArenaCleanup.StartRefusal). Never refused in Terrasmash.
 		/// </summary>
 		public static string StartRefusal()
 		{
@@ -420,6 +429,34 @@ namespace MeleeTerraria.Common.Modes
 				return;
 			}
 			orig();
+		}
+
+		private static readonly FieldInfo TempTime = typeof(WorldFile).GetField("_tempTime", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+		private static readonly FieldInfo TempDayTime = typeof(WorldFile).GetField("_tempDayTime", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+
+		/// <summary>
+		/// A save during a match (the autosave, on its own thread) copies Main's clock into WorldFile's temps, and those go to the file. The
+		/// match's noon or midnight must not: a game closed before the next save would load with it, and Main.UpdateTime ends an eclipse at
+		/// night and a blood moon by day. The file gets the real clock, so the load has nothing to repair (a clock written at PostWorldLoad
+		/// is lost: WorldGen.FinishPlayWorld runs WorldFile.SetOngoingToTemps after it).
+		/// </summary>
+		private static void SaveRealClock(On_WorldFile.orig_SetTempToOngoing orig) => CopyWithRealClock(() => orig());
+
+		/// <summary>
+		/// The same for the save on the way out, which copies the clock WorldGen.SaveAndQuitCallBack put aside (WorldFile.CacheSaveTime). The usual
+		/// exits have run PreSaveAndQuit by then and the clock is already the real one; accepting a Steam invitation (Main.OpenPlayerSelect) has not.
+		/// </summary>
+		private static void SaveRealClockFromCache(On_WorldFile.orig_SetTempToCache orig) => CopyWithRealClock(() => orig());
+
+		private static void CopyWithRealClock(Action copy)
+		{
+			WorldClock? real = World.RealClock;   // read before and after: the match may begin or end on the game's thread meanwhile
+			copy();
+			real ??= World.RealClock;
+			if (real == null)
+				return;
+			TempTime?.SetValue(null, real.Value.Time);
+			TempDayTime?.SetValue(null, real.Value.DayTime);
 		}
 
 		private static void SkipSpawnNPC(On_NPC.orig_SpawnNPC orig)

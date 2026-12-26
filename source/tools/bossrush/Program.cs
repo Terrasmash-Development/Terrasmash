@@ -18,6 +18,7 @@ static partial class Program
 
 	static void Check(string what, bool ok, string detail = "")
 	{
+		if (NeedsData.Skip(what)) return;
 		if (ok) _passed++; else _failed++;
 		Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}{(detail.Length > 0 ? "  [" + detail + "]" : "")}");
 	}
@@ -77,8 +78,6 @@ static partial class Program
 		void SquareFrame(int x, int y) { for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (InWorld(x + dx, y + dy)) Frame(x + dx, y + dy, dx == 0 && dy == 0); }
 		public void PlaceChest(int x, int y, int id) { for (int dx = 0; dx < 2; dx++) for (int dy = 0; dy < 2; dy++) { Cells[x + dx, y + dy].HasTile = true; Cells[x + dx, y + dy].TileType = Chest; ChestIds[x + dx, y + dy] = id; Cells[x + dx, y + dy].TileFrameX = (short)(dx * 18); Cells[x + dx, y + dy].TileFrameY = (short)(dy * 18); } }
 	}
-
-	sealed class WorldClockBox { public WorldClock Clock; }
 
 	/// <summary>A big empty sky above a dirt ground: Final Destination fits at (ax, ay).</summary>
 	static Grid SkyWorld(int w = 1200, int h = 700, int ground = 350)
@@ -214,7 +213,7 @@ static partial class Program
 			g.Cells[ax + 30, ay + 20].LiquidAmount = 255;
 			g.Cells[ax - 40, ay + 2].RedWire = true;
 			var before = g.Clone();
-			var check = FinalDestinationPlacement.Check(g, ax, ay, createFd: true, FinalDestinationShape.BuiltIn());
+			var check = FinalDestinationPlacement.Check(g, ax, ay, createFd: true, TestShapes.FinalDestination());
 			Check("a chest, a wall, a liquid inside the box: Final Destination refuses (Blocked), so no floor can be asked for there", check.Verdict == AnchorVerdict.Blocked && check.BlockerCount >= 6, $"{check.Verdict} {check.BlockerCount}");
 			Check("the refusal wrote nothing", g.SameAs(before));
 		}
@@ -229,7 +228,7 @@ static partial class Program
 			g.Cells[ax + 90, ay + 50].Slope = Terraria.ID.SlopeType.SlopeDownRight;   // a sloped empty cell
 			g.Cells[ax - 95, ay + 45].TileType = 7;        // R3: a residual type without a tile (the reviewer's case)
 			g.Cells[ax + 100, ay + 5].TileFrameX = 18;      // R3: a residual frame without a tile
-			var shape = FinalDestinationShape.BuiltIn();
+			var shape = TestShapes.FinalDestination();
 			Check("Final Destination fits here", FinalDestinationPlacement.Check(g, ax, ay, true, shape).Ok);
 			foreach (var (x, y) in FinalDestinationPlacement.FootprintTiles(shape, ax, ay)) { g.Cells[x, y].HasTile = true; g.Cells[x, y].TileType = Fd; }
 			var withFd = g.Clone();
@@ -293,6 +292,38 @@ static partial class Program
 			Check("a fighter standing on the extension delays the removal", !ArenaFloor.CanRemove(record, new[] { (640, 200) }, fdTile));
 			Check("a fighter on FD's own deck does not", ArenaFloor.CanRemove(record, new[] { (610, 200) }, fdTile));
 			Check("a fighter in the air above the box, or nobody, does not", ArenaFloor.CanRemove(record, new[] { (640, 150) }, fdTile) && ArenaFloor.CanRemove(record, Array.Empty<(int, int)>(), fdTile));
+		}
+		{
+			// Sol review of round 2, finding 3: the pause menu's restart on the same arena must not pull the extension from under a fighter standing on it.
+			// The model of the host: a match that ends for good removes the floor now; a restart on the arena only asks, and the floor goes on the first
+			// tick with nobody on the extension (BossRushFloorWorld.RequestNormal / Tick, ArenaFloor.CanRemove).
+			Check("the policy: a match that ends for good removes the floor now, a restart on the arena waits for the players",
+				BossFightHere.FloorAtMatchEnd(false) == FloorEnd.Now && BossFightHere.FloorAtMatchEnd(true) == FloorEnd.WhenFree);
+			foreach (bool keepArena in new[] { false, true })
+			{
+				var g = SkyWorld(); int ax = 600, ay = 200;
+				var record = ArenaFloor.FloorRecord.At(ax, ay, ArenaFloor.BlastBoxFootprint());
+				ArenaFloor.Place(g, record, out _);
+				bool fdTile(int x, int y) => Math.Abs(x - ax) <= 18 && y == ay;
+				var feet = new List<(int, int)> { (ax + 40, ay) };      // a fighter on the extension, beyond FD's own deck
+				bool wanted = false;
+				int removedAtOnce = 0;
+				if (BossFightHere.FloorAtMatchEnd(keepArena) == FloorEnd.Now) removedAtOnce = ArenaFloor.Remove(g, record);
+				else wanted = true;
+				bool underFeet = g.IsFloor(ax + 40, ay);
+				int removedWhileStanding = 0;
+				for (int tick = 0; tick < 120 && wanted; tick++)
+					if (ArenaFloor.CanRemove(record, feet, fdTile)) { removedWhileStanding = ArenaFloor.Remove(g, record); wanted = false; }
+				bool stillUnder = g.IsFloor(ax + 40, ay);
+				feet[0] = (ax + 6, ay);                                    // the fighter walks onto Final Destination's own deck
+				int removedAfter = 0;
+				if (wanted && ArenaFloor.CanRemove(record, feet, fdTile)) { removedAfter = ArenaFloor.Remove(g, record); wanted = false; }
+				if (!keepArena)
+					Check("a match that ends for good: the extension is gone in the same call (the anchor goes with it)", removedAtOnce > 0 && !underFeet);
+				else
+					Check("a restart on the arena: the extension stays under a fighter standing on it for 120 ticks, and goes on the first tick he is on the deck",
+						removedAtOnce == 0 && underFeet && removedWhileStanding == 0 && stillUnder && removedAfter > 0 && !g.IsFloor(ax + 40, ay) && !wanted);
+			}
 		}
 
 		Console.WriteLine("== 4. the lock-on gate in the paused world (AutoAimWorldGate) ==");
@@ -574,28 +605,22 @@ static partial class Program
 
 		Console.WriteLine("== 12. R2 (review R1, finding 1): the world journals follow tModLoader's real hook order (OnWorldLoad -> LoadWorldData -> PostWorldLoad) ==");
 		{
-			// mid-run save, abrupt quit, reload: the floor and the clock come back from the journal at PostWorldLoad, never before
+			// mid-run save, abrupt quit, reload: the floor comes back from the journal at PostWorldLoad, never before (the clock has no journal: tools/damage/WorldSaveTests.cs)
 			var g = SkyWorld(); int ax = 300, ay = 150;
 			var pristine = g.Clone();
 			var record = ArenaFloor.FloorRecord.At(ax, ay, ArenaFloor.FootprintFor(ArenaFloor.VisibleWorldRect(1280, 720, 1f)));
 			ArenaFloor.Place(g, record, out _);
 			var savedFloor = record.ToFields();                        // SaveWorldData mid-run
-			var day = new WorldClock { Time = 27000, DayTime = true, MoonPhase = 3, SundialCooldown = 2 };
-			var world = new PausedWorld(); world.Begin(day);           // the run paused the world and keeps night
-			var live = new WorldClock { Time = NightRules.Midnight, DayTime = false, MoonPhase = 3 };
-			var savedClock = world.Saved;                              // SaveWorldData: the real clock
 			// ... abrupt quit; a new process loads the world
 			var floorJournal = new WorldJournal<ArenaFloor.FloorRecord>();
-			var clockJournal = new WorldJournal<WorldClockBox>();
-			floorJournal.OnWorldLoad(); clockJournal.OnWorldLoad();
-			Check("OnWorldLoad runs before LoadWorldData: nothing is pending yet (the v2 code restored here and found nothing: the review's finding)", floorJournal.Pending == null && clockJournal.Pending == null && floorJournal.PostWorldLoad() == null);
-			floorJournal.Load(ArenaFloor.FloorRecord.FromFields(savedFloor)); clockJournal.Load(new WorldClockBox { Clock = savedClock });
-			Check("LoadWorldData: the records are pending, nothing applied yet", floorJournal.Pending != null && clockJournal.Pending != null && floorJournal.Applied == 0 && g.IsFloor(ax, ay + 5) && !live.Equals(day));
-			var fr = floorJournal.PostWorldLoad(); var cr = clockJournal.PostWorldLoad();
+			floorJournal.OnWorldLoad();
+			Check("OnWorldLoad runs before LoadWorldData: nothing is pending yet (the v2 code restored here and found nothing: the review's finding)", floorJournal.Pending == null && floorJournal.PostWorldLoad() == null);
+			floorJournal.Load(ArenaFloor.FloorRecord.FromFields(savedFloor));
+			Check("LoadWorldData: the record is pending, nothing applied yet", floorJournal.Pending != null && floorJournal.Applied == 0 && g.IsFloor(ax, ay + 5));
+			var fr = floorJournal.PostWorldLoad();
 			if (fr != null) ArenaFloor.Remove(g, fr);
-			if (cr != null) live = cr.Clock;
-			Check("PostWorldLoad: the floor is removed (the world is pristine) and the real day clock is written back, each once", fr != null && g.SameAs(pristine) && live.Equals(day) && floorJournal.Applied == 1 && clockJournal.Applied == 1 && floorJournal.Pending == null);
-			Check("a second PostWorldLoad applies nothing", floorJournal.PostWorldLoad() == null && clockJournal.PostWorldLoad() == null && floorJournal.Applied == 1);
+			Check("PostWorldLoad: the floor is removed (the world is pristine), once", fr != null && g.SameAs(pristine) && floorJournal.Applied == 1 && floorJournal.Pending == null);
+			Check("a second PostWorldLoad applies nothing", floorJournal.PostWorldLoad() == null && floorJournal.Applied == 1);
 			var j = new WorldJournal<ArenaFloor.FloorRecord>();
 			j.OnWorldLoad(); j.Load(record);
 			j.OnWorldLoad();
@@ -1322,7 +1347,7 @@ static partial class Program
 
 			}
 
-			var shape = FinalDestinationShape.BuiltIn();
+			var shape = TestShapes.FinalDestination();
 
 			int Ax = 600, Ay = 200;
 
@@ -1885,6 +1910,7 @@ static partial class Program
 
 		RoundsResultsTests();   // br-rounds-results: sections 22-24 (RoundsResultsTests.cs)
 		BossSpawnTests.Run((what, ok, detail) => Check(what, ok, detail));   // br-worms-loot: sections 22-26
+		PauseBossTests.Run((what, ok, detail) => Check(what, ok, detail));   // integration 1022: section 28
 Console.WriteLine($"TEST RESULT: {_passed} passed, {_failed} failed");
 		return _failed == 0 ? 0 : 1;
 	}
