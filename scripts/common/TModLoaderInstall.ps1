@@ -155,7 +155,7 @@ function Test-DotNetSdk {
 }
 
 function Get-DotNetCandidates {
-    # Every dotnet.exe worth asking: the one bundled with tModLoader first, then the ones on the PATH.
+    # Every dotnet.exe worth asking: the one bundled with tModLoader first, then the ones on the PATH, then Setup's.
     param([string]$BundledExe)
     $list = New-Object System.Collections.Generic.List[string]
     if ($BundledExe) { $list.Add($BundledExe) }
@@ -171,6 +171,8 @@ function Get-DotNetCandidates {
     $cmd = $null
     try { $cmd = Get-Command dotnet -ErrorAction SilentlyContinue } catch { $cmd = $null }
     if ($cmd -and $cmd.Source -and -not $list.Contains([string]$cmd.Source)) { $list.Add([string]$cmd.Source) }
+    # Last, the copy that Setup keeps in the data folder (Use-PortableDotNet of SetupTools.ps1).
+    if ($script:PortableDotNetExe -and -not $list.Contains([string]$script:PortableDotNetExe)) { $list.Add([string]$script:PortableDotNetExe) }
     return $list.ToArray()
 }
 

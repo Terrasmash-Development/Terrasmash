@@ -7,6 +7,8 @@
 #   3. Converters and generators    -> css, hud, models, results, audio_us, sss
 #      A missing HSDRaw.dll is downloaded into <data>\toolchain unless -NoDownload is set.
 #   4. Build-Terrasmash.bat         -> Mods\MeleeTerraria.tmod
+# Before step 1, a missing Python or .NET SDK is downloaded into <data>\toolchain (common\SetupTools.ps1) unless
+# -NoDownload is set.
 # Asks for the data folder once, then passes -Root to Build-MeleeCore.bat.
 
 param(
@@ -28,6 +30,7 @@ $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'common\TerrasmashRoot.ps1')
 . (Join-Path $PSScriptRoot 'common\TModLoaderInstall.ps1')
 . (Join-Path $PSScriptRoot 'native\pins.ps1')
+. (Join-Path $PSScriptRoot 'common\SetupTools.ps1')
 # One free-space floor for both: the one of the native step (it needs the most), checked once in Resolve-TerrasmashRoot.
 $script:TerrasmashMinFreeBytes = [int64]$script:MinFreeBytes
 
@@ -95,27 +98,38 @@ function Remove-Stamp {
     if ([System.IO.File]::Exists($path)) { [System.IO.File]::Delete($path) }
 }
 
+function Test-PythonCommand {
+    # True when this command is Python 3.8 or newer.
+    param([string]$File, [string[]]$Pre)
+    if (-not (Get-Command $File -ErrorAction SilentlyContinue)) { return $false }
+    $ver = & $File @($Pre + @('-c', "import sys; print('%d.%d' % (sys.version_info[0], sys.version_info[1]))"))
+    if ($LASTEXITCODE -ne 0) { return $false }
+    $parts = ([string]$ver).Trim().Split('.')
+    if ($parts.Count -lt 2) { return $false }
+    $maj = 0; $min = 0
+    [void][int]::TryParse($parts[0], [ref]$maj)
+    [void][int]::TryParse($parts[1], [ref]$min)
+    return ($maj -gt 3 -or ($maj -eq 3 -and $min -ge 8))
+}
+
 function Find-Python {
+    # The player's Python first; then the copy that Setup keeps in the data folder.
+    param([string]$DataRoot)
     $cands = @(
         @{ File = 'py'; Pre = @('-3') },
         @{ File = 'python'; Pre = @() },
         @{ File = 'python3'; Pre = @() }
     )
     foreach ($cand in $cands) {
-        $cmd = Get-Command $cand.File -ErrorAction SilentlyContinue
-        if (-not $cmd) { continue }
-        $ver = & $cand.File @($cand.Pre + @('-c', "import sys; print('%d.%d' % (sys.version_info[0], sys.version_info[1]))"))
-        if ($LASTEXITCODE -ne 0) { continue }
-        $parts = ([string]$ver).Trim().Split('.')
-        if ($parts.Count -lt 2) { continue }
-        $maj = 0; $min = 0
-        [void][int]::TryParse($parts[0], [ref]$maj)
-        [void][int]::TryParse($parts[1], [ref]$min)
-        if ($maj -gt 3 -or ($maj -eq 3 -and $min -ge 8)) {
-            return @{ File = $cand.File; Pre = $cand.Pre }
+        if (Test-PythonCommand $cand.File $cand.Pre) { return @{ File = $cand.File; Pre = $cand.Pre } }
+    }
+    if ($DataRoot) {
+        $exe = Get-PortablePythonExe $DataRoot
+        if ((Test-SetupToolReady $exe ([string]$script:PythonEmbedSha256).ToLowerInvariant()) -and (Test-PythonCommand $exe @())) {
+            return @{ File = $exe; Pre = @() }
         }
     }
-    throw 'Python 3.8 or newer is required (the py -3 or python command). It is not downloaded.'
+    throw 'Python 3.8 or newer was not found (the py -3 or python command).'
 }
 
 function Invoke-Python {
@@ -948,15 +962,17 @@ function Get-SetupPeekRoot {
 
 function Assert-SetupReady {
     # What would stop the run later, after the extraction and the DLL build, reported all at once.
-    # Writes nothing.
+    # Writes nothing. Python and the .NET SDK are not reported when Setup can download them: their names are
+    # returned, for Install-SetupTools.
     param([string]$DataRoot)
+    $download = New-Object System.Collections.Generic.List[string]
     $missing = New-Object System.Collections.Generic.List[string]
     if (-not $script:SkipConvert -and -not [string]::IsNullOrWhiteSpace($script:HsdRaw) -and -not (Test-Path -LiteralPath $script:HsdRaw -PathType Leaf)) {
         $missing.Add("The -HsdRaw file does not exist: $($script:HsdRaw). Correct the path or leave -HsdRaw out.")
     }
     if (-not $script:SkipDisc -and -not (Test-ExtractPresent $DataRoot $script:Iso)) {
-        try { $null = Find-Python } catch {
-            $missing.Add('Python 3.8 or newer (the py -3 or python command). Install it from https://www.python.org/downloads/windows/')
+        try { $null = Find-Python $DataRoot } catch {
+            if (-not $script:NoDownload) { $download.Add('python') } else { $missing.Add('Python 3.8 or newer (the py -3 or python command). Install it from https://www.python.org/downloads/windows/ or run Setup without -NoDownload.') }
         }
     }
     if (-not $script:SkipMod) {
@@ -971,14 +987,24 @@ function Assert-SetupReady {
         if (-not $current) {
             $bundled = ''
             if ($install) { $bundled = $install.DotNet }
+            $null = Use-PortableDotNet $DataRoot
             if (-not (Get-DotNetSdk $bundled)) {
-                $missing.Add((Get-DotNetSdkReport $bundled) + ' Install the .NET 8 SDK (x64) from Microsoft: https://dotnet.microsoft.com/download/dotnet/8.0')
+                if (-not $script:NoDownload) { $download.Add('dotnet') }
+                else { $missing.Add((Get-DotNetSdkReport $bundled) + ' Install the .NET 8 SDK (x64) from Microsoft: https://dotnet.microsoft.com/download/dotnet/8.0 or run Setup without -NoDownload.') }
             }
         }
     }
     if ($missing.Count -gt 0) {
         throw ("Setup cannot start yet. Missing:`n - " + ($missing -join "`n - ") + "`nFix what is listed and run Setup again.")
     }
+    return ,($download.ToArray())
+}
+
+function Install-SetupTools {
+    # Before the long steps: a download that fails stops the run while nothing else has been done.
+    param([string]$DataRoot, [string[]]$Names)
+    if ($Names -contains 'python') { Install-SetupPython $DataRoot }
+    if ($Names -contains 'dotnet') { Install-SetupDotNet $DataRoot }
 }
 
 function Lock-TerrasmashData {
@@ -1001,12 +1027,14 @@ function Lock-TerrasmashData {
 function Invoke-Setup {
     Write-Step 'Terrasmash: player setup'
     $peek = Get-SetupPeekRoot
-    if ($peek) { Assert-SetupReady $peek }
+    $tools = @()
+    if ($peek) { $tools = Assert-SetupReady $peek }
     $data = Resolve-TerrasmashRoot -Root $Root -ChangeRoot:$ChangeRoot -RepoRoot $script:RepoRoot
     $lock = Lock-TerrasmashData $data
     try {
         # The folder was only known after asking for it.
-        if (-not $peek) { Assert-SetupReady $data }
+        if (-not $peek) { $tools = Assert-SetupReady $data }
+        Install-SetupTools $data $tools
         return (Invoke-SetupSteps $data)
     } finally {
         $lock.Dispose()
@@ -1048,7 +1076,7 @@ function Invoke-SetupSteps {
     } elseif (Test-ExtractPresent $data $imagePath) {
         Write-Step "Already done: $files (stamp $extractToken). Step skipped. Use -Rebuild or -Iso to repeat."
     } else {
-        $python = Find-Python
+        $python = Find-Python $data
         $header = Resolve-DiscImage $imagePath
         # The path may just have been typed at the question; step 3 (English audio) needs it too.
         $imagePath = $header.Path
@@ -1112,7 +1140,12 @@ function Invoke-SetupSteps {
         $bmScript = Join-Path $script:RepoRoot 'scripts\native\Build-MeleeCore.ps1'
         $bmArgs = @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', $bmScript, '-Root', $rootForCmd)
         if ($Rebuild) { $bmArgs += '-Rebuild' }
-        $bmCode = Invoke-ChildScript $bmArgs
+        # When Setup brought its own Python, the DLL build uses it and does not download a second one. First in PATH:
+        # a clean Windows has a python.exe there that only opens the Microsoft Store.
+        $oldPath = $env:PATH
+        $ownPython = Get-PortablePythonExe $data
+        if (Test-SetupToolReady $ownPython ([string]$script:PythonEmbedSha256).ToLowerInvariant()) { $env:PATH = (Split-Path -Parent $ownPython) + ';' + $env:PATH }
+        try { $bmCode = Invoke-ChildScript $bmArgs } finally { $env:PATH = $oldPath }
         if ($bmCode -ne 0) { throw "Build-MeleeCore.bat exited with code $bmCode (its log is in $data\build\logs\build.log)" }
         if (-not (Test-Path -LiteralPath $dll)) { throw "Build-MeleeCore.bat finished but $dll is missing" }
     }
@@ -1127,7 +1160,13 @@ function Invoke-SetupSteps {
         throw "$files\PlCo.dat does not exist. Nothing is converted without the extracted disc. Remove -SkipDisc or pass -Iso."
     } else {
         $python = $null
-        try { $python = Find-Python } catch {
+        try {
+            try { $python = Find-Python $data } catch {
+                if ($NoDownload) { throw }
+                Install-SetupPython $data
+                $python = Find-Python $data
+            }
+        } catch {
             Write-Step $_.Exception.Message
             Add-Missing 'generated move data (Python 3.8 or newer was not found)'
         }
@@ -1187,7 +1226,14 @@ function Invoke-SetupSteps {
         # As in Assert-SetupReady: without tModLoader (allowed with -SkipMod) the SDK of the system still counts.
         $bundled = ''
         if ($install) { $bundled = $install.DotNet }
+        $null = Use-PortableDotNet $data
         $sdk = Get-DotNetSdk $bundled
+        if (-not $sdk -and -not $conversionsDone -and -not $NoDownload) {
+            try {
+                Install-SetupDotNet $data
+                $sdk = Get-DotNetSdk $bundled
+            } catch { Write-Step $_.Exception.Message }
+        }
         $runner = $bundled
         if ($sdk) { $runner = $sdk }
         if ($conversionsDone) {
@@ -1202,7 +1248,7 @@ function Invoke-SetupSteps {
             if (Test-Path -LiteralPath $dll) { Write-Step 'The engine DLL is already built.' }
             if (-not $sdk) { Write-Step (Get-DotNetSdkReport $bundled) }
             if (-not $hsd) { Write-Step ("Place HSDRaw.dll at {0} or pass -HsdRaw <path>, and run again." -f (Join-Path $data 'toolchain\HSDRaw.dll')) }
-            if (-not $sdk) { Write-Step 'Install the .NET 8 SDK and run again. Setup does not install the .NET SDK for you.' }
+            if (-not $sdk) { Write-Step 'Install the .NET 8 SDK, or run Setup again without -NoDownload and with internet.' }
             Add-Missing "screens and fighter models (needs $lacks)"
         } else {
             $sdkNote = Get-DotNetSdkNote $sdk

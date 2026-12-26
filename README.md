@@ -213,8 +213,7 @@ A fresh world, a copy of a world, or a custom map is the safe way to play.
 
 - Windows, 64-bit. *Terraria* + *tModLoader* (built for tModLoader 2026.08).
 - **Your own legitimate *Super Smash Bros. Melee* disc (NTSC-U 1.02, game ID GALE01)**, dumped by you.
-- **The .NET 8 SDK (or newer). Required:** without it the mod is not created.
-- **Python 3.8 or newer. Required:** without it your disc cannot be read.
+- The .NET 8 SDK and Python: **Setup downloads them if your PC does not have them.** You do not need to install anything.
 - A gamepad is recommended (keyboard works).
 - Optional: [Boss Checklist](https://steamcommunity.com/sharedfiles/filedetails/?id=2669644269) so mod bosses follow their
   progression order in Boss Rush. Other content mods (e.g. Calamity) work in Boss Rush but some may misbehave.
@@ -223,9 +222,8 @@ A fresh world, a copy of a world, or a custom map is the safe way to play.
 
 1. Install Terraria and tModLoader, and open tModLoader once. Create a **new world** for Terrasmash.
 2. Dump **your own** Melee disc (NTSC-U 1.02) with your own hardware, as an uncompressed ISO or GCM (`.rvz`, `.ciso` and other compressed images do not work).
-3. Install the **.NET 8 SDK** (or newer) and **Python 3.8** (or newer).
-4. Download the ZIP of the latest version from **Releases** on this page (or clone the repository) and extract it to a short folder of your own. Close tModLoader and run **`Setup-Terrasmash.bat`** from that folder (below).
-5. Reopen tModLoader, enable **Melee Terraria** in its Mods menu and enter your Terrasmash world: Melee's mode menu opens.
+3. Download the ZIP of the latest version from **Releases** on this page (or clone the repository) and extract it to a short folder of your own. Close tModLoader and run **`Setup-Terrasmash.bat`** from that folder (below).
+4. Reopen tModLoader, enable **Melee Terraria** in its Mods menu and enter your Terrasmash world: Melee's mode menu opens.
 
 `melee_core.dll` is **never** distributed by this project, in any form — each player builds their own.
 
@@ -244,10 +242,10 @@ That asks where the generated files should live and, unless you pass `-Iso`, whe
 ### Requirements
 
 - Windows, 64-bit. Administrator rights are not needed.
-- An internet connection for the first run: the compiler, the engine's source code and `HSDRaw.dll` are downloaded. Nothing from the game is.
+- An internet connection for the first run: the compiler, the engine's source code, `HSDRaw.dll` and, if you do not have them, Python and the .NET SDK are downloaded. Nothing from the game is.
 - Terraria and tModLoader from Steam, on the 2026.08 line (the mod is built with `TML_2026_08`). The script finds the Steam library from the registry and `libraryfolders.vdf`, including a library on another drive. It does not download tModLoader.
-- The .NET 8 SDK (version 8 or newer). **It is required: without it the mod is not created.** Install it, the SDK and not only the "Runtime". The `dotnet` folder inside tModLoader is not enough. Versions 6 and 7 do not work. If you only have version 9 or 10, .NET also downloads a package the first time.
-- Python 3.8 or newer, available as `py -3` or `python`. Used to read your disc image. The script does not download Python.
+- The .NET 8 SDK (version 8 or newer). It builds the mod and the converters. If you do not have it, Setup downloads version 8.0.428 from Microsoft (272 MB), checks its SHA-512 and extracts the part it uses to `<data>\toolchain\dotnet` (or to `%LOCALAPPDATA%\Terrasmash\work\dotnet` when the data folder has a very long path). Nothing is installed in Windows, and a .NET you already have is not touched. The `dotnet` folder inside tModLoader and the .NET "Runtime" are not enough: they run programs but cannot build them. Versions 6 and 7 do not work. If you only have version 9 or 10, .NET also downloads a package the first time.
+- Python 3.8 or newer, available as `py -3` or `python`. Used to read your disc image. If you do not have it, Setup downloads version 3.12.7 from python.org (11 MB), checks its SHA-256 and extracts it to `<data>\toolchain\python-setup`.
 - Your own legitimate *Super Smash Bros. Melee* disc, NTSC-U 1.02. The image must be an uncompressed ISO or GCM whose header says `GALE01` and whose version byte is `0x02`, and the file must be 1,459,978,240 bytes. Compressed images (`.rvz`, `.ciso`, `.gcz`, `.wia`, `.wbfs`, `.nkit`) are refused. There is no download link.
 - `HSDRaw.dll` from [HSDLib](https://github.com/Ploaj/HSDLib) (Ploaj, MIT), for the character-select screen, HUD, stage select, results, and models. When that DLL is not already available, Setup downloads the upstream `HSDRAW.zip` release, checks its SHA256, and keeps only `HSDRaw.dll` plus `HSDRawViewer\Scripts\command_fighter.yml` and `command_controls.yml` (the pose descriptors). Pass `-NoDownload` to skip that download. `-HsdRaw <path>` or `TERRASMASH_HSDRAW`, when either points at a DLL, is used instead and nothing is downloaded. If the download fails, pass `-HsdRaw` or copy `HSDRaw.dll` to `<data>\toolchain\HSDRaw.dll`. Without the two descriptor files the result signs are still converted and the poses are skipped; Setup says so (exit code 3) and converts the poses on the first run that finds both files.
 
@@ -266,7 +264,7 @@ The folder path has to be plain ASCII (no accents or other letters outside A-Z) 
 1. The disc step checks the header (`GALE01`, version byte `0x02`). It does not compare a hash list. It extracts a flat file tree into `<data>\files` with `source\tools\extract_iso.py`, including `main.dol`.
 2. `Build-MeleeCore.bat -Root <data>` builds `native\melee_core.dll`. It needs `<data>\files\main.dol` from step 1 (a few math tables are verified against your own executable). It runs on plain Windows: no WSL, no Git and no compiler installed; it downloads its own pinned, hash-checked toolchain into the data folder (or into `%LOCALAPPDATA%\Terrasmash\work` when the data path has spaces). A DLL that is already there is left as it is only when it was built from the same native sources and pinned versions as this copy of the repository (a record of that sits next to it, `native\melee_core.build-id`); otherwise it is built again, reusing the compiler that was downloaded.
 3. The converters write CSS, HUD, stage select, results, models, and the English sound (`<data>\audio_us\audio\us`) under the data folder. If `HSDRaw.dll` is not already available (`-HsdRaw`, `TERRASMASH_HSDRAW`, or `<data>\toolchain\HSDRaw.dll`), this step downloads the HSDLib release over HTTPS and keeps only that DLL and the two pose scripts. `-NoDownload` skips the download; a failed download does not stop the rest of setup. Each converter is built under `<data>\build\converters`. Each one is skipped when its output is already there for this same disc and was made by this same converter code (a converter that changes in an update runs again). Without the disc stamp (for example with `-SkipDisc` on a folder you extracted yourself) nothing proves the output belongs to those files, so the converters run every time. `source\tools\GENERATE.md`, when it exists, is the list of table generators. This script does not invent command lines for tools that are not in the repository.
-4. `Build-Terrasmash.bat` copies `source\` to `<data>\build\MeleeTerraria` (that folder name is the internal mod name) and packs `MeleeTerraria.tmod` into your tModLoader `Mods` folder, using tModLoader's own `BuildMod` target. This step needs the .NET 8 SDK. Setup checks for it before it starts and stops with exit code 1 if it is missing. Close tModLoader first, including a server. The script never edits `enabled.json`. After it finishes, open tModLoader, go to Mods, and enable **Melee Terraria**.
+4. `Build-Terrasmash.bat` copies `source\` to `<data>\build\MeleeTerraria` (that folder name is the internal mod name) and packs `MeleeTerraria.tmod` into your tModLoader `Mods` folder, using tModLoader's own `BuildMod` target. This step needs the .NET 8 SDK. Setup checks for it before it starts and downloads it if it is missing. Close tModLoader first, including a server. The script never edits `enabled.json`. After it finishes, open tModLoader, go to Mods, and enable **Melee Terraria**.
 
 A second run skips a step that is already done. `-Rebuild` runs all four steps again.
 
@@ -306,9 +304,9 @@ Allow about 8 GiB free on the data drive. Setup checks that once, at the start, 
 - **The .tmod is read-only.** The script does not clear that flag and does not overwrite the file. Clear the flag yourself if you mean to replace the installed mod.
 - **The header is not GALE01, or the version byte is not 0x02.** That image is not NTSC-U 1.02. The script will not convert a compressed image; produce an uncompressed ISO or GCM from your own disc.
 - **The size is not 1,459,978,240 bytes.** The default is to stop. If you are sure the file is your own uncompressed dump, run again with `-AllowOddSize`.
-- **Python is missing.** Install Python 3.8 or newer and run setup again. Without it your disc cannot be read: setup says so before it extracts or builds anything and stops (exit code 1). If your disc was already extracted, setup goes on, but the English audio and some generated files are skipped.
+- **Python could not be downloaded.** Check your internet connection and run setup again, or install Python 3.8 or newer yourself. Without it your disc cannot be read, so setup stops before it extracts or builds anything (exit code 1). If your disc was already extracted, setup goes on, but the English audio and some generated files are skipped.
 - **The extract is short.** If `extract_iso.py` prints `short`, a file was shorter than the disc header said. Setup does not write the extract stamp and stops. Check the image and run again.
-- **The .NET 8 SDK is missing.** Setup stops before doing any work (exit code 1) and says what to install. Install the SDK and run setup again. It does not stop with `-SkipMod`, or when the mod already built is up to date.
+- **The .NET 8 SDK could not be downloaded.** Setup stops before doing any work (exit code 1). Check your internet connection and run setup again, or install the SDK yourself. With `-NoDownload` setup does not download it and says what to install. It does not stop with `-SkipMod`, or when the mod already built is up to date.
 - **"Another installation is already running in this folder."** Only one setup window can work on a data folder. Wait for the other one to finish or close it, then run setup again.
 - **The data folder is on a network share (`\\server\share`).** That is not accepted. Choose a folder on a local disk.
 - **HSDRaw.dll is missing.** Setup downloads it by itself (`-NoDownload` turns that off). If the download fails or you used `-NoDownload`, the pictures and models are not converted. The mod can still be created if you have the SDK (exit code 3). Pass `-HsdRaw <HSDRaw.dll>` or copy `HSDRaw.dll` to `<data>\toolchain\HSDRaw.dll` and run setup again.

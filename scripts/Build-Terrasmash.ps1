@@ -14,6 +14,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common\TModLoaderInstall.ps1')
 . (Join-Path $PSScriptRoot 'common\TerrasmashRoot.ps1')
+. (Join-Path $PSScriptRoot 'common\SetupTools.ps1')
 
 function Write-Step {
     param([string]$Message)
@@ -188,9 +189,10 @@ function Invoke-BuildTerrasmash {
         }
     }
 
+    $null = Use-PortableDotNet $data
     $sdk = Get-DotNetSdk $install.DotNet
     if (-not $sdk) {
-        throw ((Get-DotNetSdkReport $install.DotNet) + ' Without the SDK the mod is not created. Install the .NET 8 SDK (x64) from Microsoft, https://dotnet.microsoft.com/download/dotnet/8.0 , and run again.')
+        throw ((Get-DotNetSdkReport $install.DotNet) + ' Without the SDK the mod is not created. Run Setup-Terrasmash.bat, which downloads it, or install the .NET 8 SDK (x64) from Microsoft, https://dotnet.microsoft.com/download/dotnet/8.0 , and run again.')
     }
     $sdkNote = Get-DotNetSdkNote $sdk
     if ($sdkNote) { Write-Step $sdkNote }

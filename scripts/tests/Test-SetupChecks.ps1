@@ -32,6 +32,11 @@ function Find-Python {
     if (-not $script:hasPython) { throw 'no python (test)' }
     return @{ File = 'python'; Pre = @() }
 }
+$script:realInstallPython = (Get-Command Install-SetupPython).ScriptBlock
+$script:realInstallDotNet = (Get-Command Install-SetupDotNet).ScriptBlock
+# The downloads: they only note the call and make the stand-in appear. Nothing here uses the network.
+function Install-SetupPython { param([string]$DataRoot) $script:installed.Add('python'); if ($script:offline) { throw 'no network (test)' }; $script:hasPython = $true }
+function Install-SetupDotNet { param([string]$DataRoot) $script:installed.Add('dotnet'); if ($script:offline) { throw 'no network (test)' }; $script:sdk = 'dotnet-test' }
 
 if (-not (Get-TerrasmashPointerPath).StartsWith($script:sandbox, [System.StringComparison]::OrdinalIgnoreCase)) {
     Write-Host 'FAIL: the pointer file is not redirected into the temporary folder. Nothing was run.'
@@ -84,6 +89,9 @@ function Reset-Setup {
     $script:hasTml = $true
     $script:hasPython = $true
     $script:sdk = 'dotnet-test'
+    $script:offline = $false
+    $script:installed = New-Object System.Collections.Generic.List[string]
+    $script:PortableDotNetExe = $null
 }
 
 function Set-Extracted {
@@ -129,7 +137,8 @@ Test-Case 'a wrong -HsdRaw path stops before anything is written' {
     Assert-True (-not (Test-Path -LiteralPath $script:data)) 'the data folder was created'
 }
 
-Test-Case 'no SDK and a mod to build stops before anything is written' {
+Test-Case 'with -NoDownload, no SDK and a mod to build stops before anything is written' {
+    $script:NoDownload = $true
     $script:sdk = $null
     $script:SkipDisc = $true
     $script:SkipConvert = $true
@@ -138,7 +147,8 @@ Test-Case 'no SDK and a mod to build stops before anything is written' {
     Assert-True (-not (Test-Path -LiteralPath $script:data)) 'the data folder was created'
 }
 
-Test-Case 'everything that is missing is reported together' {
+Test-Case 'with -NoDownload, everything that is missing is reported together' {
+    $script:NoDownload = $true
     $script:sdk = $null
     $script:hasPython = $false
     $script:HsdRaw = Join-Path $script:sandbox 'nope.dll'
@@ -180,7 +190,9 @@ Test-Case 'no SDK does not block when the .tmod is current, but -Rebuild needs i
         Write-ModStamp $stampFile $fp (Join-Path $install.ModsDir 'MeleeTerraria.tmod')
         $r = Invoke-SetupCapture
         Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
+        Assert-True ($script:installed.Count -eq 0) 'the SDK was downloaded for nothing'
         $script:Rebuild = $true
+        $script:NoDownload = $true
         $r = Invoke-SetupCapture
         Assert-True ($r.Error -like '*.NET 8 SDK*') "-Rebuild: error was [$($r.Error)]"
     } finally { [System.IO.File]::Delete((Join-Path $install.ModsDir 'MeleeTerraria.tmod')) }
@@ -193,6 +205,128 @@ Test-Case 'no Python does not block when the disc is already extracted' {
     Set-Extracted
     $r = Invoke-SetupCapture
     Assert-True ($r.Code -eq 0) "code $($r.Code), error [$($r.Error)]"
+    Assert-True ($script:installed.Count -eq 0) 'Python was downloaded for nothing'
+}
+
+# --- a PC without Python or the .NET SDK ---
+
+Test-Case 'a missing Python and SDK are installed before step 1, and what is there is not' {
+    $script:hasPython = $false
+    $script:sdk = $null
+    $script:SkipDll = $true
+    $r = Invoke-SetupCapture
+    # It goes on to step 1, which stops because this run has no disc image.
+    Assert-True (($script:installed -join ',') -eq 'python,dotnet') "installed: $($script:installed -join ','); error [$($r.Error)]"
+    Assert-True ($r.Screen -like '*1/4*') "step 1 was not reached: $($r.Screen)"
+    Assert-True ($r.Error -notlike '*Python*') "error was [$($r.Error)]"
+    Reset-Setup
+    $script:sdk = $null
+    $null = Invoke-SetupCapture
+    Assert-True (($script:installed -join ',') -eq 'dotnet') "with Python there: $($script:installed -join ',')"
+}
+
+Test-Case 'nothing is downloaded when something else would stop the run anyway' {
+    $script:hasPython = $false
+    $script:sdk = $null
+    $script:hasTml = $false
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Error -like '*tModLoader was not found*') "error was [$($r.Error)]"
+    Assert-True ($script:installed.Count -eq 0) "installed: $($script:installed -join ',')"
+}
+
+Test-Case 'a failed download stops the run before step 1' {
+    $script:sdk = $null
+    $script:offline = $true
+    $r = Invoke-SetupCapture
+    Assert-True ($r.Error -like '*no network*') "error was [$($r.Error)]"
+    Assert-True ($r.Screen -notlike '*1/4*') 'step 1 started'
+}
+
+function New-TestZip {
+    # A ZIP with these entries (name -> text); returns its digest (SHA-256, or SHA-512 with -Long).
+    param([string]$Path, $Entries, [switch]$Long)
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($Path)) | Out-Null
+    $zip = [System.IO.Compression.ZipFile]::Open($Path, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($name in $Entries.Keys) {
+            $writer = New-Object System.IO.StreamWriter ($zip.CreateEntry($name).Open())
+            try { $writer.Write($Entries[$name]) } finally { $writer.Dispose() }
+        }
+    } finally { $zip.Dispose() }
+    if ($Long) { return Get-SetupFileDigest $Path ('0' * 128) }
+    return Get-SetupFileDigest $Path ('0' * 64)
+}
+
+Test-Case 'the downloaded tools are used only when complete, and the parts not needed stay out' {
+    $zip = Join-Path $script:data 'x.zip'
+    $digest = New-TestZip $zip ([ordered]@{ 'dotnet.exe' = 'x'; 'sdk/8.0.428/a.dll' = 'x'; 'sdk/8.0.428/es/a.resources.dll' = 'x'
+        'sdk/8.0.428/FSharp/f.dll' = 'x'; 'templates/t.nupkg' = 'x'; 'shared/Microsoft.NETCore.App/8.0.34/b.dll' = 'x'; 'shared/Microsoft.AspNetCore.App/8.0.34/c.dll' = 'x'; 'packs/Microsoft.AspNetCore.App.Ref/8.0.34/d.dll' = 'x' }) -Long
+    $savedDigest = $script:DotNetSdkSha512
+    $savedEnv = @($env:DOTNET_GENERATE_ASPNET_CERTIFICATE, $env:DOTNET_NOLOGO, $env:DOTNET_CLI_TELEMETRY_OPTOUT)
+    try {
+        $script:DotNetSdkSha512 = $digest
+        $exe = Get-PortableDotNetExe $script:data
+        $dir = Split-Path -Parent $exe
+        Write-TestFile (Join-Path $dir 'old.txt')
+        Write-TestFile $exe
+        Assert-True (-not (Use-PortableDotNet $script:data)) 'an extraction without its marker was used'
+        Expand-SetupZip -Zip $zip -Dir $dir -Digest $digest -Skip $script:DotNetSdkSkip
+        $files = @(Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object { $_.Name } | Sort-Object)
+        Assert-True (($files -join ',') -eq '.terrasmash-extracted,a.dll,b.dll,d.dll,dotnet.exe') "files: $($files -join ',')"
+        Assert-True (Use-PortableDotNet $script:data) 'the complete copy was not used'
+        $cands = @(Get-DotNetCandidates 'C:\bundled\dotnet.exe')
+        Assert-True ($cands[-1] -eq $exe -and $cands[0] -eq 'C:\bundled\dotnet.exe') "candidates: $($cands -join ' | ')"
+        Assert-True (-not (Use-PortableDotNet ($script:data + 'b'))) 'a folder without the SDK has one'
+        Assert-True (@(Get-DotNetCandidates '') -notcontains $exe) 'the copy of another data folder is still a candidate'
+        $script:DotNetSdkSha512 = '0' * 128
+        Assert-True (-not (Use-PortableDotNet $script:data)) 'the copy of another version was used'
+    } finally {
+        $script:DotNetSdkSha512 = $savedDigest
+        $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = $savedEnv[0]; $env:DOTNET_NOLOGO = $savedEnv[1]; $env:DOTNET_CLI_TELEMETRY_OPTOUT = $savedEnv[2]
+    }
+}
+
+Test-Case 'a data folder with a long path keeps the SDK in LOCALAPPDATA' {
+    Assert-True ((Get-PortableDotNetExe ('C:\' + ('a' * 107))) -like 'C:\a*\toolchain\dotnet\dotnet.exe') 'a path that fits was moved'
+    Assert-True ((Get-PortableDotNetExe ('C:\' + ('a' * 120))) -eq (Join-Path $env:LOCALAPPDATA 'Terrasmash\work\dotnet\dotnet.exe')) 'a path that does not fit was kept'
+}
+
+Test-Case 'a cut download goes on, a wrong file is never accepted, a good one is not downloaded again' {
+    $good = Join-Path $script:data 'good.bin'
+    Write-TestFile $good 'the right bytes'
+    $digest = Get-SetupFileDigest $good ('0' * 64)
+    $dest = Join-Path $script:data 'dl\tool.zip'
+    $script:calls = 0
+    function Write-Step { param([string]$Message) }
+    function Receive-SetupPart {
+        param([string]$Url, [string]$Partial)
+        $script:calls++
+        if ($script:calls -eq 1) { [System.IO.File]::WriteAllText($Partial, 'the right'); throw 'the connection was cut' }
+        [System.IO.File]::AppendAllText($Partial, ' bytes')
+    }
+    Receive-SetupZip -Url 'u' -Dest $dest -Digest $digest
+    Assert-True ($script:calls -eq 2 -and [System.IO.File]::Exists($dest)) "calls: $($script:calls)"
+    Receive-SetupZip -Url 'u' -Dest $dest -Digest $digest
+    Assert-True ($script:calls -eq 2) 'a good file was downloaded again'
+    function Receive-SetupPart { param([string]$Url, [string]$Partial) $script:calls++; [System.IO.File]::WriteAllText($Partial, 'other bytes') }
+    [System.IO.File]::WriteAllText($dest, 'damaged')
+    $err = ''
+    try { Receive-SetupZip -Url 'u' -Dest $dest -Digest $digest } catch { $err = $_.Exception.Message }
+    Assert-True ($err -like '*official digest*') "error [$err]"
+    Assert-True ($script:calls -eq 5) "tries: $($script:calls - 2)"
+    Assert-True (-not [System.IO.File]::Exists($dest) -and -not [System.IO.File]::Exists($dest + '.partial')) 'a wrong file stayed'
+}
+
+Test-Case 'the message of a failed install says what to do' {
+    function Receive-SetupZip { param([string]$Url, [string]$Dest, [string]$Digest) throw 'the remote name could not be resolved' }
+    function Write-Step { param([string]$Message) }
+    foreach ($case in @(@($script:realInstallPython, '*Python*internet*python.org*'), @($script:realInstallDotNet, '*.NET 8 SDK*internet*dotnet.microsoft.com*'))) {
+        $err = ''
+        try { & $case[0] $script:data } catch { $err = $_.Exception.Message }
+        Assert-True ($err -like $case[1] -and $err -like '*could not be resolved*') "error [$err]"
+    }
 }
 
 # --- one Setup per data folder ---
@@ -386,7 +520,7 @@ Test-Case 'step 4 packs again when the .tmod is not the one it made' {
     # helper it loads. The stand-in "SDK" is a .cmd that writes the .tmod.
     $box = Join-Path $script:data 'repo'
     $mods = Join-Path $script:data 'mods'
-    foreach ($rel in @('Build-Terrasmash.ps1', 'common\TModLoaderInstall.ps1', 'common\TerrasmashRoot.ps1')) {
+    foreach ($rel in @('Build-Terrasmash.ps1', 'common\TModLoaderInstall.ps1', 'common\TerrasmashRoot.ps1', 'common\SetupTools.ps1')) {
         Write-TestFile (Join-Path $box "scripts\$rel") ([System.IO.File]::ReadAllText((Join-Path $repoScripts $rel)))
     }
     Write-TestFile (Join-Path $box 'source\MeleeTerraria.csproj') '<Project />'
